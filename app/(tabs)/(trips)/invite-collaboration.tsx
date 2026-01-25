@@ -145,21 +145,23 @@ export default function InviteCollaborationScreen() {
   return (
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <ChevronLeft size={20} color="#6B7280" />
-          </TouchableOpacity>
-          <View>
-            <Text style={styles.headerTitle}>Invite Friends to Tokyo Adventure</Text>
-            <Text style={styles.headerSubtitle}>
-              Share your trip and get friends excited to join
-            </Text>
+        <View style={styles.headerTopRow}>
+          <View style={styles.headerLeft}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+              <ChevronLeft size={20} color="#6B7280" />
+            </TouchableOpacity>
+            <View style={styles.headerTitleWrap}>
+              <Text style={styles.headerTitle}>Invite Friends</Text>
+              <Text style={styles.headerSubtitle}>
+                Share your trip and get friends excited to join
+              </Text>
+            </View>
           </View>
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.previewBtn}>
             <Eye size={16} color="#6B7280" />
-            <Text style={styles.previewBtnText}>Preview Trip</Text>
+            <Text style={styles.previewBtnText}>Preview</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.helpBtn}>
             <Text style={styles.helpBtnText}>?</Text>
@@ -462,18 +464,25 @@ const styles = StyleSheet.create({
     backgroundColor: "#F8FAFC",
   },
   header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
+    flexDirection: "column",
     padding: 16,
     backgroundColor: "#fff",
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
+    gap: 12,
   },
   headerLeft: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 12,
+    width: '100%',
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    width: '100%',
+  },
+  headerTitleWrap: {
     flex: 1,
   },
   backBtn: {
@@ -493,6 +502,7 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: "row",
     gap: 10,
+    alignSelf: 'flex-end',
   },
   previewBtn: {
     flexDirection: "row",

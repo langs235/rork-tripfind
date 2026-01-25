@@ -1455,15 +1455,18 @@ const styles = StyleSheet.create({
   },
   modalBody: {
     padding: 20,
+    flexDirection: 'column',
   },
   formGroup: {
     marginBottom: 18,
+    width: '100%',
   },
   formLabel: {
     fontSize: 13,
     fontWeight: "500" as const,
     color: "#374151",
     marginBottom: 8,
+    textAlign: 'left' as const,
   },
   formInput: {
     borderWidth: 1,
@@ -1474,6 +1477,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: "#1F2937",
     backgroundColor: "#fff",
+    width: '100%',
   },
   formTextarea: {
     height: 80,
@@ -1482,11 +1486,13 @@ const styles = StyleSheet.create({
   formRow: {
     flexDirection: "row",
     gap: 12,
+    width: '100%',
   },
   categoryGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
+    width: '100%',
   },
   categoryOption: {
     flexDirection: "row",

@@ -351,23 +351,16 @@ export default function AIOptimizeScreen() {
             AI will analyze your preferences and suggest the perfect itinerary.
           </Text>
 
-          <View style={styles.navigationRow}>
-            <TouchableOpacity style={styles.navBtn}>
-              <ChevronLeft size={20} color="#6B7280" />
-            </TouchableOpacity>
-            <Text style={styles.navText}>1 / 6</Text>
-            <TouchableOpacity style={styles.navBtn}>
-              <ChevronRight size={20} color="#6B7280" />
-            </TouchableOpacity>
-          </View>
-
           <TouchableOpacity 
             style={styles.startOptimizeBtn}
             onPress={() => {
               const newCount = optimizationCount + 1;
               setOptimizationCount(newCount);
+              console.log('[AI Optimize] Starting optimization, count:', newCount);
               if (newCount >= 2) {
                 setTimeout(() => setShowPremiumPrompt(true), 500);
+              } else {
+                router.push('/(tabs)/(trips)/planner');
               }
             }}
           >
@@ -731,24 +724,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
     marginBottom: 20,
-  },
-  navigationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 20,
-    marginBottom: 20,
-  },
-  navBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#F3F4F6",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  navText: {
-    fontSize: 14,
-    color: "#6B7280",
   },
   startOptimizeBtn: {
     flexDirection: "row",

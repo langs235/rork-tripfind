@@ -444,11 +444,14 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    padding: 20,
+    alignItems: "flex-start",
+    padding: 16,
+    paddingBottom: 12,
     backgroundColor: "#fff",
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
+    flexWrap: "wrap",
+    gap: 12,
   },
   headerTitle: {
     fontSize: 20,
@@ -462,7 +465,9 @@ const styles = StyleSheet.create({
   },
   headerActions: {
     flexDirection: "row",
-    gap: 10,
+    gap: 8,
+    flexWrap: "wrap",
+    flexShrink: 1,
   },
   headerBtn: {
     flexDirection: "row",
@@ -479,13 +484,13 @@ const styles = StyleSheet.create({
     color: "#6B7280",
   },
   saveChangesBtn: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 6,
     backgroundColor: "#10B981",
   },
   saveChangesText: {
-    fontSize: 13,
+    fontSize: 12,
     color: "#fff",
     fontWeight: "600" as const,
   },

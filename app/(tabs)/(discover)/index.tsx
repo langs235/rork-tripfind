@@ -1284,7 +1284,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginTop: 12,
+    marginTop: 16,
   },
   indicatorDot: {
     width: 6,
@@ -1306,7 +1306,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 16,
-    paddingTop: 16,
+    paddingTop: 24,
+    marginTop: 8,
   },
   secondaryButton: {
     width: 40,
