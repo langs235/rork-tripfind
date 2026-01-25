@@ -49,7 +49,7 @@ export default function SwipeDiscoverScreen() {
     refetch: refetchRecommendations,
     isRefetching,
   } = useQuery({
-    queryKey: ['personalizedRecommendations', preferences, getLikedTags, getDislikedTags],
+    queryKey: ['personalizedRecommendations', preferences, userActions, getLikedTags, getDislikedTags],
     queryFn: () => fetchPersonalizedRecommendations(preferences, userActions, getLikedTags, getDislikedTags),
     enabled: !prefsLoading,
     staleTime: 5 * 60 * 1000,
@@ -65,11 +65,15 @@ export default function SwipeDiscoverScreen() {
         .then(destinations => ({ ...recommendationsData, destinations, refreshedAt: Date.now() }));
     },
     onSuccess: (data) => {
-      queryClient.setQueryData(['personalizedRecommendations', preferences, getLikedTags, getDislikedTags], data);
+      queryClient.setQueryData(['personalizedRecommendations', preferences, userActions, getLikedTags, getDislikedTags], data);
       setCurrentCardIndex(0);
       console.log('[Discover] Recommendations refreshed with updated learning');
     },
   });
+
+  const handleRefresh = useCallback(() => {
+    refreshMutation.mutate();
+  }, [refreshMutation.mutate]);
 
   const destinations = useMemo(() => 
     recommendationsData?.destinations || [], 
@@ -206,10 +210,10 @@ export default function SwipeDiscoverScreen() {
       setPendingReset(true);
       
       if (!hasMoreCards) {
-        refreshMutation.mutate();
+        handleRefresh();
       }
     });
-  }, [isAnimating, currentDestination, hasMoreCards, currentCardIndex, swipeAnim, scaleAnim, opacityAnim, nextCardScale, nextCardOpacity, likeOpacity, nopeOpacity, superLikeOpacity, recordUserAction, refreshMutation]);
+  }, [isAnimating, currentDestination, hasMoreCards, currentCardIndex, swipeAnim, scaleAnim, opacityAnim, nextCardScale, nextCardOpacity, likeOpacity, nopeOpacity, superLikeOpacity, recordUserAction, handleRefresh]);
 
   const animateButtonPress = useCallback((buttonScale: Animated.Value, callback: () => void) => {
     Animated.sequence([
@@ -374,7 +378,7 @@ export default function SwipeDiscoverScreen() {
               <View style={styles.headerActions}>
                 <TouchableOpacity 
                   style={styles.refreshButton} 
-                  onPress={() => refreshMutation.mutate()}
+                  onPress={handleRefresh}
                   disabled={refreshMutation.isPending || isRefetching}
                 >
                   {(refreshMutation.isPending || isRefetching) ? (
