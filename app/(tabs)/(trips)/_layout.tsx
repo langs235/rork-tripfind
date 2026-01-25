@@ -1,0 +1,29 @@
+import { Stack } from "expo-router";
+import React from "react";
+
+export default function TripsLayout() {
+  return (
+    <Stack
+      screenOptions={{
+        headerBackTitle: "Back",
+      }}
+    >
+      <Stack.Screen name="index" options={{ headerShown: false, title: "Trips" }} />
+      <Stack.Screen name="premium" options={{ title: "Premium" }} />
+      <Stack.Screen name="filters" options={{ title: "Filters" }} />
+      <Stack.Screen name="sorting-filtering" options={{ title: "Sort & Filter" }} />
+      <Stack.Screen name="[tripId]" options={{ title: "Trip Details" }} />
+      <Stack.Screen name="planner" options={{ title: "Trip Planner" }} />
+      <Stack.Screen name="create-trip" options={{ title: "Create New Trip" }} />
+      <Stack.Screen name="activity-editor" options={{ title: "Activity Editor" }} />
+      <Stack.Screen name="create-activity" options={{ title: "Create Activity" }} />
+      <Stack.Screen name="budget-dashboard" options={{ title: "Budget Dashboard" }} />
+      <Stack.Screen name="budget-breakdown" options={{ title: "Budget Breakdown" }} />
+      <Stack.Screen name="trip-overview" options={{ title: "Trip Overview" }} />
+      <Stack.Screen name="trip-itinerary" options={{ title: "Daily Itinerary" }} />
+      <Stack.Screen name="ai-optimize" options={{ title: "AI Optimize Itinerary" }} />
+      <Stack.Screen name="invite-collaboration" options={{ title: "Invite & Collaborate" }} />
+      <Stack.Screen name="trip-reviews" options={{ title: "Reviews & Ratings" }} />
+    </Stack>
+  );
+}
