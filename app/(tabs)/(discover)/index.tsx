@@ -11,6 +11,8 @@ import {
   fetchPersonalizedRecommendations, 
   refreshRecommendations, 
   getMatchScoreLabel,
+  getBudgetFitLabel,
+  getDurationFitLabel,
   PersonalizedDestination 
 } from '@/services/aiPersonalizationService';
 
@@ -508,6 +510,17 @@ export default function SwipeDiscoverScreen() {
                         <View style={styles.cardImageOverlay}>
                           <View style={styles.cardBadges}>
                             {renderMatchScore(currentDestination)}
+                            {currentDestination.fomo?.bookingFast && (
+                              <View style={styles.fomoBookingFast}>
+                                <Zap size={10} color="#fff" />
+                                <Text style={styles.fomoText}>Booking Fast!</Text>
+                              </View>
+                            )}
+                            {currentDestination.fomo?.limitedAvailability && currentDestination.fomo.spotsLeft && (
+                              <View style={styles.fomoLimited}>
+                                <Text style={styles.fomoText}>Only {currentDestination.fomo.spotsLeft} left!</Text>
+                              </View>
+                            )}
                             {currentDestination.trending && (
                               <View style={styles.trendingBadge}>
                                 <Zap size={10} color="#fff" />
@@ -518,6 +531,11 @@ export default function SwipeDiscoverScreen() {
                               <Text style={styles.ratingText}>⭐ {currentDestination.rating}</Text>
                             </View>
                           </View>
+                          {currentDestination.fomo?.isPopular && (
+                            <View style={styles.popularBanner}>
+                              <Text style={styles.popularBannerText}>🔥 Popular Choice • {currentDestination.fomo.recentBookings} booked this week</Text>
+                            </View>
+                          )}
                         </View>
                         
                         <LinearGradient
@@ -539,6 +557,22 @@ export default function SwipeDiscoverScreen() {
                                 <Text style={styles.matchReasonText} numberOfLines={1}>
                                   {currentDestination.matchReasons[0]}
                                 </Text>
+                              </View>
+                            )}
+                            {currentDestination.fitIndicators && (
+                              <View style={styles.fitIndicatorsRow}>
+                                <View style={[styles.fitBadge, { backgroundColor: getBudgetFitLabel(currentDestination.fitIndicators.budgetFit).color + '30' }]}>
+                                  <Text style={styles.fitBadgeIcon}>{getBudgetFitLabel(currentDestination.fitIndicators.budgetFit).icon}</Text>
+                                  <Text style={[styles.fitBadgeText, { color: '#fff' }]}>
+                                    {getBudgetFitLabel(currentDestination.fitIndicators.budgetFit).label}
+                                  </Text>
+                                </View>
+                                <View style={[styles.fitBadge, { backgroundColor: getDurationFitLabel(currentDestination.fitIndicators.durationFit).color + '30' }]}>
+                                  <Text style={styles.fitBadgeIcon}>{getDurationFitLabel(currentDestination.fitIndicators.durationFit).icon}</Text>
+                                  <Text style={[styles.fitBadgeText, { color: '#fff' }]}>
+                                    {getDurationFitLabel(currentDestination.fitIndicators.durationFit).label}
+                                  </Text>
+                                </View>
                               </View>
                             )}
                             <View style={styles.cardQuickStats}>
@@ -1115,6 +1149,41 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
     color: '#fff',
   },
+  fomoBookingFast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EF4444',
+    borderRadius: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 3,
+  },
+  fomoLimited: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F59E0B',
+    borderRadius: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  fomoText: {
+    fontSize: 10,
+    fontWeight: '700' as const,
+    color: '#fff',
+  },
+  popularBanner: {
+    backgroundColor: 'rgba(239, 68, 68, 0.9)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginTop: 8,
+    alignSelf: 'flex-start',
+  },
+  popularBannerText: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+    color: '#fff',
+  },
   ratingBadge: {
     backgroundColor: 'rgba(255,255,255,0.95)',
     borderRadius: 14,
@@ -1146,7 +1215,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 8,
+    marginBottom: 6,
     backgroundColor: 'rgba(124, 58, 237, 0.3)',
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -1157,6 +1226,27 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#fff',
     fontWeight: '500' as const,
+  },
+  fitIndicatorsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 8,
+    flexWrap: 'wrap',
+  },
+  fitBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    gap: 4,
+  },
+  fitBadgeIcon: {
+    fontSize: 10,
+  },
+  fitBadgeText: {
+    fontSize: 10,
+    fontWeight: '600' as const,
   },
   cardQuickStats: {
     flexDirection: 'row',

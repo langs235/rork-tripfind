@@ -13,10 +13,24 @@ export interface PersonalizedDestination {
   budgetValue: number;
   bestTime: string;
   duration: string;
+  durationDays: { min: number; max: number };
   description: string;
   matchScore: number;
   matchReasons: string[];
   coordinates: { lat: number; lng: number };
+  fomo: {
+    isPopular: boolean;
+    limitedAvailability: boolean;
+    bookingFast: boolean;
+    recentBookings: number;
+    spotsLeft?: number;
+  };
+  fitIndicators: {
+    budgetFit: 'perfect' | 'good' | 'stretch' | 'over';
+    durationFit: 'perfect' | 'good' | 'short' | 'long';
+    vibeFit: number;
+    matchedVibes: string[];
+  };
 }
 
 export interface RecommendationResponse {
@@ -47,10 +61,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 3500,
     bestTime: 'Apr-Oct',
     duration: '4-8 days',
+    durationDays: { min: 4, max: 8 },
     description: 'Experience iconic white-washed buildings, stunning sunsets, and crystal-clear waters.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: 36.3932, lng: 25.4615 },
+    fomo: { isPopular: true, limitedAvailability: true, bookingFast: false, recentBookings: 47, spotsLeft: 3 },
+    fitIndicators: { budgetFit: 'good', durationFit: 'perfect', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'tokyo',
@@ -72,10 +89,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 2200,
     bestTime: 'Mar-May',
     duration: '7-14 days',
+    durationDays: { min: 7, max: 14 },
     description: 'Ancient traditions meet cutting-edge technology in this captivating metropolis.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: 35.6762, lng: 139.6503 },
+    fomo: { isPopular: true, limitedAvailability: false, bookingFast: true, recentBookings: 89 },
+    fitIndicators: { budgetFit: 'perfect', durationFit: 'good', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'bali',
@@ -97,10 +117,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 800,
     bestTime: 'Apr-Oct',
     duration: '10-14 days',
+    durationDays: { min: 10, max: 14 },
     description: 'Find your zen among lush rice terraces, sacred temples, and pristine beaches.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: -8.3405, lng: 115.0920 },
+    fomo: { isPopular: false, limitedAvailability: false, bookingFast: false, recentBookings: 23 },
+    fitIndicators: { budgetFit: 'perfect', durationFit: 'long', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'iceland',
@@ -122,10 +145,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 5000,
     bestTime: 'Sep-Mar',
     duration: '5-10 days',
+    durationDays: { min: 5, max: 10 },
     description: 'Witness otherworldly landscapes of glaciers, volcanoes, and the Northern Lights.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: 64.1466, lng: -21.9426 },
+    fomo: { isPopular: true, limitedAvailability: true, bookingFast: true, recentBookings: 62, spotsLeft: 5 },
+    fitIndicators: { budgetFit: 'stretch', durationFit: 'perfect', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'marrakech',
@@ -147,10 +173,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 1200,
     bestTime: 'Mar-May',
     duration: '4-7 days',
+    durationDays: { min: 4, max: 7 },
     description: 'Lose yourself in vibrant souks, stunning palaces, and aromatic gardens.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: 31.6295, lng: -7.9811 },
+    fomo: { isPopular: false, limitedAvailability: false, bookingFast: false, recentBookings: 18 },
+    fitIndicators: { budgetFit: 'perfect', durationFit: 'perfect', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'barcelona',
@@ -172,10 +201,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 1800,
     bestTime: 'May-Sep',
     duration: '5-7 days',
+    durationDays: { min: 5, max: 7 },
     description: 'Gaudi architecture, Mediterranean beaches, and world-class nightlife await.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: 41.3851, lng: 2.1734 },
+    fomo: { isPopular: true, limitedAvailability: false, bookingFast: true, recentBookings: 156 },
+    fitIndicators: { budgetFit: 'perfect', durationFit: 'perfect', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'rome',
@@ -197,10 +229,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 2000,
     bestTime: 'Apr-Jun',
     duration: '4-6 days',
+    durationDays: { min: 4, max: 6 },
     description: 'The Eternal City offers ancient wonders, incredible cuisine, and timeless romance.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: 41.9028, lng: 12.4964 },
+    fomo: { isPopular: false, limitedAvailability: false, bookingFast: false, recentBookings: 34 },
+    fitIndicators: { budgetFit: 'perfect', durationFit: 'perfect', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'new-zealand',
@@ -222,10 +257,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 3200,
     bestTime: 'Dec-Mar',
     duration: '10-14 days',
+    durationDays: { min: 10, max: 14 },
     description: 'Adventure capital of the world with stunning landscapes and thrilling activities.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: -45.0312, lng: 168.6626 },
+    fomo: { isPopular: true, limitedAvailability: true, bookingFast: false, recentBookings: 41, spotsLeft: 8 },
+    fitIndicators: { budgetFit: 'good', durationFit: 'long', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'maldives',
@@ -247,10 +285,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 6000,
     bestTime: 'Nov-Apr',
     duration: '5-10 days',
+    durationDays: { min: 5, max: 10 },
     description: 'Paradise overwater bungalows, pristine beaches, and world-class diving.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: 3.2028, lng: 73.2207 },
+    fomo: { isPopular: true, limitedAvailability: true, bookingFast: true, recentBookings: 78, spotsLeft: 2 },
+    fitIndicators: { budgetFit: 'over', durationFit: 'perfect', vibeFit: 0, matchedVibes: [] },
   },
   {
     id: 'vietnam',
@@ -272,10 +313,13 @@ const DESTINATION_DATABASE: PersonalizedDestination[] = [
     budgetValue: 600,
     bestTime: 'Oct-Apr',
     duration: '7-14 days',
+    durationDays: { min: 7, max: 14 },
     description: 'Street food paradise with rich history and stunning natural landscapes.',
     matchScore: 0,
     matchReasons: [],
     coordinates: { lat: 21.0285, lng: 105.8542 },
+    fomo: { isPopular: false, limitedAvailability: false, bookingFast: false, recentBookings: 12 },
+    fitIndicators: { budgetFit: 'perfect', durationFit: 'good', vibeFit: 0, matchedVibes: [] },
   },
 ];
 
@@ -301,12 +345,28 @@ const TRIP_TYPE_PREFERENCES: Record<string, string[]> = {
   family: ['Nature', 'Beach', 'Culture', 'Budget Friendly'],
 };
 
+function calculateBudgetFit(destBudget: number, userBudget: number): 'perfect' | 'good' | 'stretch' | 'over' {
+  const ratio = destBudget / userBudget;
+  if (ratio <= 0.8) return 'perfect';
+  if (ratio <= 1.1) return 'good';
+  if (ratio <= 1.3) return 'stretch';
+  return 'over';
+}
+
+function calculateDurationFit(dest: { min: number; max: number }, userDuration: string): 'perfect' | 'good' | 'short' | 'long' {
+  const userDays = parseInt(userDuration) || 7;
+  if (userDays >= dest.min && userDays <= dest.max) return 'perfect';
+  if (userDays >= dest.min - 2 && userDays <= dest.max + 2) return 'good';
+  if (userDays < dest.min) return 'short';
+  return 'long';
+}
+
 function calculateMatchScore(
   destination: PersonalizedDestination,
   preferences: TravelPreferences,
   likedTags: string[],
   dislikedTags: string[]
-): { score: number; reasons: string[] } {
+): { score: number; reasons: string[]; fitIndicators: PersonalizedDestination['fitIndicators'] } {
   let score = 50;
   const reasons: string[] = [];
 
@@ -330,15 +390,22 @@ function calculateMatchScore(
     }
   }
 
-  const budgetDiff = Math.abs(destination.budgetValue - preferences.budget);
-  const budgetTolerance = preferences.budget * 0.3;
-  if (budgetDiff <= budgetTolerance) {
+  const budgetFit = calculateBudgetFit(destination.budgetValue, preferences.budget);
+  const durationFit = calculateDurationFit(destination.durationDays, preferences.duration);
+
+  if (budgetFit === 'perfect') {
     score += 15;
-    reasons.push('Within your budget');
-  } else if (destination.budgetValue < preferences.budget) {
+    reasons.push('Perfect budget fit');
+  } else if (budgetFit === 'good') {
     score += 10;
-    reasons.push('Under budget - save more!');
-  } else if (budgetDiff <= preferences.budget * 0.5) {
+    reasons.push('Within your budget');
+  } else if (budgetFit === 'stretch') {
+    score += 5;
+  }
+
+  if (durationFit === 'perfect') {
+    score += 10;
+  } else if (durationFit === 'good') {
     score += 5;
   }
 
@@ -357,9 +424,17 @@ function calculateMatchScore(
 
   score += (destination.rating - 4) * 10;
 
+  const vibeFit = Math.min(100, (matchingStyleTags.length / Math.max(preferredTags.length, 1)) * 100);
+
   return { 
     score: Math.min(100, Math.max(0, score)), 
-    reasons: reasons.slice(0, 3) 
+    reasons: reasons.slice(0, 3),
+    fitIndicators: {
+      budgetFit,
+      durationFit,
+      vibeFit,
+      matchedVibes: matchingStyleTags,
+    },
   };
 }
 
@@ -381,11 +456,12 @@ export async function fetchPersonalizedRecommendations(
   }
 
   const scoredDestinations = DESTINATION_DATABASE.map(dest => {
-    const { score, reasons } = calculateMatchScore(dest, preferences, likedTags, dislikedTags);
+    const { score, reasons, fitIndicators } = calculateMatchScore(dest, preferences, likedTags, dislikedTags);
     return {
       ...dest,
       matchScore: score,
       matchReasons: reasons,
+      fitIndicators,
     };
   });
 
@@ -424,11 +500,12 @@ export async function refreshRecommendations(
   await new Promise(resolve => setTimeout(resolve, 500));
 
   const rescored = currentDestinations.map(dest => {
-    const { score, reasons } = calculateMatchScore(dest, preferences, likedTags, dislikedTags);
+    const { score, reasons, fitIndicators } = calculateMatchScore(dest, preferences, likedTags, dislikedTags);
     return {
       ...dest,
       matchScore: score,
       matchReasons: reasons,
+      fitIndicators,
     };
   });
 
@@ -440,4 +517,107 @@ export function getMatchScoreLabel(score: number): { label: string; color: strin
   if (score >= 70) return { label: 'Great Match', color: '#3B82F6' };
   if (score >= 55) return { label: 'Good Match', color: '#F59E0B' };
   return { label: 'Explore', color: '#6B7280' };
+}
+
+export function getBudgetFitLabel(fit: 'perfect' | 'good' | 'stretch' | 'over'): { label: string; color: string; icon: string } {
+  switch (fit) {
+    case 'perfect': return { label: 'Perfect Budget', color: '#10B981', icon: '💰' };
+    case 'good': return { label: 'Good Budget', color: '#3B82F6', icon: '💵' };
+    case 'stretch': return { label: 'Slight Stretch', color: '#F59E0B', icon: '💸' };
+    case 'over': return { label: 'Over Budget', color: '#EF4444', icon: '⚠️' };
+  }
+}
+
+export function getDurationFitLabel(fit: 'perfect' | 'good' | 'short' | 'long'): { label: string; color: string; icon: string } {
+  switch (fit) {
+    case 'perfect': return { label: 'Perfect Duration', color: '#10B981', icon: '⏱️' };
+    case 'good': return { label: 'Good Duration', color: '#3B82F6', icon: '📅' };
+    case 'short': return { label: 'Short Trip', color: '#F59E0B', icon: '⚡' };
+    case 'long': return { label: 'Extended Stay', color: '#8B5CF6', icon: '🏖️' };
+  }
+}
+
+export interface FilterPreset {
+  id: string;
+  name: string;
+  filters: DiscoveryFilters;
+  createdAt: number;
+}
+
+export interface DiscoveryFilters {
+  budgetMin: number;
+  budgetMax: number;
+  durationMin: number;
+  durationMax: number;
+  vibes: string[];
+  distanceKm: number;
+  lifestyle: string[];
+}
+
+export const DEFAULT_FILTERS: DiscoveryFilters = {
+  budgetMin: 0,
+  budgetMax: 10000,
+  durationMin: 1,
+  durationMax: 30,
+  vibes: [],
+  distanceKm: 20000,
+  lifestyle: [],
+};
+
+export async function fetchFilteredRecommendations(
+  filters: DiscoveryFilters,
+  preferences: TravelPreferences,
+  likedTags: string[],
+  dislikedTags: string[]
+): Promise<RecommendationResponse> {
+  console.log('[AIPersonalization] Fetching filtered recommendations...');
+  console.log('[AIPersonalization] Filters:', filters);
+
+  await new Promise(resolve => setTimeout(resolve, 600 + Math.random() * 400));
+
+  if (Math.random() < 0.03) {
+    throw new Error('Failed to apply filters. Please try again.');
+  }
+
+  let filtered = DESTINATION_DATABASE.filter(dest => {
+    if (dest.budgetValue < filters.budgetMin || dest.budgetValue > filters.budgetMax) {
+      return false;
+    }
+    if (dest.durationDays.min > filters.durationMax || dest.durationDays.max < filters.durationMin) {
+      return false;
+    }
+    if (filters.vibes.length > 0) {
+      const destVibes = dest.tags.map(t => t.label);
+      const hasMatchingVibe = filters.vibes.some(v => destVibes.includes(v));
+      if (!hasMatchingVibe) return false;
+    }
+    return true;
+  });
+
+  const scoredDestinations = filtered.map(dest => {
+    const { score, reasons, fitIndicators } = calculateMatchScore(dest, preferences, likedTags, dislikedTags);
+    return {
+      ...dest,
+      matchScore: score,
+      matchReasons: reasons,
+      fitIndicators,
+    };
+  });
+
+  const sortedDestinations = scoredDestinations.sort((a, b) => b.matchScore - a.matchScore);
+
+  const basedOn: string[] = ['Filtered results'];
+  if (filters.vibes.length > 0) {
+    basedOn.push(`Vibes: ${filters.vibes.slice(0, 2).join(', ')}`);
+  }
+  if (filters.budgetMax < 10000) {
+    basedOn.push(`Budget: up to $${filters.budgetMax.toLocaleString()}`);
+  }
+
+  return {
+    destinations: sortedDestinations,
+    totalCount: sortedDestinations.length,
+    basedOn,
+    refreshedAt: Date.now(),
+  };
 }

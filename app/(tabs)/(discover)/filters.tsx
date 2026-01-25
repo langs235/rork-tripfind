@@ -1,41 +1,185 @@
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput } from "react-native";
-import { Stack } from "expo-router";
-import { X, Calendar, Users, MapPin, DollarSign, Sparkles, Mountain, UtensilsCrossed, Camera, Landmark } from "lucide-react-native";
-import { useState } from "react";
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert } from "react-native";
+import { Stack, useRouter } from "expo-router";
+import { X, Calendar, Users, MapPin, DollarSign, Sparkles, Mountain, Save, Trash2, Check, ChevronDown, AlertCircle } from "lucide-react-native";
+import { useState, useCallback, useEffect } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useUserPreferences } from "@/contexts/UserPreferencesContext";
+import { 
+  DiscoveryFilters, 
+  DEFAULT_FILTERS, 
+  FilterPreset,
+  fetchFilteredRecommendations 
+} from "@/services/aiPersonalizationService";
+
+const FILTER_PRESETS_KEY = 'tripfind_filter_presets';
 
 export default function FiltersScreen() {
-  const [budget, setBudget] = useState({ min: '', max: '' });
-  const [dates, setDates] = useState({ start: '', end: '' });
-  const [travelers, setTravelers] = useState({ adults: 1, children: 0 });
-  const [tripDuration, setTripDuration] = useState({ min: '', max: '' });
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { preferences, getLikedTags, getDislikedTags } = useUserPreferences();
 
-  const activeFilters = [
-    { id: 1, label: 'Budget: $0-$50', color: '#7C3AED' },
-    { id: 2, label: 'Beach Resorts', color: '#10B981' },
-    { id: 3, label: 'Summer (Jun-Aug)', color: '#F59E0B' },
-    { id: 4, label: 'Under 10 Days', color: '#EF4444' },
-  ];
+  const [filters, setFilters] = useState<DiscoveryFilters>(DEFAULT_FILTERS);
+  const [presets, setPresets] = useState<FilterPreset[]>([]);
+  const [presetName, setPresetName] = useState('');
+  const [showPresetInput, setShowPresetInput] = useState(false);
+  const [selectedVibes, setSelectedVibes] = useState<string[]>([]);
+  const [selectedLifestyle, setSelectedLifestyle] = useState<string[]>([]);
+  const [selectedDuration, setSelectedDuration] = useState<string | null>('4-7');
+  const [distanceValue, setDistanceValue] = useState(5000);
+  const [hasChanges, setHasChanges] = useState(false);
 
   const vibeCategories = [
-    { icon: '🏖️', label: 'Beach Resorts', active: true },
-    { icon: '⛰️', label: 'Mountain', active: false },
-    { icon: '🏛️', label: 'Art & Culture', active: false },
-    { icon: '🌆', label: 'Urban & Modern', active: false },
-    { icon: '🌿', label: 'Tranquil Resorts', active: false },
-    { icon: '🎭', label: 'Entertainment', active: false },
-    { icon: '🏖️', label: 'Tropical Paradise', active: false },
-    { icon: '📸', label: 'Photography', active: false },
-    { icon: '🍽️', label: 'Gastro Spots', active: false },
+    { icon: '🏖️', label: 'Beach', category: 'Beach' },
+    { icon: '⛰️', label: 'Mountain', category: 'Nature' },
+    { icon: '🏛️', label: 'Culture', category: 'Culture' },
+    { icon: '🌆', label: 'Urban', category: 'Urban' },
+    { icon: '🧘', label: 'Relaxation', category: 'Relaxation' },
+    { icon: '🎭', label: 'Entertainment', category: 'Nightlife' },
+    { icon: '🏝️', label: 'Tropical', category: 'Beach' },
+    { icon: '📸', label: 'Photography', category: 'Photography' },
+    { icon: '🍽️', label: 'Foodie', category: 'Foodie' },
+    { icon: '🌌', label: 'Adventure', category: 'Adventure' },
+    { icon: '💕', label: 'Romantic', category: 'Romantic' },
+    { icon: '👑', label: 'Luxury', category: 'Luxury' },
   ];
 
-  const specialRequirements = [
-    { icon: '♿', label: 'Pet-Friendly' },
-    { icon: '🐾', label: 'Accessible' },
-    { icon: '👨‍👩‍👧‍👦', label: 'Family-Friendly' },
-    { icon: '🎓', label: 'Group-Friendly' },
-    { icon: '🌿', label: 'Eco/Sustainable' },
-    { icon: '🏳️‍🌈', label: 'LGBTQ+ Friendly' },
+  const lifestyleConstraints = [
+    { icon: '🥗', label: 'Vegetarian Friendly', id: 'vegetarian' },
+    { icon: '🥬', label: 'Vegan Friendly', id: 'vegan' },
+    { icon: '☪️', label: 'Halal Options', id: 'halal' },
+    { icon: '✡️', label: 'Kosher Options', id: 'kosher' },
+    { icon: '🚫🍷', label: 'Alcohol-Free', id: 'no-alcohol' },
+    { icon: '♿', label: 'Wheelchair Accessible', id: 'accessible' },
+    { icon: '🐾', label: 'Pet-Friendly', id: 'pet-friendly' },
+    { icon: '👨‍👩‍👧‍👦', label: 'Family-Friendly', id: 'family' },
+    { icon: '🌿', label: 'Eco-Sustainable', id: 'eco' },
+    { icon: '🏳️‍🌈', label: 'LGBTQ+ Friendly', id: 'lgbtq' },
+    { icon: '🕌', label: 'Prayer Facilities', id: 'prayer' },
+    { icon: '🚭', label: 'Non-Smoking', id: 'non-smoking' },
   ];
+
+  const durationOptions = [
+    { label: '1-3 days', value: '1-3', min: 1, max: 3 },
+    { label: '4-7 days', value: '4-7', min: 4, max: 7 },
+    { label: '8-14 days', value: '8-14', min: 8, max: 14 },
+    { label: '15+ days', value: '15+', min: 15, max: 30 },
+  ];
+
+  useEffect(() => {
+    loadPresets();
+  }, []);
+
+  const loadPresets = async () => {
+    try {
+      const stored = await AsyncStorage.getItem(FILTER_PRESETS_KEY);
+      if (stored) {
+        setPresets(JSON.parse(stored));
+      }
+    } catch (error) {
+      console.error('[Filters] Error loading presets:', error);
+    }
+  };
+
+  const savePreset = async () => {
+    if (!presetName.trim()) {
+      Alert.alert('Error', 'Please enter a name for your preset');
+      return;
+    }
+
+    const duration = durationOptions.find(d => d.value === selectedDuration);
+    const newPreset: FilterPreset = {
+      id: Date.now().toString(),
+      name: presetName.trim(),
+      filters: {
+        ...filters,
+        vibes: selectedVibes,
+        lifestyle: selectedLifestyle,
+        durationMin: duration?.min || 1,
+        durationMax: duration?.max || 30,
+        distanceKm: distanceValue,
+      },
+      createdAt: Date.now(),
+    };
+
+    const updatedPresets = [...presets, newPreset];
+    setPresets(updatedPresets);
+    await AsyncStorage.setItem(FILTER_PRESETS_KEY, JSON.stringify(updatedPresets));
+    setPresetName('');
+    setShowPresetInput(false);
+    console.log('[Filters] Preset saved:', newPreset.name);
+  };
+
+  const applyPreset = (preset: FilterPreset) => {
+    setFilters(preset.filters);
+    setSelectedVibes(preset.filters.vibes);
+    setSelectedLifestyle(preset.filters.lifestyle);
+    setDistanceValue(preset.filters.distanceKm);
+    
+    const duration = durationOptions.find(
+      d => d.min === preset.filters.durationMin && d.max === preset.filters.durationMax
+    );
+    setSelectedDuration(duration?.value || null);
+    setHasChanges(true);
+    console.log('[Filters] Preset applied:', preset.name);
+  };
+
+  const deletePreset = async (presetId: string) => {
+    const updatedPresets = presets.filter(p => p.id !== presetId);
+    setPresets(updatedPresets);
+    await AsyncStorage.setItem(FILTER_PRESETS_KEY, JSON.stringify(updatedPresets));
+  };
+
+  const toggleVibe = (vibe: string) => {
+    setSelectedVibes(prev => 
+      prev.includes(vibe) ? prev.filter(v => v !== vibe) : [...prev, vibe]
+    );
+    setHasChanges(true);
+  };
+
+  const toggleLifestyle = (id: string) => {
+    setSelectedLifestyle(prev => 
+      prev.includes(id) ? prev.filter(l => l !== id) : [...prev, id]
+    );
+    setHasChanges(true);
+  };
+
+  const applyFiltersMutation = useMutation({
+    mutationFn: async () => {
+      const duration = durationOptions.find(d => d.value === selectedDuration);
+      const finalFilters: DiscoveryFilters = {
+        ...filters,
+        vibes: selectedVibes,
+        lifestyle: selectedLifestyle,
+        durationMin: duration?.min || 1,
+        durationMax: duration?.max || 30,
+        distanceKm: distanceValue,
+      };
+      return fetchFilteredRecommendations(finalFilters, preferences, getLikedTags, getDislikedTags);
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['filteredRecommendations'], data);
+      queryClient.invalidateQueries({ queryKey: ['personalizedRecommendations'] });
+      console.log('[Filters] Filters applied, results:', data.destinations.length);
+      router.back();
+    },
+    onError: (error) => {
+      console.error('[Filters] Error applying filters:', error);
+      Alert.alert('Error', 'Failed to apply filters. Please try again.');
+    },
+  });
+
+  const resetFilters = () => {
+    setFilters(DEFAULT_FILTERS);
+    setSelectedVibes([]);
+    setSelectedLifestyle([]);
+    setSelectedDuration('4-7');
+    setDistanceValue(5000);
+    setHasChanges(false);
+  };
+
+  const activeFilterCount = selectedVibes.length + selectedLifestyle.length + 
+    (filters.budgetMax < 10000 ? 1 : 0) + (selectedDuration ? 1 : 0);
 
   return (
     <View style={styles.container}>
@@ -43,27 +187,76 @@ export default function FiltersScreen() {
         options={{
           title: 'Advanced Filters',
           headerRight: () => (
-            <TouchableOpacity>
+            <TouchableOpacity onPress={resetFilters}>
               <Text style={styles.resetButton}>Reset All</Text>
             </TouchableOpacity>
           ),
         }}
       />
 
-      <ScrollView style={styles.scrollView}>
-        <View style={styles.activeFilters}>
-          <Text style={styles.activeFiltersLabel}>Active Filters</Text>
-          <View style={styles.activeFiltersRow}>
-            {activeFilters.map((filter) => (
-              <View key={filter.id} style={[styles.activeFilterChip, { borderColor: filter.color }]}>
-                <Text style={styles.activeFilterText}>{filter.label}</Text>
-                <TouchableOpacity>
-                  <X size={14} color="#6B7280" />
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        {presets.length > 0 && (
+          <View style={styles.presetsSection}>
+            <Text style={styles.presetsSectionTitle}>Saved Presets</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.presetsScroll}>
+              {presets.map((preset) => (
+                <TouchableOpacity 
+                  key={preset.id} 
+                  style={styles.presetChip}
+                  onPress={() => applyPreset(preset)}
+                  onLongPress={() => {
+                    Alert.alert(
+                      'Delete Preset',
+                      `Delete "${preset.name}"?`,
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Delete', style: 'destructive', onPress: () => deletePreset(preset.id) },
+                      ]
+                    );
+                  }}
+                >
+                  <Sparkles size={14} color="#7C3AED" />
+                  <Text style={styles.presetChipText}>{preset.name}</Text>
                 </TouchableOpacity>
-              </View>
-            ))}
+              ))}
+            </ScrollView>
           </View>
-        </View>
+        )}
+
+        {activeFilterCount > 0 && (
+          <View style={styles.activeFilters}>
+            <Text style={styles.activeFiltersLabel}>Active Filters ({activeFilterCount})</Text>
+            <View style={styles.activeFiltersRow}>
+              {selectedVibes.map((vibe, idx) => (
+                <View key={`vibe-${idx}`} style={[styles.activeFilterChip, { borderColor: '#7C3AED' }]}>
+                  <Text style={styles.activeFilterText}>{vibe}</Text>
+                  <TouchableOpacity onPress={() => toggleVibe(vibe)}>
+                    <X size={14} color="#6B7280" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              {selectedLifestyle.map((id, idx) => {
+                const item = lifestyleConstraints.find(l => l.id === id);
+                return (
+                  <View key={`life-${idx}`} style={[styles.activeFilterChip, { borderColor: '#10B981' }]}>
+                    <Text style={styles.activeFilterText}>{item?.icon} {item?.label}</Text>
+                    <TouchableOpacity onPress={() => toggleLifestyle(id)}>
+                      <X size={14} color="#6B7280" />
+                    </TouchableOpacity>
+                  </View>
+                );
+              })}
+              {selectedDuration && (
+                <View style={[styles.activeFilterChip, { borderColor: '#3B82F6' }]}>
+                  <Text style={styles.activeFilterText}>{selectedDuration} days</Text>
+                  <TouchableOpacity onPress={() => { setSelectedDuration(null); setHasChanges(true); }}>
+                    <X size={14} color="#6B7280" />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          </View>
+        )}
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -72,7 +265,7 @@ export default function FiltersScreen() {
             </View>
             <View style={styles.sectionTitleContainer}>
               <Text style={styles.sectionTitle}>Budget Range</Text>
-              <Text style={styles.sectionSubtitle}>Daily budget per person (incl. accomm. & activities)</Text>
+              <Text style={styles.sectionSubtitle}>Total trip budget (flights, accommodation, activities)</Text>
             </View>
           </View>
           <View style={styles.budgetInputs}>
@@ -81,8 +274,11 @@ export default function FiltersScreen() {
               <TextInput 
                 style={styles.input}
                 placeholder="0"
-                value={budget.min}
-                onChangeText={(val) => setBudget({ ...budget, min: val })}
+                value={filters.budgetMin > 0 ? filters.budgetMin.toString() : ''}
+                onChangeText={(val) => {
+                  setFilters(prev => ({ ...prev, budgetMin: parseInt(val) || 0 }));
+                  setHasChanges(true);
+                }}
                 keyboardType="numeric"
               />
             </View>
@@ -90,78 +286,29 @@ export default function FiltersScreen() {
               <Text style={styles.inputLabel}>Max ($)</Text>
               <TextInput 
                 style={styles.input}
-                placeholder="5000"
-                value={budget.max}
-                onChangeText={(val) => setBudget({ ...budget, max: val })}
+                placeholder="10000"
+                value={filters.budgetMax < 10000 ? filters.budgetMax.toString() : ''}
+                onChangeText={(val) => {
+                  setFilters(prev => ({ ...prev, budgetMax: parseInt(val) || 10000 }));
+                  setHasChanges(true);
+                }}
                 keyboardType="numeric"
               />
             </View>
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Days</Text>
-              <View style={styles.daysDisplay}>
-                <Text style={styles.daysText}>$$</Text>
-              </View>
-            </View>
           </View>
-          <TouchableOpacity style={styles.customBudgetButton}>
-            <Sparkles size={16} color="#7C3AED" />
-            <Text style={styles.customBudgetText}>Importance: 5 / Cost-Budget</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionIconContainer}>
-              <Calendar size={20} color="#10B981" />
-            </View>
-            <View style={styles.sectionTitleContainer}>
-              <Text style={styles.sectionTitle}>Travel Dates</Text>
-              <Text style={styles.sectionSubtitle}>Select approx dates or flexible dates</Text>
-            </View>
-          </View>
-          <View style={styles.dateInputs}>
-            <View style={styles.dateInputGroup}>
-              <Text style={styles.inputLabel}>Start Date</Text>
-              <TextInput 
-                style={styles.dateInput}
-                placeholder="MM/DD/YYYY"
-                value={dates.start}
-                onChangeText={(val) => setDates({ ...dates, start: val })}
-              />
-            </View>
-            <View style={styles.dateInputGroup}>
-              <Text style={styles.inputLabel}>End Date</Text>
-              <TextInput 
-                style={styles.dateInput}
-                placeholder="12/28/2025"
-                value={dates.end}
-                onChangeText={(val) => setDates({ ...dates, end: val })}
-              />
-            </View>
-          </View>
-          <TouchableOpacity style={styles.flexibleButton}>
-            <Text style={styles.flexibleButtonText}>🗓️ Flexible Dates</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionIconContainer}>
-              <Mountain size={20} color="#EC4899" />
-            </View>
-            <View style={styles.sectionTitleContainer}>
-              <Text style={styles.sectionTitle}>Vibe & Lifestyle</Text>
-              <Text style={styles.sectionSubtitle}>Select all vibes that suit your travel style</Text>
-            </View>
-          </View>
-          <View style={styles.vibesGrid}>
-            {vibeCategories.map((vibe, idx) => (
+          <View style={styles.budgetQuickOptions}>
+            {[1000, 2500, 5000, 10000].map((amount) => (
               <TouchableOpacity 
-                key={idx} 
-                style={[styles.vibeChip, vibe.active && styles.vibeChipActive]}
+                key={amount}
+                style={[styles.budgetQuickOption, filters.budgetMax === amount && styles.budgetQuickOptionActive]}
+                onPress={() => {
+                  setFilters(prev => ({ ...prev, budgetMax: amount }));
+                  setHasChanges(true);
+                }}
               >
-                <Text style={styles.vibeIcon}>{vibe.icon}</Text>
-                <Text style={[styles.vibeLabel, vibe.active && styles.vibeLabelActive]}>{vibe.label}</Text>
+                <Text style={[styles.budgetQuickOptionText, filters.budgetMax === amount && styles.budgetQuickOptionTextActive]}>
+                  {amount >= 10000 ? 'Any' : `≤$${amount.toLocaleString()}`}
+                </Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -170,23 +317,57 @@ export default function FiltersScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionIconContainer}>
-              <Users size={20} color="#3B82F6" />
+              <Calendar size={20} color="#3B82F6" />
             </View>
             <View style={styles.sectionTitleContainer}>
               <Text style={styles.sectionTitle}>Trip Duration</Text>
-              <Text style={styles.sectionSubtitle}>How long do you want to stay?</Text>
+              <Text style={styles.sectionSubtitle}>How long do you want to travel?</Text>
             </View>
           </View>
           <View style={styles.durationButtons}>
-            <TouchableOpacity style={styles.durationButton}>
-              <Text style={styles.durationButtonText}>1-3</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.durationButton, styles.durationButtonActive]}>
-              <Text style={[styles.durationButtonText, styles.durationButtonTextActive]}>4-7</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.durationButton}>
-              <Text style={styles.durationButtonText}>8+</Text>
-            </TouchableOpacity>
+            {durationOptions.map((option) => (
+              <TouchableOpacity 
+                key={option.value}
+                style={[styles.durationButton, selectedDuration === option.value && styles.durationButtonActive]}
+                onPress={() => {
+                  setSelectedDuration(option.value);
+                  setHasChanges(true);
+                }}
+              >
+                <Text style={[styles.durationButtonText, selectedDuration === option.value && styles.durationButtonTextActive]}>
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionIconContainer}>
+              <Mountain size={20} color="#EC4899" />
+            </View>
+            <View style={styles.sectionTitleContainer}>
+              <Text style={styles.sectionTitle}>Travel Vibes</Text>
+              <Text style={styles.sectionSubtitle}>Select what kind of experience you want</Text>
+            </View>
+          </View>
+          <View style={styles.vibesGrid}>
+            {vibeCategories.map((vibe, idx) => (
+              <TouchableOpacity 
+                key={idx} 
+                style={[styles.vibeChip, selectedVibes.includes(vibe.category) && styles.vibeChipActive]}
+                onPress={() => toggleVibe(vibe.category)}
+              >
+                <Text style={styles.vibeIcon}>{vibe.icon}</Text>
+                <Text style={[styles.vibeLabel, selectedVibes.includes(vibe.category) && styles.vibeLabelActive]}>
+                  {vibe.label}
+                </Text>
+                {selectedVibes.includes(vibe.category) && (
+                  <Check size={14} color="#fff" />
+                )}
+              </TouchableOpacity>
+            ))}
           </View>
         </View>
 
@@ -196,19 +377,35 @@ export default function FiltersScreen() {
               <MapPin size={20} color="#10B981" />
             </View>
             <View style={styles.sectionTitleContainer}>
-              <Text style={styles.sectionTitle}>Trip Duration</Text>
+              <Text style={styles.sectionTitle}>Distance</Text>
               <Text style={styles.sectionSubtitle}>How far are you willing to travel?</Text>
             </View>
           </View>
           <View style={styles.distanceSlider}>
             <View style={styles.distanceValues}>
               <Text style={styles.distanceValue}>0 km</Text>
-              <Text style={styles.distanceValue}>10,000 km</Text>
+              <Text style={styles.distanceValue}>20,000 km</Text>
             </View>
             <View style={styles.sliderTrack}>
-              <View style={styles.sliderFill} />
+              <View style={[styles.sliderFill, { width: `${(distanceValue / 20000) * 100}%` }]} />
             </View>
-            <Text style={styles.distanceLabel}>Distance: 2,500 km</Text>
+            <View style={styles.distanceQuickOptions}>
+              {[1000, 3000, 5000, 10000, 20000].map((km) => (
+                <TouchableOpacity 
+                  key={km}
+                  style={[styles.distanceQuickOption, distanceValue === km && styles.distanceQuickOptionActive]}
+                  onPress={() => {
+                    setDistanceValue(km);
+                    setHasChanges(true);
+                  }}
+                >
+                  <Text style={[styles.distanceQuickText, distanceValue === km && styles.distanceQuickTextActive]}>
+                    {km >= 20000 ? 'Any' : `${(km/1000).toFixed(0)}k`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={styles.distanceLabel}>Max Distance: {distanceValue.toLocaleString()} km</Text>
           </View>
         </View>
 
@@ -218,35 +415,90 @@ export default function FiltersScreen() {
               <Sparkles size={20} color="#F59E0B" />
             </View>
             <View style={styles.sectionTitleContainer}>
-              <Text style={styles.sectionTitle}>Special Requirements</Text>
-              <Text style={styles.sectionSubtitle}>Any specific needs for your trip?</Text>
+              <Text style={styles.sectionTitle}>Lifestyle & Dietary Needs</Text>
+              <Text style={styles.sectionSubtitle}>Special requirements for your trip</Text>
             </View>
           </View>
           <View style={styles.requirementsGrid}>
-            {specialRequirements.map((req, idx) => (
-              <TouchableOpacity key={idx} style={styles.requirementChip}>
+            {lifestyleConstraints.map((req, idx) => (
+              <TouchableOpacity 
+                key={idx} 
+                style={[styles.requirementChip, selectedLifestyle.includes(req.id) && styles.requirementChipActive]}
+                onPress={() => toggleLifestyle(req.id)}
+              >
                 <Text style={styles.requirementIcon}>{req.icon}</Text>
-                <Text style={styles.requirementLabel}>{req.label}</Text>
+                <Text style={[styles.requirementLabel, selectedLifestyle.includes(req.id) && styles.requirementLabelActive]}>
+                  {req.label}
+                </Text>
+                {selectedLifestyle.includes(req.id) && (
+                  <Check size={12} color="#fff" />
+                )}
               </TouchableOpacity>
             ))}
           </View>
         </View>
 
-        <View style={styles.bottomActions}>
-          <TouchableOpacity style={styles.priorityButton}>
-            <Sparkles size={16} color="#7C3AED" />
-            <Text style={styles.priorityButtonText}>🎯 Set Priority</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.priorityButton}>
-            <Sparkles size={16} color="#7C3AED" />
-            <Text style={styles.priorityButtonText}>💰 Auto-Suggest Travel</Text>
-          </TouchableOpacity>
+        <View style={styles.savePresetSection}>
+          {showPresetInput ? (
+            <View style={styles.presetInputContainer}>
+              <TextInput
+                style={styles.presetInput}
+                placeholder="Preset name (e.g., Beach Vacation)"
+                value={presetName}
+                onChangeText={setPresetName}
+              />
+              <View style={styles.presetInputButtons}>
+                <TouchableOpacity 
+                  style={styles.presetCancelButton}
+                  onPress={() => {
+                    setShowPresetInput(false);
+                    setPresetName('');
+                  }}
+                >
+                  <Text style={styles.presetCancelText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity 
+                  style={styles.presetSaveButton}
+                  onPress={savePreset}
+                >
+                  <Save size={16} color="#fff" />
+                  <Text style={styles.presetSaveText}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <TouchableOpacity 
+              style={styles.savePresetButton}
+              onPress={() => setShowPresetInput(true)}
+            >
+              <Save size={16} color="#7C3AED" />
+              <Text style={styles.savePresetText}>Save as Preset</Text>
+            </TouchableOpacity>
+          )}
         </View>
+
+        <View style={{ height: 100 }} />
       </ScrollView>
 
       <View style={styles.footer}>
-        <TouchableOpacity style={styles.applyButton}>
-          <Text style={styles.applyButtonText}>Apply Filters</Text>
+        {applyFiltersMutation.isError && (
+          <View style={styles.errorBanner}>
+            <AlertCircle size={16} color="#EF4444" />
+            <Text style={styles.errorBannerText}>Failed to apply filters</Text>
+          </View>
+        )}
+        <TouchableOpacity 
+          style={[styles.applyButton, applyFiltersMutation.isPending && styles.applyButtonDisabled]}
+          onPress={() => applyFiltersMutation.mutate()}
+          disabled={applyFiltersMutation.isPending}
+        >
+          {applyFiltersMutation.isPending ? (
+            <ActivityIndicator color="#fff" size="small" />
+          ) : (
+            <Text style={styles.applyButtonText}>
+              Apply Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ''}
+            </Text>
+          )}
         </TouchableOpacity>
       </View>
     </View>
@@ -266,6 +518,39 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+  },
+  presetsSection: {
+    backgroundColor: '#fff',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E5E7EB',
+  },
+  presetsSectionTitle: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: '#6B7280',
+    marginBottom: 10,
+    textTransform: 'uppercase' as const,
+  },
+  presetsScroll: {
+    flexDirection: 'row',
+  },
+  presetChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F5F3FF',
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginRight: 8,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: '#E9D5FF',
+  },
+  presetChipText: {
+    fontSize: 13,
+    fontWeight: '500' as const,
+    color: '#7C3AED',
   },
   activeFilters: {
     backgroundColor: '#fff',
@@ -355,65 +640,57 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#111827',
   },
-  daysDisplay: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  daysText: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#111827',
-  },
-  customBudgetButton: {
+  budgetQuickOptions: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
-    borderRadius: 8,
-    paddingVertical: 10,
-    gap: 6,
+    gap: 8,
   },
-  customBudgetText: {
-    fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#374151',
-  },
-  dateInputs: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 12,
-  },
-  dateInputGroup: {
+  budgetQuickOption: {
     flex: 1,
-  },
-  dateInput: {
     backgroundColor: '#F9FAFB',
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: '#111827',
-  },
-  flexibleButton: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    paddingVertical: 10,
+    paddingVertical: 8,
     alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
   },
-  flexibleButtonText: {
-    fontSize: 13,
+  budgetQuickOptionActive: {
+    backgroundColor: '#7C3AED',
+    borderColor: '#7C3AED',
+  },
+  budgetQuickOptionText: {
+    fontSize: 12,
     fontWeight: '600' as const,
     color: '#374151',
+  },
+  budgetQuickOptionTextActive: {
+    color: '#fff',
+  },
+  durationButtons: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  durationButton: {
+    flex: 1,
+    minWidth: '22%',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  durationButtonActive: {
+    backgroundColor: '#3B82F6',
+    borderColor: '#3B82F6',
+  },
+  durationButtonText: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: '#374151',
+  },
+  durationButtonTextActive: {
+    color: '#fff',
   },
   vibesGrid: {
     flexDirection: 'row',
@@ -446,31 +723,6 @@ const styles = StyleSheet.create({
   vibeLabelActive: {
     color: '#fff',
   },
-  durationButtons: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  durationButton: {
-    flex: 1,
-    backgroundColor: '#F9FAFB',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  durationButtonActive: {
-    backgroundColor: '#7C3AED',
-    borderColor: '#7C3AED',
-  },
-  durationButtonText: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#374151',
-  },
-  durationButtonTextActive: {
-    color: '#fff',
-  },
   distanceSlider: {
     paddingVertical: 8,
   },
@@ -491,10 +743,35 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sliderFill: {
-    width: '50%',
     height: '100%',
-    backgroundColor: '#7C3AED',
+    backgroundColor: '#10B981',
     borderRadius: 3,
+  },
+  distanceQuickOptions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  distanceQuickOption: {
+    flex: 1,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 8,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  distanceQuickOptionActive: {
+    backgroundColor: '#10B981',
+    borderColor: '#10B981',
+  },
+  distanceQuickText: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: '#374151',
+  },
+  distanceQuickTextActive: {
+    color: '#fff',
   },
   distanceLabel: {
     fontSize: 13,
@@ -518,33 +795,87 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
+  requirementChipActive: {
+    backgroundColor: '#10B981',
+    borderColor: '#10B981',
+  },
   requirementIcon: {
-    fontSize: 16,
+    fontSize: 14,
   },
   requirementLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '500' as const,
     color: '#374151',
   },
-  bottomActions: {
-    padding: 16,
-    gap: 12,
+  requirementLabelActive: {
+    color: '#fff',
   },
-  priorityButton: {
+  savePresetSection: {
+    padding: 16,
+  },
+  savePresetButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#fff',
-    borderRadius: 8,
-    paddingVertical: 12,
+    borderRadius: 12,
+    paddingVertical: 14,
     gap: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E9D5FF',
+    borderStyle: 'dashed' as const,
   },
-  priorityButtonText: {
+  savePresetText: {
     fontSize: 14,
     fontWeight: '600' as const,
-    color: '#374151',
+    color: '#7C3AED',
+  },
+  presetInputContainer: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 16,
+    gap: 12,
+  },
+  presetInput: {
+    backgroundColor: '#F9FAFB',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: '#111827',
+  },
+  presetInputButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  presetCancelButton: {
+    flex: 1,
+    backgroundColor: '#F9FAFB',
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  presetCancelText: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#6B7280',
+  },
+  presetSaveButton: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: '#7C3AED',
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  presetSaveText: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#fff',
   },
   footer: {
     backgroundColor: '#fff',
@@ -552,11 +883,29 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#E5E7EB',
   },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginBottom: 12,
+    gap: 8,
+  },
+  errorBannerText: {
+    fontSize: 13,
+    fontWeight: '500' as const,
+    color: '#EF4444',
+  },
   applyButton: {
     backgroundColor: '#7C3AED',
-    borderRadius: 8,
-    paddingVertical: 14,
+    borderRadius: 12,
+    paddingVertical: 16,
     alignItems: 'center',
+  },
+  applyButtonDisabled: {
+    opacity: 0.7,
   },
   applyButtonText: {
     fontSize: 16,

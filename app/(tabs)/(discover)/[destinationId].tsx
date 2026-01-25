@@ -1,9 +1,17 @@
 import { StyleSheet, Text, View, Image, TouchableOpacity, ScrollView, Platform, Animated, PanResponder, Dimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter, useLocalSearchParams } from "expo-router";
-import { ChevronLeft, Compass, Film, MapPin, Calendar, Bookmark, MessageCircle, User, Zap, Play, Sun, Landmark, Wine, Ship, ChevronRight, Flame, Navigation, Star, PlusCircle } from "lucide-react-native";
-import { useState, useRef, useCallback } from "react";
+import { ChevronLeft, Compass, Film, MapPin, Calendar, Bookmark, MessageCircle, User, Zap, Play, Sun, Landmark, Wine, Ship, ChevronRight, Flame, Navigation, Star, PlusCircle, Clock, DollarSign, Heart, TrendingUp, AlertCircle, Users, Sparkles } from "lucide-react-native";
+import { useState, useRef, useCallback, useMemo } from "react";
 import * as Haptics from 'expo-haptics';
+import { useQuery } from '@tanstack/react-query';
+import { useUserPreferences } from '@/contexts/UserPreferencesContext';
+import { 
+  fetchPersonalizedRecommendations,
+  getBudgetFitLabel,
+  getDurationFitLabel,
+  PersonalizedDestination 
+} from '@/services/aiPersonalizationService';
 
 export default function DestinationDetailScreen() {
   const router = useRouter();
@@ -16,6 +24,19 @@ export default function DestinationDetailScreen() {
   const currentIndexRef = useRef(0);
   const translateX = useRef(new Animated.Value(0)).current;
   const screenWidth = Dimensions.get('window').width;
+
+  const { preferences, userActions, getLikedTags, getDislikedTags, isLoading: prefsLoading } = useUserPreferences();
+  
+  const { data: recommendationsData } = useQuery({
+    queryKey: ['personalizedRecommendations', preferences, userActions, getLikedTags, getDislikedTags],
+    queryFn: () => fetchPersonalizedRecommendations(preferences, userActions, getLikedTags, getDislikedTags),
+    enabled: !prefsLoading,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const currentDestination = useMemo(() => {
+    return recommendationsData?.destinations?.find(d => d.id === destinationId) || null;
+  }, [recommendationsData, destinationId]);
 
   const handleSave = () => {
     if (Platform.OS !== 'web') {
@@ -310,13 +331,81 @@ export default function DestinationDetailScreen() {
           <View style={styles.matchSection}>
             <View style={styles.matchHeader}>
               <View style={styles.matchIcon}>
-                <Text style={styles.matchIconText}>⭐</Text>
+                <Sparkles size={20} color="#fff" />
               </View>
               <View style={styles.matchInfo}>
-                <Text style={styles.matchTitle}>Perfect Match for Your Vibe!</Text>
-                <Text style={styles.matchSubtitle}>This destination matches 87% of your travel preferences and interests.</Text>
+                <Text style={styles.matchTitle}>
+                  {currentDestination ? `${Math.round(currentDestination.matchScore)}% Match` : 'Perfect Match for Your Vibe!'}
+                </Text>
+                <Text style={styles.matchSubtitle}>
+                  {currentDestination?.matchReasons?.[0] || 'This destination matches your travel preferences and interests.'}
+                </Text>
               </View>
             </View>
+
+            {currentDestination?.fitIndicators && (
+              <View style={styles.fitBreakdown}>
+                <View style={styles.fitItem}>
+                  <View style={[styles.fitItemIcon, { backgroundColor: getBudgetFitLabel(currentDestination.fitIndicators.budgetFit).color + '20' }]}>
+                    <DollarSign size={16} color={getBudgetFitLabel(currentDestination.fitIndicators.budgetFit).color} />
+                  </View>
+                  <View style={styles.fitItemContent}>
+                    <Text style={styles.fitItemLabel}>Budget</Text>
+                    <Text style={[styles.fitItemValue, { color: getBudgetFitLabel(currentDestination.fitIndicators.budgetFit).color }]}>
+                      {getBudgetFitLabel(currentDestination.fitIndicators.budgetFit).label}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.fitItem}>
+                  <View style={[styles.fitItemIcon, { backgroundColor: getDurationFitLabel(currentDestination.fitIndicators.durationFit).color + '20' }]}>
+                    <Clock size={16} color={getDurationFitLabel(currentDestination.fitIndicators.durationFit).color} />
+                  </View>
+                  <View style={styles.fitItemContent}>
+                    <Text style={styles.fitItemLabel}>Duration</Text>
+                    <Text style={[styles.fitItemValue, { color: getDurationFitLabel(currentDestination.fitIndicators.durationFit).color }]}>
+                      {getDurationFitLabel(currentDestination.fitIndicators.durationFit).label}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.fitItem}>
+                  <View style={[styles.fitItemIcon, { backgroundColor: currentDestination.fitIndicators.vibeFit > 50 ? '#10B98120' : '#F59E0B20' }]}>
+                    <Heart size={16} color={currentDestination.fitIndicators.vibeFit > 50 ? '#10B981' : '#F59E0B'} />
+                  </View>
+                  <View style={styles.fitItemContent}>
+                    <Text style={styles.fitItemLabel}>Vibe Match</Text>
+                    <Text style={[styles.fitItemValue, { color: currentDestination.fitIndicators.vibeFit > 50 ? '#10B981' : '#F59E0B' }]}>
+                      {Math.round(currentDestination.fitIndicators.vibeFit)}%
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {currentDestination?.fomo && (currentDestination.fomo.isPopular || currentDestination.fomo.bookingFast || currentDestination.fomo.limitedAvailability) && (
+              <View style={styles.fomoSection}>
+                {currentDestination.fomo.isPopular && (
+                  <View style={styles.fomoItem}>
+                    <TrendingUp size={14} color="#EF4444" />
+                    <Text style={styles.fomoItemText}>
+                      🔥 Popular Choice • {currentDestination.fomo.recentBookings} booked this week
+                    </Text>
+                  </View>
+                )}
+                {currentDestination.fomo.bookingFast && (
+                  <View style={styles.fomoItem}>
+                    <Zap size={14} color="#F59E0B" />
+                    <Text style={styles.fomoItemText}>⚡ Booking Fast - High demand!</Text>
+                  </View>
+                )}
+                {currentDestination.fomo.limitedAvailability && currentDestination.fomo.spotsLeft && (
+                  <View style={styles.fomoItem}>
+                    <AlertCircle size={14} color="#EF4444" />
+                    <Text style={styles.fomoItemText}>⏰ Only {currentDestination.fomo.spotsLeft} spots left!</Text>
+                  </View>
+                )}
+              </View>
+            )}
+
             <View style={styles.matchTags}>
               {matchTags.map((tag) => (
                 <TouchableOpacity 
@@ -692,27 +781,80 @@ const styles = StyleSheet.create({
   },
   matchSection: {
     backgroundColor: '#F3E8FF',
-    borderRadius: 12,
+    borderRadius: 16,
     padding: 16,
     marginBottom: 20,
     maxWidth: 700,
+    borderWidth: 1,
+    borderColor: '#E9D5FF',
   },
   matchHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 16,
   },
   matchIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#7C3AED',
     alignItems: 'center',
     justifyContent: 'center',
   },
   matchIconText: {
     fontSize: 20,
+  },
+  fitBreakdown: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    gap: 8,
+  },
+  fitItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fitItemIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fitItemContent: {
+    flex: 1,
+  },
+  fitItemLabel: {
+    fontSize: 10,
+    fontWeight: '500' as const,
+    color: '#6B7280',
+    textTransform: 'uppercase' as const,
+  },
+  fitItemValue: {
+    fontSize: 12,
+    fontWeight: '700' as const,
+  },
+  fomoSection: {
+    backgroundColor: '#FEF3C7',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+    gap: 6,
+  },
+  fomoItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  fomoItemText: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: '#92400E',
   },
   matchInfo: {
     flex: 1,
