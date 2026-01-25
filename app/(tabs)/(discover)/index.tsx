@@ -433,7 +433,7 @@ export default function SwipeDiscoverScreen() {
               <Text style={styles.emptySubtitle}>Try adjusting your preferences</Text>
             </View>
           ) : (
-            <>
+            <View style={styles.swipeContainer}>
               <View style={styles.cardSection}>
                 <View style={styles.cardWrapper}>
                   {nextDestination && (
@@ -612,7 +612,7 @@ export default function SwipeDiscoverScreen() {
                 </View>
               </View>
 
-              <View style={[styles.actionButtons, { paddingBottom: insets.bottom + 12 }]}>
+              <View style={[styles.actionButtons, { paddingBottom: insets.bottom + 16 }]}>
                 <TouchableOpacity style={styles.secondaryButton} onPress={() => {}}>
                   <RotateCcw size={18} color="#9CA3AF" />
                 </TouchableOpacity>
@@ -647,7 +647,7 @@ export default function SwipeDiscoverScreen() {
                   <Share2 size={18} color="#9CA3AF" />
                 </TouchableOpacity>
               </View>
-            </>
+            </View>
           )}
         </View>
       </View>
@@ -988,11 +988,16 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     textAlign: 'center',
   },
+  swipeContainer: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
   cardSection: {
     flex: 1,
-    justifyContent: 'flex-start',
+    justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 8,
+    paddingTop: 4,
+    paddingBottom: 8,
   },
   cardWrapper: {
     width: '100%',
@@ -1285,7 +1290,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginTop: 16,
+    marginTop: 12,
   },
   indicatorDot: {
     width: 6,
@@ -1307,8 +1312,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 16,
-    paddingTop: 16,
-    marginTop: 20,
+    paddingTop: 20,
     paddingHorizontal: 20,
     backgroundColor: '#FAFAFA',
   },
