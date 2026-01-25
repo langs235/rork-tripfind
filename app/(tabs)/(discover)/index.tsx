@@ -368,7 +368,7 @@ export default function SwipeDiscoverScreen() {
           </View>
         )}
 
-        <View style={[styles.contentArea, { paddingTop: isDesktop ? 24 : (Platform.OS === 'ios' ? insets.top + 16 : insets.top + 8) }]}>
+        <View style={[styles.contentArea, { paddingTop: isDesktop ? 24 : (Platform.OS === 'ios' ? insets.top + 12 : insets.top + 8) }]}>
           <View style={styles.header}>
             <View style={styles.headerTop}>
               <View style={styles.headerTitleSection}>
@@ -776,7 +776,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   header: {
-    marginBottom: 16,
+    marginBottom: 12,
   },
   headerTop: {
     flexDirection: 'row',
@@ -990,15 +990,14 @@ const styles = StyleSheet.create({
   },
   cardSection: {
     flex: 1,
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     alignItems: 'center',
-    paddingBottom: 0,
-    marginTop: Platform.OS === 'ios' ? 8 : 0,
+    paddingTop: 8,
   },
   cardWrapper: {
     width: '100%',
     maxWidth: 340,
-    aspectRatio: Platform.OS === 'ios' ? 0.65 : 0.68,
+    aspectRatio: 0.72,
     position: 'relative',
   },
   nextCardContainer: {
@@ -1286,7 +1285,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginTop: 24,
+    marginTop: 16,
   },
   indicatorDot: {
     width: 6,
@@ -1308,8 +1307,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 16,
-    paddingTop: 20,
-    marginTop: 16,
+    paddingTop: 16,
+    marginTop: 20,
     paddingHorizontal: 20,
     backgroundColor: '#FAFAFA',
   },
