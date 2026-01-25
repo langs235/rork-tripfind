@@ -44,6 +44,14 @@ export interface Reel {
   progress: number;
 }
 
+export interface CreatorPrivacySettings {
+  isPrivate: boolean;
+  showTravelStats: boolean;
+  showEmailAddress: boolean;
+  allowMessaging: boolean;
+  showActivityStatus: boolean;
+}
+
 export interface Creator {
   id: string;
   name: string;
@@ -54,6 +62,7 @@ export interface Creator {
   bio: string;
   location: string;
   joinedDate: string;
+  email?: string;
   stats: {
     posts: string;
     following: number;
@@ -70,6 +79,7 @@ export interface Creator {
   isFollowing: boolean;
   recentPosts: { id: string; image: string; likes: number }[];
   mutualConnections: { id: string; name: string; avatar: string }[];
+  privacySettings: CreatorPrivacySettings;
 }
 
 export interface Comment {
@@ -374,6 +384,7 @@ export const socialApi = {
       bio: "Adventure seeker 🌍 | Landscape photographer 📸 | Digital Nomad 🏝️ Documenting my journeys around the world.",
       location: "Los Angeles, CA",
       joinedDate: "Joined January 2020",
+      email: "alex.turner@email.com",
       stats: {
         posts: "2.3K",
         following: 847,
@@ -401,6 +412,13 @@ export const socialApi = {
         { id: "2", name: "Mike", avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100" },
         { id: "3", name: "Sarah", avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100" },
       ],
+      privacySettings: {
+        isPrivate: false,
+        showTravelStats: true,
+        showEmailAddress: false,
+        allowMessaging: true,
+        showActivityStatus: true,
+      },
     };
   },
 

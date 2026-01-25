@@ -1,8 +1,11 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Switch } from "react-native";
-import { useState } from "react";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Switch, ActivityIndicator } from "react-native";
+import { useState, useCallback, useRef } from "react";
 import { useRouter } from "expo-router";
-import { Camera, Upload, Check, ChevronLeft, ChevronRight, Plus, X, ChevronDown } from "lucide-react-native";
+import { Camera, Upload, Check, ChevronLeft, ChevronRight, Plus, X, ChevronDown, AlertCircle } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
+import * as Haptics from "expo-haptics";
 
 const TRAVELER_TYPES = [
   { id: "adventurer", label: "Adventure Seeker", selected: true },
@@ -25,8 +28,17 @@ const INTERESTS = [
   { id: "shopping", label: "Shopping", selected: false, color: "#F97316" },
 ];
 
+const saveProfileToServer = async (profileData: Record<string, unknown>) => {
+  console.log('[EditProfile] Saving profile data...', profileData);
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  return { success: true };
+};
+
 export default function EditProfileScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { user, updateUser } = useAuth();
+  
   const [firstName, setFirstName] = useState("Sarah");
   const [lastName, setLastName] = useState("Chen");
   const [username, setUsername] = useState("sarahchen");
@@ -46,32 +58,120 @@ export default function EditProfileScreen() {
   const [emailVerified, setEmailVerified] = useState(true);
   const [phoneVerified, setPhoneVerified] = useState(false);
 
-  const [currentPage, setCurrentPage] = useState(5);
-  const totalPages = 6;
+  const [hasChanges, setHasChanges] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const errorTimeoutRef = useRef<NodeJS.Timeout>();
 
-  const toggleTravelerType = (id: string) => {
+  const showError = useCallback((message: string) => {
+    setErrorMessage(message);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    if (errorTimeoutRef.current) {
+      clearTimeout(errorTimeoutRef.current);
+    }
+    errorTimeoutRef.current = setTimeout(() => {
+      setErrorMessage(null);
+    }, 4000);
+  }, []);
+
+  const saveMutation = useMutation({
+    mutationFn: saveProfileToServer,
+    onSuccess: async () => {
+      console.log('[EditProfile] Profile saved successfully');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await updateUser({ name: `${firstName} ${lastName}` });
+      queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+      setHasChanges(false);
+      router.back();
+    },
+    onError: (error) => {
+      console.error('[EditProfile] Save error:', error);
+      showError('Failed to save profile. Please try again.');
+    },
+  });
+
+  const handleFieldChange = useCallback((setter: (value: string) => void) => {
+    return (value: string) => {
+      setter(value);
+      setHasChanges(true);
+    };
+  }, []);
+
+  const handleSaveProfile = useCallback(() => {
+    if (!firstName.trim() || !lastName.trim()) {
+      showError('Please enter your first and last name.');
+      return;
+    }
+    if (!username.trim()) {
+      showError('Please enter a username.');
+      return;
+    }
+    if (!email.trim() || !email.includes('@')) {
+      showError('Please enter a valid email address.');
+      return;
+    }
+
+    const profileData = {
+      firstName,
+      lastName,
+      username,
+      email,
+      phone,
+      dateOfBirth,
+      location,
+      bio,
+      travelerTypes: travelerTypes.filter(t => t.selected).map(t => t.id),
+      interests: interests.filter(i => i.selected).map(i => i.id),
+      publicProfile,
+      showTravelHistory,
+      messageRequests,
+    };
+
+    saveMutation.mutate(profileData);
+  }, [firstName, lastName, username, email, phone, dateOfBirth, location, bio, travelerTypes, interests, publicProfile, showTravelHistory, messageRequests, saveMutation, showError]);
+
+  const toggleTravelerType = useCallback((id: string) => {
     setTravelerTypes(prev => 
       prev.map(type => type.id === id ? { ...type, selected: !type.selected } : type)
     );
-  };
+    setHasChanges(true);
+  }, []);
 
-  const toggleInterest = (id: string) => {
+  const toggleInterest = useCallback((id: string) => {
     setInterests(prev => 
       prev.map(interest => interest.id === id ? { ...interest, selected: !interest.selected } : interest)
     );
-  };
+    setHasChanges(true);
+  }, []);
+
+  const handleToggleChange = useCallback((setter: (value: boolean) => void) => {
+    return (value: boolean) => {
+      setter(value);
+      setHasChanges(true);
+    };
+  }, []);
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <ChevronLeft size={24} color="#333" />
-        </TouchableOpacity>
-        <View>
-          <Text style={styles.title}>Edit Profile</Text>
-          <Text style={styles.subtitle}>Update your profile information and preferences</Text>
+    <View style={styles.mainContainer}>
+      {errorMessage && (
+        <View style={styles.errorToast}>
+          <AlertCircle size={16} color="#fff" />
+          <Text style={styles.errorToastText}>{errorMessage}</Text>
+          <TouchableOpacity onPress={() => setErrorMessage(null)}>
+            <X size={16} color="#fff" />
+          </TouchableOpacity>
         </View>
-      </View>
+      )}
+      
+      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <ChevronLeft size={24} color="#333" />
+          </TouchableOpacity>
+          <View style={styles.headerContent}>
+            <Text style={styles.title}>Edit Profile</Text>
+            <Text style={styles.subtitle}>Update your profile information and preferences</Text>
+          </View>
+        </View>
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Profile Photo</Text>
@@ -138,7 +238,7 @@ export default function EditProfileScreen() {
             <TextInput
               style={styles.input}
               value={firstName}
-              onChangeText={setFirstName}
+              onChangeText={handleFieldChange(setFirstName)}
               placeholder="First name"
             />
           </View>
@@ -147,7 +247,7 @@ export default function EditProfileScreen() {
             <TextInput
               style={styles.input}
               value={lastName}
-              onChangeText={setLastName}
+              onChangeText={handleFieldChange(setLastName)}
               placeholder="Last name"
             />
           </View>
@@ -159,7 +259,7 @@ export default function EditProfileScreen() {
             <TextInput
               style={styles.input}
               value={username}
-              onChangeText={setUsername}
+              onChangeText={handleFieldChange(setUsername)}
               placeholder="@username"
             />
           </View>
@@ -168,7 +268,7 @@ export default function EditProfileScreen() {
             <TextInput
               style={styles.input}
               value={email}
-              onChangeText={setEmail}
+              onChangeText={handleFieldChange(setEmail)}
               placeholder="Email"
               keyboardType="email-address"
             />
@@ -181,7 +281,7 @@ export default function EditProfileScreen() {
             <TextInput
               style={styles.input}
               value={phone}
-              onChangeText={setPhone}
+              onChangeText={handleFieldChange(setPhone)}
               placeholder="Phone"
               keyboardType="phone-pad"
             />
@@ -200,7 +300,7 @@ export default function EditProfileScreen() {
           <TextInput
             style={styles.input}
             value={location}
-            onChangeText={setLocation}
+            onChangeText={handleFieldChange(setLocation)}
             placeholder="City, Country"
           />
         </View>
@@ -210,7 +310,7 @@ export default function EditProfileScreen() {
           <TextInput
             style={[styles.input, styles.bioInput]}
             value={bio}
-            onChangeText={setBio}
+            onChangeText={handleFieldChange(setBio)}
             placeholder="Tell us about yourself..."
             multiline
             numberOfLines={4}
@@ -288,7 +388,7 @@ export default function EditProfileScreen() {
           </View>
           <Switch
             value={publicProfile}
-            onValueChange={setPublicProfile}
+            onValueChange={handleToggleChange(setPublicProfile)}
             trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
             thumbColor="#fff"
           />
@@ -300,7 +400,7 @@ export default function EditProfileScreen() {
           </View>
           <Switch
             value={showTravelHistory}
-            onValueChange={setShowTravelHistory}
+            onValueChange={handleToggleChange(setShowTravelHistory)}
             trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
             thumbColor="#fff"
           />
@@ -312,19 +412,51 @@ export default function EditProfileScreen() {
           </View>
           <Switch
             value={messageRequests}
-            onValueChange={setMessageRequests}
+            onValueChange={handleToggleChange(setMessageRequests)}
             trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
             thumbColor="#fff"
           />
         </View>
       </View>
 
+      </ScrollView>
 
-    </ScrollView>
+      <View style={styles.footer}>
+        <TouchableOpacity 
+          style={styles.cancelButton} 
+          onPress={() => router.back()}
+          disabled={saveMutation.isPending}
+        >
+          <Text style={styles.cancelButtonText}>Cancel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity 
+          style={[
+            styles.saveButton, 
+            !hasChanges && styles.saveButtonDisabled,
+            saveMutation.isPending && styles.saveButtonLoading
+          ]}
+          onPress={handleSaveProfile}
+          disabled={!hasChanges || saveMutation.isPending}
+        >
+          {saveMutation.isPending ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <>
+              <Check size={18} color="#fff" />
+              <Text style={styles.saveButtonText}>Save Changes</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  mainContainer: {
+    flex: 1,
+    backgroundColor: "#F8F9FA",
+  },
   container: {
     flex: 1,
     backgroundColor: "#F8F9FA",
@@ -337,6 +469,33 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E5E5E5",
     gap: 12,
+  },
+  headerContent: {
+    flex: 1,
+  },
+  errorToast: {
+    position: "absolute",
+    top: 50,
+    left: 16,
+    right: 16,
+    backgroundColor: "#EF4444",
+    borderRadius: 12,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    zIndex: 100,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  errorToastText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "500" as const,
+    flex: 1,
   },
   backButton: {
     padding: 4,
@@ -627,5 +786,47 @@ const styles = StyleSheet.create({
     color: "#666",
     marginTop: 2,
   },
-
+  footer: {
+    flexDirection: "row",
+    padding: 16,
+    backgroundColor: "#fff",
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E5E5",
+  },
+  cancelButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E5E5E5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelButtonText: {
+    fontSize: 15,
+    color: "#666",
+    fontWeight: "600" as const,
+  },
+  saveButton: {
+    flex: 1,
+    flexDirection: "row",
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: "#6B4EFF",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  saveButtonDisabled: {
+    backgroundColor: "#C4B5FD",
+  },
+  saveButtonLoading: {
+    opacity: 0.8,
+  },
+  saveButtonText: {
+    fontSize: 15,
+    color: "#fff",
+    fontWeight: "600" as const,
+  },
 });

@@ -1,14 +1,16 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, MessageCircle, UserPlus, Edit3, Heart, MessageSquare, Check, Settings, Compass, Video, Crown, ChevronRight } from "lucide-react-native";
-import { useState } from "react";
+import { MapPin, Calendar, MessageCircle, UserPlus, Edit3, Heart, MessageSquare, Check, Settings, Compass, Video, Crown, ChevronRight, AlertCircle, RefreshCw } from "lucide-react-native";
+import { useState, useCallback } from "react";
 import { LinearGradient } from "expo-linear-gradient";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
 
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = (width - 48) / 3;
 
-const USER_DATA = {
+const DEFAULT_USER_DATA = {
   name: "Sarah Chen",
   title: "Digital nomad • Travel photographer",
   location: "San Francisco, CA",
@@ -19,6 +21,13 @@ const USER_DATA = {
   stats: { trips: 47, followers: "1.2k", following: 890 },
   interests: ["Adventure", "Nature", "Photography", "Food", "Culture"],
   isVerified: true,
+};
+
+const fetchUserProfile = async (userId: string | undefined) => {
+  console.log('[Profile] Fetching user profile...', userId);
+  await new Promise(resolve => setTimeout(resolve, 800));
+  
+  return DEFAULT_USER_DATA;
 };
 
 const TABS = [
@@ -60,8 +69,17 @@ const TRIPS_DATA = [
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("trips");
   const [isFollowing, setIsFollowing] = useState(false);
+
+  const { data: profileData, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['user-profile', user?.id],
+    queryFn: () => fetchUserProfile(user?.id),
+    staleTime: 60000,
+  });
+
+  const USER_DATA = profileData || DEFAULT_USER_DATA;
 
   const handleEditProfile = () => {
     router.push("/(tabs)/(profile)/edit-profile");
@@ -89,6 +107,51 @@ export default function ProfileScreen() {
       router.push("/(tabs)/(profile)/photos");
     }
   };
+
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.loadingContainer}>
+          <LinearGradient
+            colors={["#667eea", "#764ba2", "#f093fb"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.loadingGradient}
+          />
+          <View style={styles.loadingContent}>
+            <ActivityIndicator size="large" color="#fff" />
+            <Text style={styles.loadingText}>Loading your profile...</Text>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (isError) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.errorContainer}>
+          <LinearGradient
+            colors={["#667eea", "#764ba2", "#f093fb"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.loadingGradient}
+          />
+          <View style={styles.errorContent}>
+            <AlertCircle size={48} color="#fff" />
+            <Text style={styles.errorTitle}>Couldn't load profile</Text>
+            <Text style={styles.errorText}>
+              {error instanceof Error ? error.message : 'Something went wrong'}
+            </Text>
+            <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
+              <RefreshCw size={18} color="#6B4EFF" />
+              <Text style={styles.retryButtonText}>Try Again</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
@@ -583,5 +646,60 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#999",
     marginLeft: "auto",
+  },
+  loadingContainer: {
+    flex: 1,
+    position: "relative",
+  },
+  loadingGradient: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  loadingContent: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingText: {
+    color: "#fff",
+    fontSize: 16,
+    marginTop: 16,
+    fontWeight: "500" as const,
+  },
+  errorContainer: {
+    flex: 1,
+    position: "relative",
+  },
+  errorContent: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 32,
+  },
+  errorTitle: {
+    color: "#fff",
+    fontSize: 20,
+    fontWeight: "700" as const,
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  errorText: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 14,
+    textAlign: "center" as const,
+    marginBottom: 24,
+  },
+  retryButton: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    backgroundColor: "#fff",
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 24,
+  },
+  retryButtonText: {
+    color: "#6B4EFF",
+    fontSize: 15,
+    fontWeight: "600" as const,
   },
 });

@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter, useLocalSearchParams, Stack } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, Star, MessageCircle, ChevronLeft, X, Settings, AlertCircle, RefreshCw } from "lucide-react-native";
+import { MapPin, Calendar, Star, MessageCircle, ChevronLeft, X, Settings, AlertCircle, RefreshCw, Lock, Mail } from "lucide-react-native";
 import { useState, useCallback, useRef } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -206,6 +206,13 @@ export default function CreatorProfileScreen() {
 
             <Text style={styles.bio}>{creator.bio}</Text>
 
+            {creator.privacySettings.showEmailAddress && creator.email && (
+              <View style={styles.emailRow}>
+                <Mail size={14} color="#666" />
+                <Text style={styles.emailText}>{creator.email}</Text>
+              </View>
+            )}
+
             <View style={styles.interestsRow}>
               {creator.interests.map((interest, i) => (
                 <View key={i} style={styles.interestPill}>
@@ -214,20 +221,22 @@ export default function CreatorProfileScreen() {
               ))}
             </View>
 
-            <View style={styles.metricsRow}>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricValue}>{creator.metrics.countriesVisited}</Text>
-                <Text style={styles.metricLabel}>Countries</Text>
+            {creator.privacySettings.showTravelStats && (
+              <View style={styles.metricsRow}>
+                <View style={styles.metricItem}>
+                  <Text style={styles.metricValue}>{creator.metrics.countriesVisited}</Text>
+                  <Text style={styles.metricLabel}>Countries</Text>
+                </View>
+                <View style={styles.metricItem}>
+                  <Text style={styles.metricValue}>{creator.metrics.tripsCompleted}</Text>
+                  <Text style={styles.metricLabel}>Trip Views</Text>
+                </View>
+                <View style={styles.metricItem}>
+                  <Text style={styles.metricValue}>{creator.metrics.avgRating}</Text>
+                  <Text style={styles.metricLabel}>Avg Rating</Text>
+                </View>
               </View>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricValue}>{creator.metrics.tripsCompleted}</Text>
-                <Text style={styles.metricLabel}>Trip Views</Text>
-              </View>
-              <View style={styles.metricItem}>
-                <Text style={styles.metricValue}>{creator.metrics.avgRating}</Text>
-                <Text style={styles.metricLabel}>Avg Rating</Text>
-              </View>
-            </View>
+            )}
 
             <View style={styles.compatibilitySection}>
               <View style={styles.compatibilityHeader}>
@@ -242,21 +251,34 @@ export default function CreatorProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.recentPostsSection}>
-          <Text style={styles.sectionTitle}>Recent Posts</Text>
-          <View style={styles.postsGrid}>
-            {creator.recentPosts.map((post) => (
-              <TouchableOpacity 
-                key={post.id} 
-                style={styles.postItem}
-                onPress={() => router.push(`/(tabs)/(social)/post/${post.id}`)}
-              >
-                <Image source={{ uri: post.image }} style={styles.postImage} />
-              </TouchableOpacity>
-            ))}
+        {creator.privacySettings.isPrivate && !creator.isFollowing ? (
+          <View style={styles.privateAccountSection}>
+            <View style={styles.privateAccountIcon}>
+              <Lock size={32} color="#666" />
+            </View>
+            <Text style={styles.privateAccountTitle}>This Account is Private</Text>
+            <Text style={styles.privateAccountText}>
+              Follow this account to see their posts, trips, and travel content.
+            </Text>
           </View>
-        </View>
+        ) : (
+          <View style={styles.recentPostsSection}>
+            <Text style={styles.sectionTitle}>Recent Posts</Text>
+            <View style={styles.postsGrid}>
+              {creator.recentPosts.map((post) => (
+                <TouchableOpacity 
+                  key={post.id} 
+                  style={styles.postItem}
+                  onPress={() => router.push(`/(tabs)/(social)/post/${post.id}`)}
+                >
+                  <Image source={{ uri: post.image }} style={styles.postImage} />
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        )}
 
+        {(!creator.privacySettings.isPrivate || creator.isFollowing) && (
         <View style={styles.mutualSection}>
           <Text style={styles.sectionTitle}>Mutual Connections</Text>
           <View style={styles.mutualRow}>
@@ -274,6 +296,8 @@ export default function CreatorProfileScreen() {
             </Text>
           </View>
         </View>
+
+        )}
 
         <View style={styles.bottomActions}>
           <TouchableOpacity 
@@ -294,13 +318,20 @@ export default function CreatorProfileScreen() {
               </Text>
             )}
           </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.bottomButton}
-            onPress={() => router.push('/(tabs)/(social)/messaging')}
-          >
-            <MessageCircle size={18} color="#5B4CFF" />
-            <Text style={styles.messageButtonText}>Message</Text>
-          </TouchableOpacity>
+          {creator.privacySettings.allowMessaging ? (
+            <TouchableOpacity 
+              style={styles.bottomButton}
+              onPress={() => router.push('/(tabs)/(social)/messaging')}
+            >
+              <MessageCircle size={18} color="#5B4CFF" />
+              <Text style={styles.messageButtonText}>Message</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={[styles.bottomButton, styles.bottomButtonDisabled]}>
+              <MessageCircle size={18} color="#999" />
+              <Text style={styles.messageButtonDisabledText}>Messaging Off</Text>
+            </View>
+          )}
         </View>
 
         <View style={{ height: 40 }} />
@@ -711,5 +742,58 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600" as const,
     color: "#5B4CFF",
+  },
+  messageButtonDisabledText: {
+    fontSize: 16,
+    fontWeight: "600" as const,
+    color: "#999",
+  },
+  bottomButtonDisabled: {
+    opacity: 0.6,
+  },
+  emailRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: 12,
+  },
+  emailText: {
+    fontSize: 13,
+    color: "#666",
+  },
+  privateAccountSection: {
+    marginTop: 20,
+    marginHorizontal: 16,
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 32,
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  privateAccountIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: "#F5F5F5",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  privateAccountTitle: {
+    fontSize: 18,
+    fontWeight: "700" as const,
+    color: "#1A1A1A",
+    marginBottom: 8,
+  },
+  privateAccountText: {
+    fontSize: 14,
+    color: "#888",
+    textAlign: "center" as const,
+    lineHeight: 20,
   },
 });

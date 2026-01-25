@@ -1,11 +1,20 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router";
-import { ArrowLeft, Eye, FileText, MessageSquare, Compass, Database, UserX, ChevronDown } from "lucide-react-native";
-import { useState } from "react";
+import { ArrowLeft, Eye, FileText, MessageSquare, Compass, Database, UserX, ChevronDown, AlertCircle, X, Check } from "lucide-react-native";
+import { useState, useCallback, useRef } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
+
+const savePrivacySettings = async (settings: Record<string, unknown>) => {
+  console.log('[PrivacySecurity] Saving privacy settings...', settings);
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  return { success: true };
+};
 
 export default function PrivacySecurityScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   
   const [publicProfile, setPublicProfile] = useState(true);
   const [showTravelStats, setShowTravelStats] = useState(true);
@@ -16,9 +25,9 @@ export default function PrivacySecurityScreen() {
   const [showActivityStatus, setShowActivityStatus] = useState(true);
   const [shareLocationInPosts, setShareLocationInPosts] = useState(true);
   
-  const [whoCanMessage] = useState("People you follow");
-  const [whoCanComment] = useState("Everyone");
-  const [whoCanTagYou] = useState("Everyone");
+  const [whoCanMessage, setWhoCanMessage] = useState("People you follow");
+  const [whoCanComment, setWhoCanComment] = useState("Everyone");
+  const [whoCanTagYou, setWhoCanTagYou] = useState("Everyone");
   
   const [showInDiscover, setShowInDiscover] = useState(true);
   const [shareTravelPreferences, setShareTravelPreferences] = useState(true);
@@ -28,9 +37,102 @@ export default function PrivacySecurityScreen() {
   const [analyticsInsights, setAnalyticsInsights] = useState(true);
   const [locationServices, setLocationServices] = useState(true);
 
+  const [hasChanges, setHasChanges] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const errorTimeoutRef = useRef<NodeJS.Timeout>();
+  const successTimeoutRef = useRef<NodeJS.Timeout>();
+
+  const showError = useCallback((message: string) => {
+    setErrorMessage(message);
+    setSuccessMessage(null);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current);
+    errorTimeoutRef.current = setTimeout(() => setErrorMessage(null), 4000);
+  }, []);
+
+  const showSuccess = useCallback((message: string) => {
+    setSuccessMessage(message);
+    setErrorMessage(null);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (successTimeoutRef.current) clearTimeout(successTimeoutRef.current);
+    successTimeoutRef.current = setTimeout(() => setSuccessMessage(null), 3000);
+  }, []);
+
+  const saveMutation = useMutation({
+    mutationFn: savePrivacySettings,
+    onSuccess: () => {
+      console.log('[PrivacySecurity] Settings saved successfully');
+      queryClient.invalidateQueries({ queryKey: ['user-profile'] });
+      queryClient.invalidateQueries({ queryKey: ['privacy-settings'] });
+      setHasChanges(false);
+      showSuccess('Privacy settings saved successfully');
+    },
+    onError: (error) => {
+      console.error('[PrivacySecurity] Save error:', error);
+      showError('Failed to save settings. Please try again.');
+    },
+  });
+
+  const handleToggleChange = useCallback(<T extends boolean>(setter: (value: T) => void) => {
+    return (value: T) => {
+      setter(value);
+      setHasChanges(true);
+    };
+  }, []);
+
+  const handleSaveSettings = useCallback(() => {
+    const settings = {
+      publicProfile,
+      showTravelStats,
+      showEmailAddress,
+      privateAccount,
+      hideLikeCount,
+      showActivityStatus,
+      shareLocationInPosts,
+      whoCanMessage,
+      whoCanComment,
+      whoCanTagYou,
+      showInDiscover,
+      shareTravelPreferences,
+      showInSearchResults,
+      personalizedAds,
+      analyticsInsights,
+      locationServices,
+    };
+    saveMutation.mutate(settings);
+  }, [
+    publicProfile, showTravelStats, showEmailAddress, privateAccount,
+    hideLikeCount, showActivityStatus, shareLocationInPosts, whoCanMessage,
+    whoCanComment, whoCanTagYou, showInDiscover, shareTravelPreferences,
+    showInSearchResults, personalizedAds, analyticsInsights, locationServices,
+    saveMutation
+  ]);
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
+      
+      {errorMessage && (
+        <View style={styles.errorToast}>
+          <AlertCircle size={16} color="#fff" />
+          <Text style={styles.toastText}>{errorMessage}</Text>
+          <TouchableOpacity onPress={() => setErrorMessage(null)}>
+            <X size={16} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      )}
+      
+      {successMessage && (
+        <View style={styles.successToast}>
+          <Check size={16} color="#fff" />
+          <Text style={styles.toastText}>{successMessage}</Text>
+          <TouchableOpacity onPress={() => setSuccessMessage(null)}>
+            <X size={16} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      )}
+      
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
@@ -62,7 +164,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={publicProfile}
-              onValueChange={setPublicProfile}
+              onValueChange={handleToggleChange(setPublicProfile)}
               trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
               thumbColor="#fff"
             />
@@ -75,7 +177,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={showTravelStats}
-              onValueChange={setShowTravelStats}
+              onValueChange={handleToggleChange(setShowTravelStats)}
               trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
               thumbColor="#fff"
             />
@@ -88,7 +190,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={showEmailAddress}
-              onValueChange={setShowEmailAddress}
+              onValueChange={handleToggleChange(setShowEmailAddress)}
               trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
               thumbColor="#fff"
             />
@@ -112,7 +214,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={privateAccount}
-              onValueChange={setPrivateAccount}
+              onValueChange={handleToggleChange(setPrivateAccount)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -125,7 +227,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={hideLikeCount}
-              onValueChange={setHideLikeCount}
+              onValueChange={handleToggleChange(setHideLikeCount)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -138,7 +240,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={showActivityStatus}
-              onValueChange={setShowActivityStatus}
+              onValueChange={handleToggleChange(setShowActivityStatus)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -151,7 +253,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={shareLocationInPosts}
-              onValueChange={setShareLocationInPosts}
+              onValueChange={handleToggleChange(setShareLocationInPosts)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -214,7 +316,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={showInDiscover}
-              onValueChange={setShowInDiscover}
+              onValueChange={handleToggleChange(setShowInDiscover)}
               trackColor={{ false: "#E5E5E5", true: "#8B5CF6" }}
               thumbColor="#fff"
             />
@@ -227,7 +329,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={shareTravelPreferences}
-              onValueChange={setShareTravelPreferences}
+              onValueChange={handleToggleChange(setShareTravelPreferences)}
               trackColor={{ false: "#E5E5E5", true: "#8B5CF6" }}
               thumbColor="#fff"
             />
@@ -240,7 +342,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={showInSearchResults}
-              onValueChange={setShowInSearchResults}
+              onValueChange={handleToggleChange(setShowInSearchResults)}
               trackColor={{ false: "#E5E5E5", true: "#8B5CF6" }}
               thumbColor="#fff"
             />
@@ -264,7 +366,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={personalizedAds}
-              onValueChange={setPersonalizedAds}
+              onValueChange={handleToggleChange(setPersonalizedAds)}
               trackColor={{ false: "#E5E5E5", true: "#3B82F6" }}
               thumbColor="#fff"
             />
@@ -277,7 +379,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={analyticsInsights}
-              onValueChange={setAnalyticsInsights}
+              onValueChange={handleToggleChange(setAnalyticsInsights)}
               trackColor={{ false: "#E5E5E5", true: "#3B82F6" }}
               thumbColor="#fff"
             />
@@ -290,7 +392,7 @@ export default function PrivacySecurityScreen() {
             </View>
             <Switch
               value={locationServices}
-              onValueChange={setLocationServices}
+              onValueChange={handleToggleChange(setLocationServices)}
               trackColor={{ false: "#E5E5E5", true: "#3B82F6" }}
               thumbColor="#fff"
             />
@@ -318,6 +420,32 @@ export default function PrivacySecurityScreen() {
 
         <View style={styles.bottomPadding} />
       </ScrollView>
+      
+      {hasChanges && (
+        <View style={styles.footer}>
+          <TouchableOpacity 
+            style={styles.cancelButton} 
+            onPress={() => router.back()}
+            disabled={saveMutation.isPending}
+          >
+            <Text style={styles.cancelButtonText}>Discard</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.saveButton, saveMutation.isPending && styles.saveButtonLoading]}
+            onPress={handleSaveSettings}
+            disabled={saveMutation.isPending}
+          >
+            {saveMutation.isPending ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Check size={18} color="#fff" />
+                <Text style={styles.saveButtonText}>Save Changes</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
     </>
   );
 }
@@ -477,6 +605,92 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   bottomPadding: {
-    height: 40,
+    height: 100,
+  },
+  errorToast: {
+    position: "absolute",
+    top: 50,
+    left: 16,
+    right: 16,
+    backgroundColor: "#EF4444",
+    borderRadius: 12,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    zIndex: 100,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  successToast: {
+    position: "absolute",
+    top: 50,
+    left: 16,
+    right: 16,
+    backgroundColor: "#10B981",
+    borderRadius: 12,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    zIndex: 100,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  toastText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "500" as const,
+    flex: 1,
+  },
+  footer: {
+    flexDirection: "row",
+    padding: 16,
+    backgroundColor: "#fff",
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E5E5",
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+  },
+  cancelButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E5E5E5",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cancelButtonText: {
+    fontSize: 15,
+    color: "#666",
+    fontWeight: "600" as const,
+  },
+  saveButton: {
+    flex: 1,
+    flexDirection: "row",
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: "#6B4EFF",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  saveButtonLoading: {
+    opacity: 0.8,
+  },
+  saveButtonText: {
+    fontSize: 15,
+    color: "#fff",
+    fontWeight: "600" as const,
   },
 });
