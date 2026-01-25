@@ -1,9 +1,10 @@
-import { StyleSheet, Text, View, TouchableOpacity, Animated, Dimensions } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, Animated, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Check, Zap, Crown, Sparkles, ArrowRight, X } from "lucide-react-native";
-import { useEffect, useRef } from "react";
+import { Check, Zap, Crown, Sparkles, ArrowRight, X, AlertCircle } from "lucide-react-native";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { LinearGradient } from "expo-linear-gradient";
+import { useSubscription, PlanType } from "@/contexts/SubscriptionContext";
 
 const { width } = Dimensions.get("window");
 
@@ -51,6 +52,10 @@ const PLAN_DETAILS: Record<string, PlanDetails> = {
 export default function UpgradeConfirmationScreen() {
   const router = useRouter();
   const { plan } = useLocalSearchParams<{ plan: string }>();
+  const { upgradePlan } = useSubscription();
+  const [isProcessing, setIsProcessing] = useState(true);
+  const [upgradeSuccess, setUpgradeSuccess] = useState(false);
+  const hasProcessed = useRef(false);
   
   const scaleAnim = useRef(new Animated.Value(0)).current;
   const checkScale = useRef(new Animated.Value(0)).current;
@@ -60,7 +65,7 @@ export default function UpgradeConfirmationScreen() {
   const planDetails = PLAN_DETAILS[plan || "premium"];
   const IconComponent = planDetails?.icon || Zap;
 
-  useEffect(() => {
+  const startSuccessAnimation = useCallback(() => {
     Animated.sequence([
       Animated.spring(scaleAnim, {
         toValue: 1,
@@ -87,7 +92,30 @@ export default function UpgradeConfirmationScreen() {
         }),
       ]),
     ]).start();
-  }, []);
+  }, [scaleAnim, checkScale, fadeAnim, slideAnim]);
+
+  useEffect(() => {
+    if (hasProcessed.current) return;
+    hasProcessed.current = true;
+
+    const processUpgrade = async () => {
+      console.log('[UpgradeConfirmation] Processing upgrade to:', plan);
+      setIsProcessing(true);
+      
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      
+      const success = await upgradePlan((plan || 'premium') as PlanType);
+      setUpgradeSuccess(success);
+      setIsProcessing(false);
+      
+      if (success) {
+        console.log('[UpgradeConfirmation] Upgrade successful, starting animations');
+        startSuccessAnimation();
+      }
+    };
+    
+    processUpgrade();
+  }, [plan, upgradePlan, startSuccessAnimation]);
 
   const handleClose = () => {
     router.dismissAll();
@@ -99,8 +127,59 @@ export default function UpgradeConfirmationScreen() {
     router.replace("/(tabs)/(discover)");
   };
 
+  const handleRetry = () => {
+    hasProcessed.current = false;
+    setIsProcessing(true);
+    setUpgradeSuccess(false);
+  };
+
   if (!planDetails) {
     return null;
+  }
+
+  if (isProcessing) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={styles.processingContainer}>
+          <LinearGradient
+            colors={planDetails.colors}
+            style={styles.processingIconContainer}
+          >
+            <IconComponent size={40} color="#fff" />
+          </LinearGradient>
+          <ActivityIndicator size="large" color={planDetails.colors[0]} style={styles.processingSpinner} />
+          <Text style={styles.processingTitle}>Processing Upgrade</Text>
+          <Text style={styles.processingSubtitle}>
+            Please wait while we activate your {planDetails.name} plan...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!upgradeSuccess) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <TouchableOpacity style={styles.closeButton} onPress={handleClose}>
+          <X size={24} color="#666" />
+        </TouchableOpacity>
+        <View style={styles.errorContainer}>
+          <View style={styles.errorIconContainer}>
+            <AlertCircle size={40} color="#EF4444" />
+          </View>
+          <Text style={styles.errorTitle}>Upgrade Failed</Text>
+          <Text style={styles.errorSubtitle}>
+            We couldn't process your upgrade. Please try again.
+          </Text>
+          <TouchableOpacity style={styles.retryButton} onPress={handleRetry}>
+            <Text style={styles.retryButtonText}>Try Again</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.cancelLink} onPress={handleClose}>
+            <Text style={styles.cancelLinkText}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
@@ -246,6 +325,84 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 4,
     elevation: 3,
+  },
+  processingContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 40,
+  },
+  processingIconContainer: {
+    width: 100,
+    height: 100,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 24,
+  },
+  processingSpinner: {
+    marginBottom: 24,
+  },
+  processingTitle: {
+    fontSize: 22,
+    fontWeight: "700" as const,
+    color: "#1A1A1A",
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  processingSubtitle: {
+    fontSize: 15,
+    color: "#666",
+    textAlign: "center",
+    lineHeight: 22,
+  },
+  errorContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 40,
+  },
+  errorIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "#FEE2E2",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 24,
+  },
+  errorTitle: {
+    fontSize: 22,
+    fontWeight: "700" as const,
+    color: "#1A1A1A",
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  errorSubtitle: {
+    fontSize: 15,
+    color: "#666",
+    textAlign: "center",
+    lineHeight: 22,
+    marginBottom: 32,
+  },
+  retryButton: {
+    backgroundColor: "#6B4EFF",
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 48,
+    marginBottom: 16,
+  },
+  retryButtonText: {
+    fontSize: 16,
+    fontWeight: "600" as const,
+    color: "#fff",
+  },
+  cancelLink: {
+    paddingVertical: 8,
+  },
+  cancelLinkText: {
+    fontSize: 14,
+    color: "#888",
   },
   content: {
     flex: 1,

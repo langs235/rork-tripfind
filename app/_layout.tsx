@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
 import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
+import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
 import { View, StyleSheet, Animated } from "react-native";
 import { Compass } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -200,12 +201,14 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <AuthProvider>
-          <UserPreferencesProvider>
-            <AppSettingsProvider>
-              <RootLayoutNav />
-              {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
-            </AppSettingsProvider>
-          </UserPreferencesProvider>
+          <SubscriptionProvider>
+            <UserPreferencesProvider>
+              <AppSettingsProvider>
+                <RootLayoutNav />
+                {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+              </AppSettingsProvider>
+            </UserPreferencesProvider>
+          </SubscriptionProvider>
         </AuthProvider>
       </GestureHandlerRootView>
     </QueryClientProvider>

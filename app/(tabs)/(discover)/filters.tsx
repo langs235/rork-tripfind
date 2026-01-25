@@ -1,10 +1,13 @@
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import { X, Calendar, Users, MapPin, DollarSign, Sparkles, Mountain, Save, Trash2, Check, ChevronDown, AlertCircle } from "lucide-react-native";
+import { X, Calendar, Users, MapPin, DollarSign, Sparkles, Mountain, Save, Trash2, Check, ChevronDown, AlertCircle, Crown, Lock } from "lucide-react-native";
 import { useState, useCallback, useEffect } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useUserPreferences } from "@/contexts/UserPreferencesContext";
+import { useSubscription } from "@/contexts/SubscriptionContext";
+import { usePremiumGate } from "@/hooks/usePremiumGate";
+import PremiumPrompt from "@/components/PremiumPrompt";
 import { 
   DiscoveryFilters, 
   DEFAULT_FILTERS, 
@@ -18,6 +21,11 @@ export default function FiltersScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { preferences, getLikedTags, getDislikedTags } = useUserPreferences();
+  const { isPremium } = useSubscription();
+  const advancedFiltersGate = usePremiumGate({ 
+    feature: 'advanced_filters', 
+    context: 'filters' 
+  });
 
   const [filters, setFilters] = useState<DiscoveryFilters>(DEFAULT_FILTERS);
   const [presets, setPresets] = useState<FilterPreset[]>([]);
@@ -82,6 +90,11 @@ export default function FiltersScreen() {
   };
 
   const savePreset = async () => {
+    if (!isPremium) {
+      advancedFiltersGate.showPrompt();
+      return;
+    }
+    
     if (!presetName.trim()) {
       Alert.alert('Error', 'Please enter a name for your preset');
       return;
@@ -439,7 +452,22 @@ export default function FiltersScreen() {
         </View>
 
         <View style={styles.savePresetSection}>
-          {showPresetInput ? (
+          {!isPremium && (
+            <TouchableOpacity 
+              style={styles.premiumFeatureBanner}
+              onPress={() => advancedFiltersGate.showPrompt()}
+            >
+              <View style={styles.premiumBannerIcon}>
+                <Crown size={16} color="#F59E0B" />
+              </View>
+              <View style={styles.premiumBannerContent}>
+                <Text style={styles.premiumBannerTitle}>Save Filter Presets</Text>
+                <Text style={styles.premiumBannerSubtitle}>Upgrade to save and reuse your favorite filters</Text>
+              </View>
+              <Lock size={16} color="#9CA3AF" />
+            </TouchableOpacity>
+          )}
+          {isPremium && showPresetInput ? (
             <View style={styles.presetInputContainer}>
               <TextInput
                 style={styles.presetInput}
@@ -466,7 +494,7 @@ export default function FiltersScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-          ) : (
+          ) : isPremium ? (
             <TouchableOpacity 
               style={styles.savePresetButton}
               onPress={() => setShowPresetInput(true)}
@@ -474,8 +502,14 @@ export default function FiltersScreen() {
               <Save size={16} color="#7C3AED" />
               <Text style={styles.savePresetText}>Save as Preset</Text>
             </TouchableOpacity>
-          )}
+          ) : null}
         </View>
+
+        <PremiumPrompt
+          visible={advancedFiltersGate.isShowingPrompt}
+          onClose={advancedFiltersGate.hidePrompt}
+          context="filters"
+        />
 
         <View style={{ height: 100 }} />
       </ScrollView>
@@ -911,5 +945,37 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700' as const,
     color: '#fff',
+  },
+  premiumFeatureBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    borderRadius: 12,
+    padding: 14,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    marginBottom: 12,
+  },
+  premiumBannerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#FEF3C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  premiumBannerContent: {
+    flex: 1,
+  },
+  premiumBannerTitle: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#92400E',
+    marginBottom: 2,
+  },
+  premiumBannerSubtitle: {
+    fontSize: 12,
+    color: '#B45309',
   },
 });
