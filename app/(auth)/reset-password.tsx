@@ -520,7 +520,7 @@ export default function ResetPasswordScreen() {
                   <View style={[styles.progressStep, styles.progressStepCompleted]}>
                     <Check size={12} color="#fff" />
                   </View>
-                  <View style={[styles.progressLine, step !== 'email' && styles.progressLineActive]} />
+                  <View style={[styles.progressLine, styles.progressLineActive]} />
                   <View style={[styles.progressStep, step === 'password' && styles.progressStepCompleted]}>
                     {step === 'password' ? <Check size={12} color="#fff" /> : <Text style={styles.progressStepText}>2</Text>}
                   </View>

@@ -104,7 +104,11 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
     }
   }, [state.userActions]);
 
-  const getLikedTags = useMemo(() => {
+  const getLikedTags = useMemo((): string[] => {
+    if (!state.userActions || state.userActions.length === 0) {
+      return [];
+    }
+    
     const tagCounts: Record<string, number> = {};
     
     state.userActions
@@ -118,9 +122,13 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
     return Object.entries(tagCounts)
       .sort((a, b) => b[1] - a[1])
       .map(([tag]) => tag);
-  }, [state.userActions]);
+  }, [state.userActions])
 
-  const getDislikedTags = useMemo(() => {
+  const getDislikedTags = useMemo((): string[] => {
+    if (!state.userActions || state.userActions.length === 0) {
+      return [];
+    }
+    
     const tagCounts: Record<string, number> = {};
     
     state.userActions
@@ -134,7 +142,7 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
     return Object.entries(tagCounts)
       .sort((a, b) => b[1] - a[1])
       .map(([tag]) => tag);
-  }, [state.userActions]);
+  }, [state.userActions])
 
   const clearActions = useCallback(async () => {
     try {
