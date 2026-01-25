@@ -368,7 +368,7 @@ export default function SwipeDiscoverScreen() {
           </View>
         )}
 
-        <View style={[styles.contentArea, { paddingTop: isDesktop ? 24 : insets.top + 8 }]}>
+        <View style={[styles.contentArea, { paddingTop: isDesktop ? 24 : insets.top + (Platform.OS === 'ios' ? 16 : 8) }]}>
           <View style={styles.header}>
             <View style={styles.headerTop}>
               <View style={styles.headerTitleSection}>
@@ -777,6 +777,7 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 12,
+    marginTop: Platform.OS === 'ios' ? 8 : 0,
   },
   headerTop: {
     flexDirection: 'row',
