@@ -776,7 +776,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   header: {
-    marginBottom: 12,
+    marginBottom: 16,
   },
   headerTop: {
     flexDirection: 'row',
@@ -996,13 +996,13 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: 16,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 20,
   },
   cardWrapper: {
     width: '100%',
-    maxWidth: 340,
-    aspectRatio: 0.72,
+    maxWidth: 360,
+    aspectRatio: 0.7,
     position: 'relative',
   },
   nextCardContainer: {
@@ -1312,7 +1312,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 16,
-    paddingTop: 16,
+    paddingTop: 24,
     paddingHorizontal: 20,
     backgroundColor: '#FAFAFA',
   },

@@ -211,7 +211,7 @@ export default function ReelsScreen() {
         )}
 
         <TouchableOpacity 
-          style={[styles.userHeader, { top: insets.top + 60 }]}
+          style={[styles.userHeader, { top: insets.top + 16 }]}
           onPress={() => router.push(`/(tabs)/(social)/${item.user.id}`)}
         >
           <Image source={{ uri: item.user.avatar }} style={styles.userAvatar} />
@@ -224,25 +224,7 @@ export default function ReelsScreen() {
                 </View>
               )}
             </View>
-            <Text style={styles.userFollowers}>{item.user.followers} followers • {item.location}</Text>
           </View>
-          <TouchableOpacity 
-            style={[
-              styles.followButton, 
-              item.isFollowing && styles.followingButton,
-              isFollowPending && styles.buttonPending
-            ]}
-            onPress={() => toggleFollow(item.id)}
-            disabled={isFollowPending}
-          >
-            {isFollowPending ? (
-              <ActivityIndicator size="small" color={item.isFollowing ? "#fff" : "#fff"} />
-            ) : (
-              <Text style={[styles.followButtonText, item.isFollowing && styles.followingButtonText]}>
-                {item.isFollowing ? "Following" : "Follow"}
-              </Text>
-            )}
-          </TouchableOpacity>
         </TouchableOpacity>
 
         <View style={styles.actionsContainer}>
@@ -252,7 +234,7 @@ export default function ReelsScreen() {
             disabled={isLikePending}
           >
             <Heart 
-              size={30} 
+              size={24} 
               color={item.isLiked ? "#E74C3C" : "#fff"} 
               fill={item.isLiked ? "#E74C3C" : "transparent"}
             />
@@ -263,7 +245,7 @@ export default function ReelsScreen() {
             style={styles.actionItem}
             onPress={() => router.push("/(tabs)/(reels)/reel-comments")}
           >
-            <MessageCircle size={28} color="#fff" />
+            <MessageCircle size={22} color="#fff" />
             <Text style={styles.actionCount}>{formatNumber(item.comments)}</Text>
           </TouchableOpacity>
 
@@ -271,7 +253,7 @@ export default function ReelsScreen() {
             style={styles.actionItem}
             onPress={() => router.push("/(tabs)/(reels)/share-reel")}
           >
-            <Send size={26} color="#fff" />
+            <Send size={20} color="#fff" />
             <Text style={styles.actionCount}>{formatNumber(item.shares)}</Text>
           </TouchableOpacity>
 
@@ -281,7 +263,7 @@ export default function ReelsScreen() {
             disabled={isSavePending}
           >
             <Bookmark 
-              size={28} 
+              size={22} 
               color={item.isSaved ? "#5B4CFF" : "#fff"} 
               fill={item.isSaved ? "#5B4CFF" : "transparent"}
             />
@@ -297,13 +279,13 @@ export default function ReelsScreen() {
               end={{ x: 1, y: 1 }}
               style={styles.planButtonGradient}
             >
-              <Route size={20} color="#fff" strokeWidth={2.5} />
+              <Route size={18} color="#fff" strokeWidth={2.5} />
             </LinearGradient>
             <Text style={styles.planButtonText}>Plan</Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.actionItem}>
-            <MoreVertical size={26} color="#fff" />
+            <MoreVertical size={22} color="#fff" />
           </TouchableOpacity>
         </View>
 
@@ -327,13 +309,11 @@ export default function ReelsScreen() {
             style={styles.mentionedSpot}
             onPress={() => router.push("/(tabs)/(reels)/reel-trip-details")}
           >
-            <Text style={styles.spotLabel}>This destination awaits</Text>
-            <View style={styles.spotCard}>
-              <Text style={styles.spotName}>Gili Meno Island Beach</Text>
-              <View style={styles.spotMeta}>
-                <Text style={styles.spotRating}>⭐ 4.6</Text>
-                <Text style={styles.spotReviews}>(1.2k)</Text>
-                <Text style={styles.spotDistance}>~5km away</Text>
+            <View style={styles.destinationRow}>
+              <Text style={styles.destinationLabel}>This destination awaits — </Text>
+              <Text style={styles.destinationName}>{item.destination}</Text>
+              <View style={styles.destinationTag}>
+                <Text style={styles.destinationTagText}>⭐ 4.6</Text>
               </View>
             </View>
           </TouchableOpacity>
@@ -501,9 +481,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   userAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     borderWidth: 2,
     borderColor: "#fff",
   },
@@ -517,7 +497,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   userName: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "600" as const,
     color: "#fff",
   },
@@ -534,41 +514,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700" as const,
   },
-  userFollowers: {
-    fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
-    marginTop: 2,
-  },
-  followButton: {
-    backgroundColor: "#5B4CFF",
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 20,
-    minWidth: 90,
-    alignItems: "center",
-  },
-  followingButton: {
-    backgroundColor: "transparent",
-    borderWidth: 1,
-    borderColor: "#fff",
-  },
-  buttonPending: {
-    opacity: 0.7,
-  },
-  followButtonText: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "600" as const,
-  },
-  followingButtonText: {
-    color: "#fff",
-  },
+
+
   actionsContainer: {
     position: "absolute",
     right: 12,
-    bottom: 200,
+    bottom: 120,
     alignItems: "center",
-    gap: 20,
+    gap: 16,
   },
   actionItem: {
     alignItems: "center",
@@ -578,8 +531,8 @@ const styles = StyleSheet.create({
   },
   actionCount: {
     color: "#fff",
-    fontSize: 12,
-    marginTop: 4,
+    fontSize: 11,
+    marginTop: 2,
     fontWeight: "500" as const,
   },
   planActionItem: {
@@ -587,9 +540,9 @@ const styles = StyleSheet.create({
     marginVertical: 4,
   },
   planButtonGradient: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#FF6B6B",
@@ -600,15 +553,15 @@ const styles = StyleSheet.create({
   },
   planButtonText: {
     color: "#fff",
-    fontSize: 11,
-    marginTop: 6,
+    fontSize: 10,
+    marginTop: 4,
     fontWeight: "700" as const,
     textTransform: "uppercase" as const,
     letterSpacing: 0.5,
   },
   bottomContent: {
     position: "absolute",
-    bottom: 30,
+    bottom: 80,
     left: 16,
     right: 70,
   },
@@ -641,40 +594,32 @@ const styles = StyleSheet.create({
   mentionedSpot: {
     marginBottom: 12,
   },
-  spotLabel: {
-    fontSize: 12,
-    color: "rgba(255,255,255,0.7)",
-    marginBottom: 6,
-  },
-  spotCard: {
-    backgroundColor: "rgba(91,76,255,0.3)",
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(91,76,255,0.5)",
-  },
-  spotName: {
-    fontSize: 14,
-    fontWeight: "600" as const,
-    color: "#fff",
-    marginBottom: 4,
-  },
-  spotMeta: {
+  destinationRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    flexWrap: "wrap",
   },
-  spotRating: {
+  destinationLabel: {
+    fontSize: 12,
+    color: "rgba(255,255,255,0.8)",
+    fontWeight: "400" as const,
+  },
+  destinationName: {
     fontSize: 12,
     color: "#fff",
+    fontWeight: "600" as const,
+    marginRight: 6,
   },
-  spotReviews: {
-    fontSize: 12,
-    color: "rgba(255,255,255,0.7)",
+  destinationTag: {
+    backgroundColor: "rgba(255,255,255,0.25)",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
   },
-  spotDistance: {
-    fontSize: 12,
-    color: "rgba(255,255,255,0.7)",
+  destinationTagText: {
+    fontSize: 10,
+    color: "#fff",
+    fontWeight: "600" as const,
   },
   progressBarContainer: {
     height: 3,

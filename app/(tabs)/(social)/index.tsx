@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, Animated, Pressable, ActivityIndicator, RefreshControl } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Heart, MessageCircle, MapPin, Bookmark, Play, Compass, Plus, Mail, Sparkles, TrendingUp, AlertCircle, RefreshCw } from "lucide-react-native";
+import { Heart, MessageCircle, MapPin, Bookmark, Play, Compass, Plus, Mail, Sparkles, TrendingUp, AlertCircle, RefreshCw, Home, Search, Bell, Send } from "lucide-react-native";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -10,7 +10,44 @@ import { socialApi, triggerHaptic, Post } from "@/services/socialService";
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = (width - 48) / 2;
 
-const TABS = ["For You", "Following", "Trending", "Nearby"];
+const STORIES_DATA = [
+  {
+    id: "add",
+    type: "add",
+    name: "Your Story",
+    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100",
+  },
+  {
+    id: "1",
+    name: "Emma",
+    avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100",
+    hasStory: true,
+  },
+  {
+    id: "2",
+    name: "Alex",
+    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100",
+    hasStory: true,
+  },
+  {
+    id: "3",
+    name: "Sarah",
+    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100",
+    hasStory: true,
+  },
+  {
+    id: "4",
+    name: "Mike",
+    avatar: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=100",
+    hasStory: true,
+  },
+  {
+    id: "5",
+    name: "Lisa",
+    avatar: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=100",
+    hasStory: true,
+  },
+];
 
 const FEATURED_TRIPS = [
   {
@@ -34,7 +71,7 @@ const FEATURED_TRIPS = [
 export default function CommunityFeedScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState("For You");
+  const [activeHeaderTab, setActiveHeaderTab] = useState("home");
   const fabScale = useRef(new Animated.Value(1)).current;
   const [pendingLikes, setPendingLikes] = useState<Set<string>>(new Set());
   const [pendingSaves, setPendingSaves] = useState<Set<string>>(new Set());
@@ -53,8 +90,8 @@ export default function CommunityFeedScreen() {
   }, []);
 
   const { data: posts = [], isLoading, isError, error, refetch, isRefetching } = useQuery({
-    queryKey: ['social-feed', activeTab],
-    queryFn: () => socialApi.fetchFeed(activeTab),
+    queryKey: ['social-feed', activeHeaderTab],
+    queryFn: () => socialApi.fetchFeed(activeHeaderTab),
     staleTime: 30000,
   });
 
@@ -65,10 +102,10 @@ export default function CommunityFeedScreen() {
       setPendingLikes(prev => new Set(prev).add(postId));
       triggerHaptic('light');
       
-      await queryClient.cancelQueries({ queryKey: ['social-feed', activeTab] });
-      const previousPosts = queryClient.getQueryData<Post[]>(['social-feed', activeTab]);
+      await queryClient.cancelQueries({ queryKey: ['social-feed', activeHeaderTab] });
+      const previousPosts = queryClient.getQueryData<Post[]>(['social-feed', activeHeaderTab]);
       
-      queryClient.setQueryData<Post[]>(['social-feed', activeTab], (old) => 
+      queryClient.setQueryData<Post[]>(['social-feed', activeHeaderTab], (old) => 
         old?.map(post => 
           post.id === postId 
             ? { ...post, isLiked: !isLiked, likes: isLiked ? post.likes - 1 : post.likes + 1 }
@@ -81,7 +118,7 @@ export default function CommunityFeedScreen() {
     onError: (err, { postId }, context) => {
       console.log('[SocialFeed] Like error:', err);
       if (context?.previousPosts) {
-        queryClient.setQueryData(['social-feed', activeTab], context.previousPosts);
+        queryClient.setQueryData(['social-feed', activeHeaderTab], context.previousPosts);
       }
       showError('Failed to like post. Please try again.');
     },
@@ -101,10 +138,10 @@ export default function CommunityFeedScreen() {
       setPendingSaves(prev => new Set(prev).add(postId));
       triggerHaptic('light');
       
-      await queryClient.cancelQueries({ queryKey: ['social-feed', activeTab] });
-      const previousPosts = queryClient.getQueryData<Post[]>(['social-feed', activeTab]);
+      await queryClient.cancelQueries({ queryKey: ['social-feed', activeHeaderTab] });
+      const previousPosts = queryClient.getQueryData<Post[]>(['social-feed', activeHeaderTab]);
       
-      queryClient.setQueryData<Post[]>(['social-feed', activeTab], (old) => 
+      queryClient.setQueryData<Post[]>(['social-feed', activeHeaderTab], (old) => 
         old?.map(post => 
           post.id === postId 
             ? { ...post, isSaved: !isSaved }
@@ -117,7 +154,7 @@ export default function CommunityFeedScreen() {
     onError: (err, { postId }, context) => {
       console.log('[SocialFeed] Save error:', err);
       if (context?.previousPosts) {
-        queryClient.setQueryData(['social-feed', activeTab], context.previousPosts);
+        queryClient.setQueryData(['social-feed', activeHeaderTab], context.previousPosts);
       }
       showError('Failed to save post. Please try again.');
     },
@@ -253,7 +290,7 @@ export default function CommunityFeedScreen() {
 
   const renderLoadingState = () => (
     <View style={styles.loadingContainer}>
-      <ActivityIndicator size="large" color="#FF6B6B" />
+      <ActivityIndicator size="large" color="#1A1A1A" />
       <Text style={styles.loadingText}>Loading your feed...</Text>
     </View>
   );
@@ -280,24 +317,42 @@ export default function CommunityFeedScreen() {
       )}
 
       <View style={styles.header}>
-        <View style={styles.tabsRow}>
-          {TABS.map(tab => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tab, activeTab === tab && styles.tabActive]}
-              onPress={() => setActiveTab(tab)}
-            >
-              <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>{tab}</Text>
-              {activeTab === tab && <View style={styles.tabIndicator} />}
-            </TouchableOpacity>
-          ))}
+        <Text style={styles.logo}>TripFind</Text>
+        <View style={styles.headerIcons}>
+          <TouchableOpacity 
+            style={[styles.headerIcon, activeHeaderTab === "home" && styles.headerIconActive]}
+            onPress={() => setActiveHeaderTab("home")}
+          >
+            <Home size={22} color={activeHeaderTab === "home" ? "#1A1A1A" : "#999"} />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={[styles.headerIcon, activeHeaderTab === "search" && styles.headerIconActive]}
+            onPress={() => setActiveHeaderTab("search")}
+          >
+            <Search size={22} color={activeHeaderTab === "search" ? "#1A1A1A" : "#999"} />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.headerIcon}
+            onPress={() => router.push('/(tabs)/(social)/post/create')}
+          >
+            <Plus size={22} color="#999" />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.headerIcon}
+          >
+            <Bell size={22} color="#999" />
+            <View style={styles.notificationDot} />
+          </TouchableOpacity>
+          <TouchableOpacity 
+            style={styles.headerIcon}
+            onPress={() => router.push('/(tabs)/(social)/messaging')}
+          >
+            <Send size={22} color="#999" />
+            <View style={styles.messageBadge}>
+              <Text style={styles.messageBadgeText}>3</Text>
+            </View>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity 
-          style={styles.messagesButton}
-          onPress={() => router.push('/(tabs)/(social)/messaging')}
-        >
-          <Mail size={20} color="#1A1A1A" />
-        </TouchableOpacity>
       </View>
 
       {isLoading ? (
@@ -312,80 +367,44 @@ export default function CommunityFeedScreen() {
             <RefreshControl
               refreshing={isRefetching}
               onRefresh={refetch}
-              colors={['#FF6B6B']}
-              tintColor="#FF6B6B"
+              colors={['#1A1A1A']}
+              tintColor="#1A1A1A"
             />
           }
         >
-          <View style={styles.featuredSection}>
-            <View style={styles.sectionHeader}>
-              <Sparkles size={18} color="#FF8C42" />
-              <Text style={styles.sectionTitle}>Featured Itineraries</Text>
-            </View>
-            <ScrollView 
-              horizontal 
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.featuredScroll}
-            >
-              {FEATURED_TRIPS.map(trip => (
-                <TouchableOpacity key={trip.id} style={styles.featuredCard}>
-                  <Image source={{ uri: trip.image }} style={styles.featuredImage} />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.85)']}
-                    style={styles.featuredGradient}
-                  />
-                  <View style={styles.featuredContent}>
-                    <Text style={styles.featuredTitle}>{trip.title}</Text>
-                    <View style={styles.featuredMeta}>
-                      <Image source={{ uri: trip.authorAvatar }} style={styles.featuredAvatar} />
-                      <Text style={styles.featuredAuthor}>{trip.author}</Text>
-                      <View style={styles.featuredSaves}>
-                        <Bookmark size={12} color="#fff" />
-                        <Text style={styles.featuredSavesText}>{formatNumber(trip.saves)}</Text>
-                      </View>
+          <ScrollView 
+            horizontal 
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.storiesScroll}
+            style={styles.storiesContainer}
+          >
+            {STORIES_DATA.map((story) => (
+              <TouchableOpacity key={story.id} style={styles.storyItem}>
+                {story.type === "add" ? (
+                  <View style={styles.addStoryContainer}>
+                    <Image source={{ uri: story.avatar }} style={styles.addStoryAvatar} />
+                    <View style={styles.addStoryButton}>
+                      <Plus size={14} color="#fff" strokeWidth={3} />
                     </View>
                   </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
+                ) : (
+                  <View style={[styles.storyRing, story.hasStory && styles.storyRingActive]}>
+                    <Image source={{ uri: story.avatar }} style={styles.storyAvatar} />
+                  </View>
+                )}
+                <Text style={styles.storyName} numberOfLines={1}>{story.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
 
-          <View style={styles.exploreSection}>
-            <View style={styles.sectionHeader}>
-              <Compass size={18} color="#4ECDC4" />
-              <Text style={styles.sectionTitle}>Explore</Text>
-              <View style={styles.trendingBadge}>
-                <TrendingUp size={12} color="#FF6B6B" />
-                <Text style={styles.trendingText}>Live</Text>
-              </View>
-            </View>
-            
-            <View style={styles.masonryGrid}>
-              {renderMasonryColumn(leftColumn, 0)}
-              {renderMasonryColumn(rightColumn, 1)}
-            </View>
+          <View style={styles.divider} />
+
+          <View style={styles.masonryGrid}>
+            {renderMasonryColumn(leftColumn, 0)}
+            {renderMasonryColumn(rightColumn, 1)}
           </View>
         </ScrollView>
       )}
-
-      <Animated.View style={[styles.fab, { transform: [{ scale: fabScale }] }]}>
-        <TouchableOpacity
-          style={styles.fabButton}
-          onPress={() => router.push('/(tabs)/(social)/post/create')}
-          onPressIn={handleFabPressIn}
-          onPressOut={handleFabPressOut}
-          activeOpacity={1}
-        >
-          <LinearGradient
-            colors={['#FF8C42', '#FF6B6B']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.fabGradient}
-          >
-            <Plus size={26} color="#fff" strokeWidth={2.5} />
-          </LinearGradient>
-        </TouchableOpacity>
-      </Animated.View>
     </SafeAreaView>
   );
 }
@@ -393,7 +412,7 @@ export default function CommunityFeedScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8F9FA",
+    backgroundColor: "#FAFAFA",
   },
   header: {
     flexDirection: "row",
@@ -405,45 +424,127 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#EFEFEF",
   },
-  tabsRow: {
+  logo: {
+    fontSize: 24,
+    fontWeight: "700" as const,
+    color: "#1A1A1A",
+    fontFamily: Platform.OS === 'ios' ? 'System' : 'sans-serif',
+    letterSpacing: -0.5,
+  },
+  headerIcons: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 20,
-    flex: 1,
+    gap: 16,
   },
-  tab: {
+  headerIcon: {
     position: "relative",
-    paddingVertical: 4,
+    padding: 4,
   },
-  tabActive: {},
-  tabText: {
-    fontSize: 15,
-    fontWeight: "500" as const,
-    color: "#999",
+  headerIconActive: {
+    opacity: 1,
   },
-  tabTextActive: {
-    color: "#1A1A1A",
+  notificationDot: {
+    position: "absolute",
+    top: 2,
+    right: 2,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#FF6B6B",
+    borderWidth: 1.5,
+    borderColor: "#fff",
+  },
+  messageBadge: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    backgroundColor: "#FF6B6B",
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
+  messageBadgeText: {
+    color: "#fff",
+    fontSize: 10,
     fontWeight: "700" as const,
   },
-  tabIndicator: {
-    position: "absolute",
-    bottom: -12,
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: "#FF6B6B",
-    borderRadius: 2,
+  scrollContent: {
+    paddingBottom: 24,
   },
-  messagesButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#F0F0F0",
+  storiesContainer: {
+    backgroundColor: "#fff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#EFEFEF",
+  },
+  storiesScroll: {
+    paddingHorizontal: 12,
+    paddingVertical: 16,
+    gap: 12,
+  },
+  storyItem: {
+    alignItems: "center",
+    width: 70,
+  },
+  addStoryContainer: {
+    position: "relative",
+    width: 66,
+    height: 66,
+  },
+  addStoryAvatar: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    borderWidth: 2,
+    borderColor: "#E0E0E0",
+  },
+  addStoryButton: {
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#1A1A1A",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
+  storyRing: {
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    padding: 2,
+    backgroundColor: "#E0E0E0",
     alignItems: "center",
     justifyContent: "center",
   },
-  scrollContent: {
-    paddingBottom: 100,
+  storyRingActive: {
+    background: "linear-gradient(45deg, #F58529, #DD2A7B, #8134AF, #515BD4)" as any,
+    backgroundColor: "#DD2A7B",
+  },
+  storyAvatar: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: 3,
+    borderColor: "#fff",
+  },
+  storyName: {
+    fontSize: 11,
+    color: "#1A1A1A",
+    marginTop: 6,
+    textAlign: "center" as const,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: "#EFEFEF",
+    marginVertical: 8,
   },
   loadingContainer: {
     flex: 1,
@@ -480,7 +581,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#FF6B6B",
+    backgroundColor: "#1A1A1A",
     paddingHorizontal: 24,
     paddingVertical: 12,
     borderRadius: 24,
@@ -514,113 +615,18 @@ const styles = StyleSheet.create({
     fontWeight: "500" as const,
     flex: 1,
   },
-  featuredSection: {
-    paddingTop: 20,
-    paddingBottom: 8,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    paddingHorizontal: 16,
-    marginBottom: 14,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: "700" as const,
-    color: "#1A1A1A",
-  },
-  trendingBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#FFF0F0",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginLeft: "auto",
-  },
-  trendingText: {
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: "#FF6B6B",
-  },
-  featuredScroll: {
-    paddingHorizontal: 16,
-    gap: 14,
-  },
-  featuredCard: {
-    width: width * 0.7,
-    height: 180,
-    borderRadius: 20,
-    overflow: "hidden",
-    marginRight: 14,
-  },
-  featuredImage: {
-    width: "100%",
-    height: "100%",
-  },
-  featuredGradient: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: "70%",
-  },
-  featuredContent: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 16,
-  },
-  featuredTitle: {
-    fontSize: 16,
-    fontWeight: "700" as const,
-    color: "#fff",
-    marginBottom: 10,
-  },
-  featuredMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  featuredAvatar: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: "#fff",
-  },
-  featuredAuthor: {
-    fontSize: 13,
-    color: "rgba(255,255,255,0.9)",
-    marginLeft: 8,
-    flex: 1,
-  },
-  featuredSaves: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  featuredSavesText: {
-    fontSize: 12,
-    color: "#fff",
-    fontWeight: "600" as const,
-  },
-  exploreSection: {
-    paddingTop: 20,
-    paddingHorizontal: 16,
-  },
   masonryGrid: {
     flexDirection: "row",
-    gap: 12,
+    gap: 2,
+    paddingHorizontal: 1,
+    backgroundColor: "#fff",
   },
   masonryColumn: {
     flex: 1,
-    gap: 12,
+    gap: 2,
   },
   card: {
-    borderRadius: 16,
+    borderRadius: 0,
     overflow: "hidden",
     backgroundColor: "#E0E0E0",
   },
@@ -697,24 +703,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600" as const,
     color: "#fff",
-  },
-  fab: {
-    position: "absolute",
-    bottom: 24,
-    right: 20,
-  },
-  fabButton: {
-    shadowColor: "#FF6B6B",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  fabGradient: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

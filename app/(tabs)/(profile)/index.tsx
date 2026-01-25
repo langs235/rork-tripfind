@@ -156,43 +156,21 @@ export default function ProfileScreen() {
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        <View style={styles.coverContainer}>
-          <LinearGradient
-            colors={["#667eea", "#764ba2", "#f093fb"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.coverGradient}
-          />
-          <TouchableOpacity style={styles.settingsButton} onPress={handleSettings}>
-            <Settings size={18} color="#fff" />
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+            <Text style={styles.backIcon}>←</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.editProfileButton} onPress={handleEditProfile}>
-            <Edit3 size={14} color="#fff" />
-            <Text style={styles.editProfileText}>Edit Profile</Text>
+          <Text style={styles.headerUsername}>{USER_DATA.name}</Text>
+          <TouchableOpacity style={styles.settingsButton} onPress={handleSettings}>
+            <Settings size={22} color="#1A1A1A" />
           </TouchableOpacity>
         </View>
 
-        <View style={styles.profileSection}>
-          <View style={styles.avatarRow}>
+        <View style={styles.profileHeader}>
+          <View style={styles.profileTopRow}>
             <Image source={{ uri: USER_DATA.avatar }} style={styles.avatar} />
-            <View style={styles.userInfo}>
-              <View style={styles.nameRow}>
-                <Text style={styles.userName}>{USER_DATA.name}</Text>
-                {USER_DATA.isVerified && (
-                  <View style={styles.verifiedBadge}>
-                    <Check size={10} color="#fff" />
-                  </View>
-                )}
-              </View>
-              <Text style={styles.userTitle}>{USER_DATA.title}</Text>
-              <View style={styles.locationRow}>
-                <MapPin size={12} color="#666" />
-                <Text style={styles.locationText}>{USER_DATA.location}</Text>
-                <Calendar size={12} color="#666" style={{ marginLeft: 12 }} />
-                <Text style={styles.locationText}>Joined {USER_DATA.joinedDate}</Text>
-              </View>
-            </View>
-            <View style={styles.statsContainer}>
+            
+            <View style={styles.statsRow}>
               <View style={styles.statItem}>
                 <Text style={styles.statNumber}>{USER_DATA.stats.trips}</Text>
                 <Text style={styles.statLabel}>Trips</Text>
@@ -208,47 +186,22 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <Text style={styles.bio}>{USER_DATA.bio}</Text>
-
-          <View style={styles.interestsRow}>
-            {USER_DATA.interests.map((interest, index) => (
-              <View key={index} style={styles.interestTag}>
-                <Text style={styles.interestText}>{interest}</Text>
-              </View>
-            ))}
+          <View style={styles.bioSection}>
+            <View style={styles.nameRow}>
+              <Text style={styles.displayName}>{USER_DATA.name}</Text>
+              {USER_DATA.isVerified && (
+                <View style={styles.verifiedBadge}>
+                  <Check size={10} color="#fff" />
+                </View>
+              )}
+            </View>
+            <Text style={styles.userTitle}>{USER_DATA.title}</Text>
+            <Text style={styles.bio}>{USER_DATA.bio}</Text>
           </View>
 
-          <TouchableOpacity 
-            style={styles.premiumCard} 
-            onPress={() => router.push("/subscription")}
-            activeOpacity={0.8}
-          >
-            <LinearGradient
-              colors={["#6B4EFF", "#8B5CF6"] as [string, string]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.premiumGradient}
-            >
-              <View style={styles.premiumIconBadge}>
-                <Crown size={18} color="#FFD700" />
-              </View>
-              <View style={styles.premiumContent}>
-                <View style={styles.premiumHeaderRow}>
-                  <Text style={styles.premiumTitle}>Upgrade to Premium</Text>
-                  <View style={styles.currentPlanBadge}>
-                    <Text style={styles.currentPlanText}>Free Plan</Text>
-                  </View>
-                </View>
-                <Text style={styles.premiumSubtitle}>Unlimited AI • Ad-free • Priority support</Text>
-              </View>
-              <ChevronRight size={20} color="rgba(255,255,255,0.8)" />
-            </LinearGradient>
-          </TouchableOpacity>
-
-          <View style={styles.actionButtons}>
-            <TouchableOpacity style={styles.preferencesButton} onPress={handleTravelPreferences}>
-              <Compass size={16} color="#6B4EFF" />
-              <Text style={styles.preferencesButtonText}>Travel Preferences</Text>
+          <View style={styles.actionButtonsRow}>
+            <TouchableOpacity style={styles.editButton} onPress={handleEditProfile}>
+              <Text style={styles.editButtonText}>Edit Profile</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.shareButton}>
               <Text style={styles.shareIcon}>↗</Text>
@@ -256,17 +209,11 @@ export default function ProfileScreen() {
           </View>
 
           <TouchableOpacity 
-            style={styles.creatorButton} 
-            onPress={() => router.push("/(tabs)/(profile)/creator")}
+            style={styles.preferencesButton} 
+            onPress={handleTravelPreferences}
           >
-            <View style={styles.creatorIconContainer}>
-              <Video size={18} color="#fff" />
-            </View>
-            <View style={styles.creatorTextContainer}>
-              <Text style={styles.creatorButtonTitle}>TripFind Creator</Text>
-              <Text style={styles.creatorButtonSubtitle}>Monetize your travel content</Text>
-            </View>
-            <Text style={styles.creatorArrow}>→</Text>
+            <Compass size={16} color="#6B4EFF" />
+            <Text style={styles.preferencesButtonText}>Travel Preferences</Text>
           </TouchableOpacity>
         </View>
 
@@ -277,26 +224,22 @@ export default function ProfileScreen() {
               style={[styles.tab, activeTab === tab.key && styles.activeTab]}
               onPress={() => handleTabPress(tab.key)}
             >
-              <Text style={[styles.tabText, activeTab === tab.key && styles.activeTabText]}>
-                {tab.label} ({tab.count})
-              </Text>
+              {tab.key === "trips" && <Compass size={18} color={activeTab === tab.key ? "#1A1A1A" : "#999"} />}
+              {tab.key === "reviews" && <MessageSquare size={18} color={activeTab === tab.key ? "#1A1A1A" : "#999"} />}
+              {tab.key === "photos" && <Heart size={18} color={activeTab === tab.key ? "#1A1A1A" : "#999"} />}
+              {tab.key === "saved" && <Bookmark size={18} color={activeTab === tab.key ? "#1A1A1A" : "#999"} />}
             </TouchableOpacity>
           ))}
         </View>
 
-        <View style={styles.tripsGrid}>
+        <View style={styles.gridContainer}>
           {TRIPS_DATA.map((trip) => (
-            <TouchableOpacity key={trip.id} style={styles.tripCard}>
-              <Image source={{ uri: trip.image }} style={styles.tripImage} />
-              <View style={styles.tripInfo}>
-                <Text style={styles.tripTitle} numberOfLines={1}>{trip.title}</Text>
-                <Text style={styles.tripSubtitle} numberOfLines={1}>{trip.subtitle}</Text>
-                <View style={styles.tripStats}>
-                  <Heart size={12} color="#FF6B6B" />
-                  <Text style={styles.tripStatText}>{trip.likes}</Text>
-                  <MessageSquare size={12} color="#666" style={{ marginLeft: 8 }} />
-                  <Text style={styles.tripStatText}>{trip.comments}</Text>
-                  <Text style={styles.tripDate}>{trip.date}</Text>
+            <TouchableOpacity key={trip.id} style={styles.gridItem}>
+              <Image source={{ uri: trip.image }} style={styles.gridImage} />
+              <View style={styles.gridOverlay}>
+                <View style={styles.gridStats}>
+                  <Heart size={14} color="#fff" fill="#fff" />
+                  <Text style={styles.gridStatText}>{trip.likes}</Text>
                 </View>
               </View>
             </TouchableOpacity>
@@ -310,106 +253,59 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8F9FA",
+    backgroundColor: "#FAFAFA",
   },
   scrollView: {
     flex: 1,
   },
-  coverContainer: {
-    height: 120,
-    position: "relative",
-  },
-  coverGradient: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  settingsButton: {
-    position: "absolute",
-    top: 12,
-    left: 12,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(0,0,0,0.3)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  editProfileButton: {
-    position: "absolute",
-    top: 12,
-    right: 12,
+  header: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.3)",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    gap: 6,
-  },
-  editProfileText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  profileSection: {
-    backgroundColor: "#fff",
+    justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingBottom: 16,
-    marginBottom: 8,
+    paddingVertical: 12,
+    backgroundColor: "#fff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#EFEFEF",
   },
-  avatarRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    marginTop: -30,
+  backButton: {
+    width: 32,
   },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 3,
-    borderColor: "#fff",
-  },
-  userInfo: {
-    flex: 1,
-    marginLeft: 12,
-    marginTop: 36,
-  },
-  nameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  userName: {
-    fontSize: 18,
-    fontWeight: "700",
+  backIcon: {
+    fontSize: 24,
     color: "#1A1A1A",
   },
-  verifiedBadge: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: "#4CAF50",
-    alignItems: "center",
-    justifyContent: "center",
+  headerUsername: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#1A1A1A",
   },
-  userTitle: {
-    fontSize: 13,
-    color: "#666",
-    marginTop: 2,
+  settingsButton: {
+    width: 32,
+    alignItems: "flex-end",
   },
-  locationRow: {
+  profileHeader: {
+    backgroundColor: "#fff",
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: "#EFEFEF",
+  },
+  profileTopRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 4,
-    gap: 4,
+    marginBottom: 16,
   },
-  locationText: {
-    fontSize: 12,
-    color: "#666",
+  avatar: {
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    marginRight: 24,
   },
-  statsContainer: {
+  statsRow: {
+    flex: 1,
     flexDirection: "row",
-    marginTop: 36,
-    gap: 16,
+    justifyContent: "space-around",
   },
   statItem: {
     alignItems: "center",
@@ -420,232 +316,134 @@ const styles = StyleSheet.create({
     color: "#1A1A1A",
   },
   statLabel: {
-    fontSize: 11,
-    color: "#888",
+    fontSize: 13,
+    color: "#666",
     marginTop: 2,
+  },
+  bioSection: {
+    marginBottom: 16,
+  },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 2,
+  },
+  displayName: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#1A1A1A",
+  },
+  verifiedBadge: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: "#4CAF50",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  userTitle: {
+    fontSize: 13,
+    color: "#666",
+    marginBottom: 4,
   },
   bio: {
     fontSize: 14,
-    color: "#333",
-    lineHeight: 20,
-    marginTop: 12,
+    color: "#1A1A1A",
+    lineHeight: 18,
   },
-  interestsRow: {
+  actionButtonsRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     gap: 8,
-    marginTop: 12,
+    marginBottom: 12,
   },
-  interestTag: {
-    backgroundColor: "#EEF2FF",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  interestText: {
-    fontSize: 12,
-    color: "#6B4EFF",
-    fontWeight: "500",
-  },
-  actionButtons: {
-    flexDirection: "row",
+  editButton: {
+    flex: 1,
+    backgroundColor: "#EFEFEF",
+    paddingVertical: 8,
+    borderRadius: 8,
     alignItems: "center",
-    marginTop: 16,
-    gap: 10,
+  },
+  editButtonText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#1A1A1A",
+  },
+  shareButton: {
+    width: 40,
+    backgroundColor: "#EFEFEF",
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shareIcon: {
+    fontSize: 18,
+    color: "#1A1A1A",
   },
   preferencesButton: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F5F3FF",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#6B4EFF",
-    gap: 6,
-    flex: 1,
     justifyContent: "center",
+    backgroundColor: "#F5F3FF",
+    paddingVertical: 8,
+    borderRadius: 8,
+    gap: 6,
+    borderWidth: 1,
+    borderColor: "#E0D4FF",
   },
   preferencesButtonText: {
     color: "#6B4EFF",
     fontSize: 14,
     fontWeight: "600",
   },
-  shareButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "#F0F0F0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  shareIcon: {
-    fontSize: 18,
-  },
-  creatorButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F5F3FF",
-    padding: 14,
-    borderRadius: 14,
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: "#E0D4FF",
-  },
-  creatorIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: "#7C3AED",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  creatorTextContainer: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  creatorButtonTitle: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: "#1A1A1A",
-  },
-  creatorButtonSubtitle: {
-    fontSize: 12,
-    color: "#666",
-    marginTop: 2,
-  },
-  creatorArrow: {
-    fontSize: 18,
-    color: "#7C3AED",
-    fontWeight: "600" as const,
-  },
-  premiumCard: {
-    borderRadius: 16,
-    overflow: "hidden",
-    marginTop: 16,
-    shadowColor: "#6B4EFF",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  premiumGradient: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 16,
-    gap: 12,
-  },
-  premiumIconBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  premiumContent: {
-    flex: 1,
-  },
-  premiumHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  premiumTitle: {
-    fontSize: 16,
-    fontWeight: "700" as const,
-    color: "#fff",
-  },
-  currentPlanBadge: {
-    backgroundColor: "rgba(255,255,255,0.2)",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  currentPlanText: {
-    fontSize: 10,
-    fontWeight: "600" as const,
-    color: "#fff",
-  },
-  premiumSubtitle: {
-    fontSize: 12,
-    color: "rgba(255,255,255,0.85)",
-  },
   tabsContainer: {
     flexDirection: "row",
     backgroundColor: "#fff",
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E5E5",
-    paddingHorizontal: 16,
+    borderBottomColor: "#EFEFEF",
   },
   tab: {
+    flex: 1,
     paddingVertical: 14,
-    paddingHorizontal: 12,
-    marginRight: 8,
+    alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: "transparent",
   },
   activeTab: {
-    borderBottomWidth: 2,
-    borderBottomColor: "#6B4EFF",
+    borderBottomColor: "#1A1A1A",
   },
-  tabText: {
-    fontSize: 14,
-    color: "#666",
-    fontWeight: "500",
-  },
-  activeTabText: {
-    color: "#6B4EFF",
-    fontWeight: "600",
-  },
-  tripsGrid: {
+  gridContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
-    padding: 16,
-    gap: 12,
     backgroundColor: "#fff",
   },
-  tripCard: {
-    width: CARD_WIDTH,
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
+  gridItem: {
+    width: width / 3,
+    height: width / 3,
+    borderWidth: 0.5,
+    borderColor: "#fff",
   },
-  tripImage: {
+  gridImage: {
     width: "100%",
-    height: 100,
+    height: "100%",
   },
-  tripInfo: {
-    padding: 8,
+  gridOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0)",
+    justifyContent: "center",
+    alignItems: "center",
   },
-  tripTitle: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#1A1A1A",
-  },
-  tripSubtitle: {
-    fontSize: 11,
-    color: "#666",
-    marginTop: 2,
-  },
-  tripStats: {
+  gridStats: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 6,
+    gap: 4,
+    opacity: 0,
   },
-  tripStatText: {
-    fontSize: 11,
-    color: "#666",
-    marginLeft: 3,
-  },
-  tripDate: {
-    fontSize: 10,
-    color: "#999",
-    marginLeft: "auto",
+  gridStatText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "700",
   },
   loadingContainer: {
     flex: 1,

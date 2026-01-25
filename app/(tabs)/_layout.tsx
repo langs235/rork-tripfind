@@ -1,6 +1,7 @@
 import { Tabs } from "expo-router";
 import { Compass, MessageCircle, User, Briefcase, Clapperboard } from "lucide-react-native";
 import React from "react";
+import { Platform } from "react-native";
 
 import Colors from "@/constants/colors";
 
@@ -10,6 +11,10 @@ export default function TabLayout() {
       screenOptions={{
         tabBarActiveTintColor: Colors.light.tint,
         headerShown: false,
+        ...(Platform.OS !== 'web' && {
+          swipeEnabled: true,
+          animationEnabled: true,
+        }),
       }}
     >
       <Tabs.Screen
