@@ -368,7 +368,7 @@ export default function SwipeDiscoverScreen() {
           </View>
         )}
 
-        <View style={[styles.contentArea, { paddingTop: isDesktop ? 24 : insets.top + 8 }]}>
+        <View style={[styles.contentArea, { paddingTop: isDesktop ? 24 : (Platform.OS === 'ios' ? insets.top + 16 : insets.top + 8) }]}>
           <View style={styles.header}>
             <View style={styles.headerTop}>
               <View style={styles.headerTitleSection}>
@@ -776,7 +776,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   header: {
-    marginBottom: 12,
+    marginBottom: 16,
   },
   headerTop: {
     flexDirection: 'row',
@@ -993,11 +993,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     paddingBottom: 0,
+    marginTop: Platform.OS === 'ios' ? 8 : 0,
   },
   cardWrapper: {
     width: '100%',
     maxWidth: 340,
-    aspectRatio: 0.68,
+    aspectRatio: Platform.OS === 'ios' ? 0.65 : 0.68,
     position: 'relative',
   },
   nextCardContainer: {
