@@ -612,7 +612,7 @@ export default function SwipeDiscoverScreen() {
                 </View>
               </View>
 
-              <View style={[styles.actionButtons, { paddingBottom: insets.bottom + 16 }]}>
+              <View style={[styles.actionButtons, { paddingBottom: insets.bottom + 12 }]}>
                 <TouchableOpacity style={styles.secondaryButton} onPress={() => {}}>
                   <RotateCcw size={18} color="#9CA3AF" />
                 </TouchableOpacity>
@@ -992,11 +992,12 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    paddingBottom: 8,
   },
   cardWrapper: {
     width: '100%',
-    maxWidth: 360,
-    aspectRatio: 0.72,
+    maxWidth: 340,
+    aspectRatio: 0.68,
     position: 'relative',
   },
   nextCardContainer: {
@@ -1305,9 +1306,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 16,
-    paddingTop: 24,
-    marginTop: 8,
+    gap: 14,
+    paddingTop: 20,
+    paddingHorizontal: 16,
+    backgroundColor: '#FAFAFA',
   },
   secondaryButton: {
     width: 40,
