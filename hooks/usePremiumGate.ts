@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useRouter } from 'expo-router';
-import { useSubscription, PremiumFeature, getFeatureRequiredPlan } from '@/contexts/SubscriptionContext';
+import { useSubscription, PremiumFeature, getFeatureRequiredPlan, PlanType } from '@/contexts/SubscriptionContext';
 
 type PremiumContext = 'ai' | 'budget' | 'filters' | 'general';
 
@@ -18,7 +18,7 @@ interface UsePremiumGateReturn {
   hidePrompt: () => void;
   checkAccess: () => boolean;
   gatedAction: <T>(action: () => T) => T | undefined;
-  requiredPlan: 'premium' | 'pro';
+  requiredPlan: PlanType;
   promptContext: PremiumContext;
 }
 

@@ -21,7 +21,7 @@ export default function ReelsScreen() {
   const [pendingSaves, setPendingSaves] = useState<Set<string>>(new Set());
   const [pendingFollows, setPendingFollows] = useState<Set<string>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const errorTimeoutRef = useRef<NodeJS.Timeout>();
+  const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showError = useCallback((message: string) => {
     setErrorMessage(message);

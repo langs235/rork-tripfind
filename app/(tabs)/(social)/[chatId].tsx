@@ -214,7 +214,7 @@ export default function ChatScreen() {
   const [showSidebar, setShowSidebar] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [otherTyping, setOtherTyping] = useState(false);
-  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const chatData = CHAT_DATA[chatId as string] || DEFAULT_CHAT;
   const { width } = Dimensions.get('window');

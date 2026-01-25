@@ -15,7 +15,7 @@ export default function CreatorProfileScreen() {
   const { creatorId } = useLocalSearchParams<{ creatorId: string }>();
   const [isFollowPending, setIsFollowPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const errorTimeoutRef = useRef<NodeJS.Timeout>();
+  const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showError = useCallback((message: string) => {
     setErrorMessage(message);

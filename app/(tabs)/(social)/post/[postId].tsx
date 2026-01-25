@@ -137,7 +137,7 @@ export default function PostDetailScreen() {
   const [isLikePending, setIsLikePending] = useState(false);
   const [isSavePending, setIsSavePending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const errorTimeoutRef = useRef<NodeJS.Timeout>();
+  const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showError = useCallback((message: string) => {
     setErrorMessage(message);

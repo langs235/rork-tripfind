@@ -39,7 +39,7 @@ export default function CommunityFeedScreen() {
   const [pendingLikes, setPendingLikes] = useState<Set<string>>(new Set());
   const [pendingSaves, setPendingSaves] = useState<Set<string>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const errorTimeoutRef = useRef<NodeJS.Timeout>();
+  const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showError = useCallback((message: string) => {
     setErrorMessage(message);

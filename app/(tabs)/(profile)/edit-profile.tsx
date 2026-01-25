@@ -60,7 +60,7 @@ export default function EditProfileScreen() {
 
   const [hasChanges, setHasChanges] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const errorTimeoutRef = useRef<NodeJS.Timeout>();
+  const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showError = useCallback((message: string) => {
     setErrorMessage(message);
@@ -78,7 +78,7 @@ export default function EditProfileScreen() {
     onSuccess: async () => {
       console.log('[EditProfile] Profile saved successfully');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await updateUser({ name: `${firstName} ${lastName}` });
+      await updateUser({ fullName: `${firstName} ${lastName}` });
       queryClient.invalidateQueries({ queryKey: ['user-profile'] });
       setHasChanges(false);
       router.back();
