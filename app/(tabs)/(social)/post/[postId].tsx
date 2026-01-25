@@ -1,10 +1,12 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, TextInput, KeyboardAvoidingView, Platform, FlatList, Animated, PanResponder } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, TextInput, KeyboardAvoidingView, Platform, FlatList, Animated, PanResponder, ActivityIndicator } from "react-native";
 import { useRouter, useLocalSearchParams, Stack } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Heart, MessageCircle, Send, Bookmark, ChevronLeft, ChevronRight, MoreHorizontal, X, Route } from "lucide-react-native";
+import { Heart, MessageCircle, Send, Bookmark, ChevronLeft, ChevronRight, MoreHorizontal, X, Route, AlertCircle } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState, useCallback, useRef } from "react";
 import * as Haptics from 'expo-haptics';
+import { useMutation } from "@tanstack/react-query";
+import { socialApi, triggerHaptic } from "@/services/socialService";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const IMAGE_HEIGHT = Math.min(SCREEN_HEIGHT * 0.45, 400);
@@ -33,7 +35,26 @@ const POST_DATA = {
   isSaved: false,
 };
 
-const COMMENTS = [
+interface Comment {
+  id: string;
+  user: { name: string; avatar: string; isOP?: boolean };
+  text: string;
+  time: string;
+  likes: number;
+  isLiked: boolean;
+  tags?: string[];
+  replies: {
+    id: string;
+    user: { name: string; avatar: string; isOP?: boolean };
+    text: string;
+    time: string;
+    likes: number;
+  }[];
+  isPending?: boolean;
+  hasFailed?: boolean;
+}
+
+const COMMENTS: Comment[] = [
   {
     id: "1",
     user: { name: "Alex Turner", avatar: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100", isOP: true },
@@ -108,51 +129,167 @@ export default function PostDetailScreen() {
   const router = useRouter();
   const { postId } = useLocalSearchParams();
   const [post, setPost] = useState(POST_DATA);
-  const [comments, setComments] = useState(COMMENTS);
+  const [comments, setComments] = useState<Comment[]>(COMMENTS);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const currentIndexRef = useRef(0);
   const [newComment, setNewComment] = useState("");
   const translateX = useRef(new Animated.Value(0)).current;
+  const [isLikePending, setIsLikePending] = useState(false);
+  const [isSavePending, setIsSavePending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const errorTimeoutRef = useRef<NodeJS.Timeout>();
+
+  const showError = useCallback((message: string) => {
+    setErrorMessage(message);
+    triggerHaptic('error');
+    if (errorTimeoutRef.current) {
+      clearTimeout(errorTimeoutRef.current);
+    }
+    errorTimeoutRef.current = setTimeout(() => {
+      setErrorMessage(null);
+    }, 3000);
+  }, []);
+
+  const likeMutation = useMutation({
+    mutationFn: () => socialApi.toggleLike(post.id, post.isLiked),
+    onMutate: () => {
+      setIsLikePending(true);
+      triggerHaptic('light');
+      setPost(prev => ({
+        ...prev,
+        isLiked: !prev.isLiked,
+        likes: prev.isLiked ? prev.likes - 1 : prev.likes + 1,
+      }));
+    },
+    onError: () => {
+      setPost(prev => ({
+        ...prev,
+        isLiked: !prev.isLiked,
+        likes: prev.isLiked ? prev.likes - 1 : prev.likes + 1,
+      }));
+      showError('Failed to like post. Please try again.');
+    },
+    onSettled: () => {
+      setIsLikePending(false);
+    },
+  });
+
+  const saveMutation = useMutation({
+    mutationFn: () => socialApi.toggleSave(post.id, post.isSaved),
+    onMutate: () => {
+      setIsSavePending(true);
+      triggerHaptic('light');
+      setPost(prev => ({ ...prev, isSaved: !prev.isSaved }));
+    },
+    onError: () => {
+      setPost(prev => ({ ...prev, isSaved: !prev.isSaved }));
+      showError('Failed to save post. Please try again.');
+    },
+    onSettled: () => {
+      setIsSavePending(false);
+    },
+  });
+
+  const commentMutation = useMutation({
+    mutationFn: (text: string) => socialApi.addComment(post.id, text),
+    onMutate: (text) => {
+      triggerHaptic('light');
+      const tempId = `temp-${Date.now()}`;
+      const optimisticComment: Comment = {
+        id: tempId,
+        user: { name: "You", avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100" },
+        text,
+        time: "Just now",
+        likes: 0,
+        isLiked: false,
+        replies: [],
+        isPending: true,
+      };
+      setComments(prev => [...prev, optimisticComment]);
+      setNewComment("");
+      return { tempId };
+    },
+    onSuccess: (data, _, context) => {
+      triggerHaptic('success');
+      setComments(prev => prev.map(c => 
+        c.id === context?.tempId 
+          ? { ...data, isPending: false, hasFailed: false }
+          : c
+      ));
+    },
+    onError: (_, __, context) => {
+      setComments(prev => prev.map(c => 
+        c.id === context?.tempId 
+          ? { ...c, isPending: false, hasFailed: true }
+          : c
+      ));
+      showError('Failed to post comment. Tap to retry.');
+    },
+  });
+
+  const commentLikeMutation = useMutation({
+    mutationFn: ({ commentId, isLiked }: { commentId: string; isLiked: boolean }) => 
+      socialApi.toggleCommentLike(commentId, isLiked),
+    onMutate: ({ commentId, isLiked }) => {
+      triggerHaptic('light');
+      setComments(prev => prev.map(comment => {
+        if (comment.id === commentId) {
+          return {
+            ...comment,
+            isLiked: !isLiked,
+            likes: isLiked ? comment.likes - 1 : comment.likes + 1,
+          };
+        }
+        return comment;
+      }));
+      return { commentId, isLiked };
+    },
+    onError: (_, { commentId, isLiked }) => {
+      setComments(prev => prev.map(comment => {
+        if (comment.id === commentId) {
+          return {
+            ...comment,
+            isLiked: isLiked,
+            likes: isLiked ? comment.likes + 1 : comment.likes - 1,
+          };
+        }
+        return comment;
+      }));
+      showError('Failed to like comment.');
+    },
+  });
 
   const toggleLike = useCallback(() => {
-    setPost(prev => ({
-      ...prev,
-      isLiked: !prev.isLiked,
-      likes: prev.isLiked ? prev.likes - 1 : prev.likes + 1,
-    }));
-  }, []);
+    if (!isLikePending) {
+      likeMutation.mutate();
+    }
+  }, [isLikePending, likeMutation]);
 
   const toggleSave = useCallback(() => {
-    setPost(prev => ({ ...prev, isSaved: !prev.isSaved }));
-  }, []);
+    if (!isSavePending) {
+      saveMutation.mutate();
+    }
+  }, [isSavePending, saveMutation]);
 
   const toggleCommentLike = useCallback((commentId: string) => {
-    setComments(prev => prev.map(comment => {
-      if (comment.id === commentId) {
-        return {
-          ...comment,
-          isLiked: !comment.isLiked,
-          likes: comment.isLiked ? comment.likes - 1 : comment.likes + 1,
-        };
-      }
-      return comment;
-    }));
-  }, []);
+    const comment = comments.find(c => c.id === commentId);
+    if (comment) {
+      commentLikeMutation.mutate({ commentId, isLiked: comment.isLiked });
+    }
+  }, [comments, commentLikeMutation]);
 
   const addComment = useCallback(() => {
     if (!newComment.trim()) return;
-    const comment = {
-      id: Date.now().toString(),
-      user: { name: "You", avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100" },
-      text: newComment,
-      time: "Just now",
-      likes: 0,
-      isLiked: false,
-      replies: [],
-    };
-    setComments(prev => [...prev, comment]);
-    setNewComment("");
-  }, [newComment]);
+    commentMutation.mutate(newComment.trim());
+  }, [newComment, commentMutation]);
+
+  const retryComment = useCallback((commentId: string) => {
+    const comment = comments.find(c => c.id === commentId);
+    if (comment?.hasFailed) {
+      setComments(prev => prev.filter(c => c.id !== commentId));
+      commentMutation.mutate(comment.text);
+    }
+  }, [comments, commentMutation]);
 
   const nextImage = useCallback(() => {
     if (currentIndexRef.current < post.images.length - 1) {
@@ -237,8 +374,8 @@ export default function PostDetailScreen() {
     })
   ).current;
 
-  const renderComment = ({ item }: { item: typeof COMMENTS[0] }) => (
-    <View style={styles.commentItem}>
+  const renderComment = ({ item }: { item: Comment }) => (
+    <View style={[styles.commentItem, item.isPending && styles.commentPending, item.hasFailed && styles.commentFailed]}>
       <Image source={{ uri: item.user.avatar }} style={styles.commentAvatar} />
       <View style={styles.commentContent}>
         <View style={styles.commentHeader}>
@@ -247,6 +384,9 @@ export default function PostDetailScreen() {
             {item.user.isOP && <Text style={styles.opBadge}> • OP</Text>}
           </Text>
           <Text style={styles.commentTime}>{item.time}</Text>
+          {item.isPending && (
+            <ActivityIndicator size="small" color="#5B4CFF" style={styles.commentLoader} />
+          )}
         </View>
         <Text style={styles.commentText}>
           {item.text}
@@ -254,24 +394,32 @@ export default function PostDetailScreen() {
             <Text key={i} style={styles.commentTag}> {tag}</Text>
           ))}
         </Text>
-        <View style={styles.commentActions}>
-          <TouchableOpacity 
-            style={styles.commentLikeButton}
-            onPress={() => toggleCommentLike(item.id)}
-          >
-            <Heart 
-              size={14} 
-              color={item.isLiked ? "#E74C3C" : "#999"} 
-              fill={item.isLiked ? "#E74C3C" : "transparent"}
-            />
-            <Text style={[styles.commentLikes, item.isLiked && styles.commentLikesActive]}>
-              {item.likes}
-            </Text>
+        {item.hasFailed ? (
+          <TouchableOpacity style={styles.retryCommentButton} onPress={() => retryComment(item.id)}>
+            <AlertCircle size={14} color="#FF6B6B" />
+            <Text style={styles.retryCommentText}>Failed to post. Tap to retry</Text>
           </TouchableOpacity>
-          <TouchableOpacity>
-            <Text style={styles.replyButton}>Reply</Text>
-          </TouchableOpacity>
-        </View>
+        ) : (
+          <View style={styles.commentActions}>
+            <TouchableOpacity 
+              style={styles.commentLikeButton}
+              onPress={() => toggleCommentLike(item.id)}
+              disabled={item.isPending}
+            >
+              <Heart 
+                size={14} 
+                color={item.isLiked ? "#E74C3C" : "#999"} 
+                fill={item.isLiked ? "#E74C3C" : "transparent"}
+              />
+              <Text style={[styles.commentLikes, item.isLiked && styles.commentLikesActive]}>
+                {item.likes}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity disabled={item.isPending}>
+              <Text style={styles.replyButton}>Reply</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {item.replies?.map(reply => (
           <View key={reply.id} style={styles.replyItem}>
             <Image source={{ uri: reply.user.avatar }} style={styles.replyAvatar} />
@@ -295,6 +443,13 @@ export default function PostDetailScreen() {
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
+      
+      {errorMessage && (
+        <View style={styles.errorToast}>
+          <AlertCircle size={16} color="#fff" />
+          <Text style={styles.errorToastText}>{errorMessage}</Text>
+        </View>
+      )}
       
       <SafeAreaView style={styles.safeArea} edges={["top"]}>
         <View style={styles.mainContent}>
@@ -346,7 +501,11 @@ export default function PostDetailScreen() {
             <View style={styles.postMeta}>
               <View style={styles.postActions}>
                 <View style={styles.leftActions}>
-                  <TouchableOpacity onPress={toggleLike} style={styles.actionButton}>
+                  <TouchableOpacity 
+                    onPress={toggleLike} 
+                    style={[styles.actionButton, isLikePending && styles.actionPending]}
+                    disabled={isLikePending}
+                  >
                     <Heart 
                       size={24} 
                       color={post.isLiked ? "#E74C3C" : "#1A1A1A"} 
@@ -374,7 +533,11 @@ export default function PostDetailScreen() {
                     </LinearGradient>
                   </TouchableOpacity>
                 </View>
-                <TouchableOpacity onPress={toggleSave}>
+                <TouchableOpacity 
+                  onPress={toggleSave}
+                  style={isSavePending ? styles.actionPending : undefined}
+                  disabled={isSavePending}
+                >
                   <Bookmark 
                     size={24} 
                     color={post.isSaved ? "#5B4CFF" : "#1A1A1A"} 
@@ -439,11 +602,15 @@ export default function PostDetailScreen() {
                 multiline
               />
               <TouchableOpacity 
-                style={[styles.postButton, !newComment.trim() && styles.postButtonDisabled]}
+                style={[styles.postButton, (!newComment.trim() || commentMutation.isPending) && styles.postButtonDisabled]}
                 onPress={addComment}
-                disabled={!newComment.trim()}
+                disabled={!newComment.trim() || commentMutation.isPending}
               >
-                <Text style={[styles.postButtonText, !newComment.trim() && styles.postButtonTextDisabled]}>Post</Text>
+                {commentMutation.isPending ? (
+                  <ActivityIndicator size="small" color="#5B4CFF" />
+                ) : (
+                  <Text style={[styles.postButtonText, !newComment.trim() && styles.postButtonTextDisabled]}>Post</Text>
+                )}
               </TouchableOpacity>
             </KeyboardAvoidingView>
           </View>
@@ -457,6 +624,25 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#fff",
+  },
+  errorToast: {
+    position: "absolute",
+    top: 60,
+    left: 16,
+    right: 16,
+    backgroundColor: "#FF6B6B",
+    borderRadius: 12,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    zIndex: 100,
+  },
+  errorToastText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "500" as const,
+    flex: 1,
   },
   safeArea: {
     flex: 1,
@@ -560,6 +746,9 @@ const styles = StyleSheet.create({
   actionButton: {
     padding: 2,
   },
+  actionPending: {
+    opacity: 0.5,
+  },
   planButton: {
     marginLeft: 8,
     shadowColor: '#FF6B6B',
@@ -652,6 +841,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     marginBottom: 20,
   },
+  commentPending: {
+    opacity: 0.7,
+  },
+  commentFailed: {
+    backgroundColor: "#FFF5F5",
+    padding: 8,
+    marginHorizontal: -8,
+    borderRadius: 8,
+  },
   commentAvatar: {
     width: 36,
     height: 36,
@@ -678,6 +876,9 @@ const styles = StyleSheet.create({
   commentTime: {
     fontSize: 12,
     color: "#999",
+    marginLeft: 8,
+  },
+  commentLoader: {
     marginLeft: 8,
   },
   commentText: {
@@ -709,6 +910,18 @@ const styles = StyleSheet.create({
   replyButton: {
     fontSize: 12,
     color: "#999",
+    fontWeight: "500" as const,
+  },
+  retryCommentButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 8,
+    paddingVertical: 4,
+  },
+  retryCommentText: {
+    fontSize: 12,
+    color: "#FF6B6B",
     fontWeight: "500" as const,
   },
   replyItem: {
@@ -780,6 +993,8 @@ const styles = StyleSheet.create({
   postButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,
+    minWidth: 50,
+    alignItems: "center",
   },
   postButtonDisabled: {
     opacity: 0.5,

@@ -1,70 +1,140 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter, useLocalSearchParams, Stack } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, Star, MessageCircle, ChevronLeft, X, Settings } from "lucide-react-native";
-import { useState, useCallback } from "react";
+import { MapPin, Calendar, Star, MessageCircle, ChevronLeft, X, Settings, AlertCircle, RefreshCw } from "lucide-react-native";
+import { useState, useCallback, useRef } from "react";
 import { LinearGradient } from "expo-linear-gradient";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { socialApi, triggerHaptic, Creator } from "@/services/socialService";
 
 const { width } = Dimensions.get("window");
 
-const CREATOR_DATA = {
-  id: "alex1",
-  name: "Alex Turner",
-  username: "@alexturner",
-  avatar: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200",
-  coverImage: "https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=1200",
-  verified: true,
-  bio: "Adventure seeker 🌍 | Landscape photographer 📸 | Dubai-ing Nomad 🏝️ Documenting my journeys around the world. Making travel Dreams a reality.",
-  location: "Los Angeles, CA",
-  joinedDate: "Joined January 2020",
-  stats: {
-    posts: "2.3K",
-    following: 847,
-    followers: 156,
-  },
-  metrics: {
-    countriesVisited: 47,
-    tripsCompleted: "3.2M",
-    avgRating: 4.8,
-  },
-  interests: ["Adventure", "Photography", "Beach", "Culture", "Food"],
-  travelCompatibility: 87,
-  compatibilityNote: "You share interest in beach destinations",
-  isFollowing: false,
-  recentPosts: [
-    { id: "1", image: "https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=400", likes: 2467 },
-    { id: "2", image: "https://images.unsplash.com/photo-1533105079780-92b9be482077?w=400", likes: 1823 },
-    { id: "3", image: "https://images.unsplash.com/photo-1504893524553-b855bce32c67?w=400", likes: 3102 },
-    { id: "4", image: "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?w=400", likes: 1456 },
-    { id: "5", image: "https://images.unsplash.com/photo-1552465011-b4e21bf6e79a?w=400", likes: 2891 },
-    { id: "6", image: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=400", likes: 1678 },
-  ],
-  mutualConnections: [
-    { id: "1", name: "Emma", avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100" },
-    { id: "2", name: "Mike", avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100" },
-    { id: "3", name: "Sarah", avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100" },
-  ],
-};
-
 export default function CreatorProfileScreen() {
   const router = useRouter();
-  const { creatorId } = useLocalSearchParams();
-  const [creator, setCreator] = useState(CREATOR_DATA);
+  const queryClient = useQueryClient();
+  const { creatorId } = useLocalSearchParams<{ creatorId: string }>();
+  const [isFollowPending, setIsFollowPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const errorTimeoutRef = useRef<NodeJS.Timeout>();
+
+  const showError = useCallback((message: string) => {
+    setErrorMessage(message);
+    triggerHaptic('error');
+    if (errorTimeoutRef.current) {
+      clearTimeout(errorTimeoutRef.current);
+    }
+    errorTimeoutRef.current = setTimeout(() => {
+      setErrorMessage(null);
+    }, 3000);
+  }, []);
+
+  const { data: creator, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['creator-profile', creatorId],
+    queryFn: () => socialApi.fetchCreatorProfile(creatorId || ''),
+    enabled: !!creatorId,
+    staleTime: 60000,
+  });
+
+  const followMutation = useMutation({
+    mutationFn: ({ userId, isFollowing }: { userId: string; isFollowing: boolean }) => 
+      socialApi.toggleFollow(userId, isFollowing),
+    onMutate: async ({ userId, isFollowing }) => {
+      setIsFollowPending(true);
+      triggerHaptic('medium');
+      
+      await queryClient.cancelQueries({ queryKey: ['creator-profile', creatorId] });
+      const previousCreator = queryClient.getQueryData<Creator>(['creator-profile', creatorId]);
+      
+      queryClient.setQueryData<Creator>(['creator-profile', creatorId], (old) => 
+        old ? {
+          ...old,
+          isFollowing: !isFollowing,
+          stats: {
+            ...old.stats,
+            followers: isFollowing ? old.stats.followers - 1 : old.stats.followers + 1,
+          },
+        } : old
+      );
+      
+      return { previousCreator };
+    },
+    onError: (err, _, context) => {
+      console.log('[CreatorProfile] Follow error:', err);
+      if (context?.previousCreator) {
+        queryClient.setQueryData(['creator-profile', creatorId], context.previousCreator);
+      }
+      showError('Failed to update follow status. Please try again.');
+    },
+    onSettled: () => {
+      setIsFollowPending(false);
+    },
+    onSuccess: () => {
+      triggerHaptic('success');
+    },
+  });
 
   const toggleFollow = useCallback(() => {
-    setCreator(prev => ({
-      ...prev,
-      isFollowing: !prev.isFollowing,
-      stats: {
-        ...prev.stats,
-        followers: prev.isFollowing ? prev.stats.followers - 1 : prev.stats.followers + 1,
-      },
-    }));
-  }, []);
+    if (creator && !isFollowPending) {
+      followMutation.mutate({ userId: creator.id, isFollowing: creator.isFollowing });
+    }
+  }, [creator, isFollowPending, followMutation]);
+
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <LinearGradient
+          colors={["#667eea", "#764ba2", "#6B73FF"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.loadingGradient}
+        />
+        <View style={styles.loadingContent}>
+          <ActivityIndicator size="large" color="#fff" />
+          <Text style={styles.loadingText}>Loading profile...</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (isError || !creator) {
+    return (
+      <View style={styles.errorContainer}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <LinearGradient
+          colors={["#667eea", "#764ba2", "#6B73FF"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.loadingGradient}
+        />
+        <SafeAreaView edges={["top"]} style={styles.errorNav}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.navButton}>
+            <X size={24} color="#fff" />
+          </TouchableOpacity>
+        </SafeAreaView>
+        <View style={styles.errorContent}>
+          <AlertCircle size={48} color="#fff" />
+          <Text style={styles.errorTitle}>Couldn't load profile</Text>
+          <Text style={styles.errorText}>{error?.message || 'Something went wrong'}</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
+            <RefreshCw size={18} color="#5B4CFF" />
+            <Text style={styles.retryButtonText}>Try Again</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
+      
+      {errorMessage && (
+        <View style={styles.errorToast}>
+          <AlertCircle size={16} color="#fff" />
+          <Text style={styles.errorToastText}>{errorMessage}</Text>
+        </View>
+      )}
       
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
         <View style={styles.headerSection}>
@@ -95,12 +165,21 @@ export default function CreatorProfileScreen() {
               <Text style={styles.name}>{creator.name}</Text>
               <View style={styles.actionButtons}>
                 <TouchableOpacity 
-                  style={[styles.followButton, creator.isFollowing && styles.followingButton]}
+                  style={[
+                    styles.followButton, 
+                    creator.isFollowing && styles.followingButton,
+                    isFollowPending && styles.buttonPending
+                  ]}
                   onPress={toggleFollow}
+                  disabled={isFollowPending}
                 >
-                  <Text style={[styles.followButtonText, creator.isFollowing && styles.followingButtonText]}>
-                    {creator.isFollowing ? "Following" : "Follow"}
-                  </Text>
+                  {isFollowPending ? (
+                    <ActivityIndicator size="small" color={creator.isFollowing ? "#666" : "#fff"} />
+                  ) : (
+                    <Text style={[styles.followButtonText, creator.isFollowing && styles.followingButtonText]}>
+                      {creator.isFollowing ? "Following" : "Follow"}
+                    </Text>
+                  )}
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.settingsButton}>
                   <Settings size={18} color="#666" />
@@ -166,7 +245,7 @@ export default function CreatorProfileScreen() {
         <View style={styles.recentPostsSection}>
           <Text style={styles.sectionTitle}>Recent Posts</Text>
           <View style={styles.postsGrid}>
-            {creator.recentPosts.map((post, i) => (
+            {creator.recentPosts.map((post) => (
               <TouchableOpacity 
                 key={post.id} 
                 style={styles.postItem}
@@ -198,14 +277,27 @@ export default function CreatorProfileScreen() {
 
         <View style={styles.bottomActions}>
           <TouchableOpacity 
-            style={[styles.bottomButton, styles.followBottomButton, creator.isFollowing && styles.followingBottomButton]}
+            style={[
+              styles.bottomButton, 
+              styles.followBottomButton, 
+              creator.isFollowing && styles.followingBottomButton,
+              isFollowPending && styles.buttonPending
+            ]}
             onPress={toggleFollow}
+            disabled={isFollowPending}
           >
-            <Text style={[styles.bottomButtonText, creator.isFollowing && styles.followingBottomButtonText]}>
-              {creator.isFollowing ? "✓ Following" : "Follow"}
-            </Text>
+            {isFollowPending ? (
+              <ActivityIndicator size="small" color={creator.isFollowing ? "#666" : "#fff"} />
+            ) : (
+              <Text style={[styles.bottomButtonText, creator.isFollowing && styles.followingBottomButtonText]}>
+                {creator.isFollowing ? "✓ Following" : "Follow"}
+              </Text>
+            )}
           </TouchableOpacity>
-          <TouchableOpacity style={styles.bottomButton}>
+          <TouchableOpacity 
+            style={styles.bottomButton}
+            onPress={() => router.push('/(tabs)/(social)/messaging')}
+          >
             <MessageCircle size={18} color="#5B4CFF" />
             <Text style={styles.messageButtonText}>Message</Text>
           </TouchableOpacity>
@@ -221,6 +313,90 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#F5F5F7",
+  },
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: "#F5F5F7",
+  },
+  loadingGradient: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  loadingContent: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingText: {
+    color: "#fff",
+    fontSize: 15,
+    marginTop: 16,
+  },
+  errorContainer: {
+    flex: 1,
+    backgroundColor: "#F5F5F7",
+  },
+  errorNav: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    zIndex: 10,
+  },
+  errorContent: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 32,
+  },
+  errorTitle: {
+    color: "#fff",
+    fontSize: 18,
+    fontWeight: "700" as const,
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  errorText: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 14,
+    textAlign: "center",
+    marginBottom: 24,
+  },
+  retryButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#fff",
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 24,
+  },
+  retryButtonText: {
+    color: "#5B4CFF",
+    fontSize: 15,
+    fontWeight: "600" as const,
+  },
+  errorToast: {
+    position: "absolute",
+    top: 100,
+    left: 16,
+    right: 16,
+    backgroundColor: "#FF6B6B",
+    borderRadius: 12,
+    padding: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    zIndex: 100,
+  },
+  errorToastText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "500" as const,
+    flex: 1,
   },
   scrollView: {
     flex: 1,
@@ -314,9 +490,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 8,
     borderRadius: 20,
+    minWidth: 90,
+    alignItems: "center",
   },
   followingButton: {
     backgroundColor: "#F0F0F0",
+  },
+  buttonPending: {
+    opacity: 0.7,
   },
   followButtonText: {
     color: "#fff",
