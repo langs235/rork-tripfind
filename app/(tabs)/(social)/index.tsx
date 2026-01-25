@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, Animated, Pressable, ActivityIndicator, RefreshControl } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, Animated, Pressable, ActivityIndicator, RefreshControl, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Heart, MessageCircle, MapPin, Bookmark, Play, Compass, Plus, Mail, Sparkles, TrendingUp, AlertCircle, RefreshCw, Home, Search, Bell, Send } from "lucide-react-native";

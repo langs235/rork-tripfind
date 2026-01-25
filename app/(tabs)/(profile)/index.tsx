@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, MessageCircle, UserPlus, Edit3, Heart, MessageSquare, Check, Settings, Compass, Video, Crown, ChevronRight, AlertCircle, RefreshCw } from "lucide-react-native";
+import { MapPin, Calendar, MessageCircle, UserPlus, Edit3, Heart, MessageSquare, Check, Settings, Compass, Video, Crown, ChevronRight, AlertCircle, RefreshCw, Bookmark } from "lucide-react-native";
 import { useState, useCallback } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery } from "@tanstack/react-query";
