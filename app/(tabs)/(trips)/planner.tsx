@@ -1,328 +1,878 @@
-import React from "react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   StyleSheet,
   Text,
   View,
   ScrollView,
   TouchableOpacity,
-  Image,
+  TextInput,
+  Modal,
+  Animated,
+  ActivityIndicator,
+  Alert,
   Dimensions,
+  Image,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
+import * as Haptics from "expo-haptics";
 import {
   Plus,
   Users,
-  Plane,
-  MapPin,
-  Clock,
-  Heart,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
+  Calendar,
+  Clock,
+  MapPin,
+  DollarSign,
+  Edit3,
+  Trash2,
+  X,
+  Sparkles,
+  MessageCircle,
+  UserPlus,
+  AlertTriangle,
+  CheckCircle,
+  TrendingUp,
+  Zap,
+  Save,
+  RotateCcw,
 } from "lucide-react-native";
 
 const { width } = Dimensions.get("window");
 
-interface Trip {
+interface Activity {
   id: string;
   title: string;
-  dates: string;
-  days: number;
-  budget: string;
-  people: number;
-  status: "Active" | "Planning";
-  tags: string[];
-  image: string;
-}
-
-interface Recommendation {
-  id: string;
-  title: string;
-  description: string;
-  price: string;
-  tags: string[];
-  vibeMatch: string;
-  image: string;
-}
-
-interface TimelineItem {
-  id: string;
-  title: string;
-  subtitle: string;
   time: string;
-  color: string;
+  duration: string;
+  location: string;
+  cost: number;
+  notes: string;
+  category: "transport" | "accommodation" | "food" | "activity" | "other";
 }
 
-interface BudgetCategory {
+interface Day {
+  id: string;
+  dayNumber: number;
+  date: string;
+  activities: Activity[];
+}
+
+interface Collaborator {
+  id: string;
   name: string;
-  amount: number;
-  color: string;
+  avatar: string;
+  role: "organizer" | "editor" | "viewer";
+  status: "active" | "pending";
 }
 
-const MOCK_TRIPS: Trip[] = [
+const CATEGORY_COLORS: Record<string, string> = {
+  transport: "#3B82F6",
+  accommodation: "#8B5CF6",
+  food: "#F59E0B",
+  activity: "#10B981",
+  other: "#6B7280",
+};
+
+const CATEGORY_LABELS: Record<string, string> = {
+  transport: "Transport",
+  accommodation: "Accommodation",
+  food: "Food & Dining",
+  activity: "Activity",
+  other: "Other",
+};
+
+const INITIAL_DAYS: Day[] = [
   {
-    id: "1",
-    title: "Tokyo Adventure",
-    dates: "Mar 15 - Mar 22",
-    days: 7,
-    budget: "$2,400",
-    people: 3,
-    status: "Active",
-    tags: ["Culture", "Food"],
-    image: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=400",
+    id: "day1",
+    dayNumber: 1,
+    date: "Mar 15",
+    activities: [
+      { id: "a1", title: "Flight to Tokyo", time: "09:00", duration: "12h", location: "Narita Airport", cost: 850, notes: "Window seat booked", category: "transport" },
+      { id: "a2", title: "Hotel Check-in", time: "15:00", duration: "30m", location: "Shibuya Grand Hotel", cost: 0, notes: "Early check-in confirmed", category: "accommodation" },
+      { id: "a3", title: "Welcome Dinner", time: "19:00", duration: "2h", location: "Ginza Sushi Bar", cost: 75, notes: "Reservation for 3", category: "food" },
+    ],
   },
   {
-    id: "2",
-    title: "Greek Islands",
-    dates: "Jun 10 - Jun 17",
-    days: 8,
-    budget: "$3,200",
-    people: 2,
-    status: "Planning",
-    tags: ["Beach", "Romance"],
-    image: "https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=400",
+    id: "day2",
+    dayNumber: 2,
+    date: "Mar 16",
+    activities: [
+      { id: "a4", title: "Senso-ji Temple", time: "08:00", duration: "2h", location: "Asakusa", cost: 0, notes: "Arrive early to avoid crowds", category: "activity" },
+      { id: "a5", title: "Tsukiji Market Tour", time: "11:00", duration: "3h", location: "Tsukiji", cost: 45, notes: "Includes sushi making class", category: "activity" },
+      { id: "a6", title: "Lunch at Ramen Shop", time: "14:30", duration: "1h", location: "Shibuya", cost: 15, notes: "", category: "food" },
+    ],
+  },
+  {
+    id: "day3",
+    dayNumber: 3,
+    date: "Mar 17",
+    activities: [
+      { id: "a7", title: "Mt. Fuji Day Trip", time: "06:00", duration: "10h", location: "Mt. Fuji", cost: 120, notes: "Bus pickup at hotel", category: "activity" },
+      { id: "a8", title: "Dinner in Shinjuku", time: "19:00", duration: "2h", location: "Shinjuku", cost: 55, notes: "", category: "food" },
+    ],
   },
 ];
 
-const MOCK_RECOMMENDATIONS: Recommendation[] = [
-  {
-    id: "1",
-    title: "Senso-ji Temple",
-    description: "Historic Buddhist temple in Asakusa district",
-    price: "Free",
-    tags: ["Culture", "Historic"],
-    vibeMatch: "Matches your vibe: Culture + Photography + Budget-Friendly",
-    image: "https://images.unsplash.com/photo-1545569341-9eb8b30979d9?w=400",
-  },
-  {
-    id: "2",
-    title: "Tsukiji Fish Market",
-    description: "World's largest fish market and sushi",
-    price: "$25",
-    tags: ["Food", "Market"],
-    vibeMatch: "Matches your vibe: Food + Culture + Morning Activity",
-    image: "https://images.unsplash.com/photo-1580442151529-343f2f6e0e27?w=400",
-  },
+const INITIAL_COLLABORATORS: Collaborator[] = [
+  { id: "c1", name: "Sarah Chen", avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100", role: "organizer", status: "active" },
+  { id: "c2", name: "Mike Rodriguez", avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100", role: "editor", status: "active" },
+  { id: "c3", name: "Emma Wilson", avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100", role: "viewer", status: "pending" },
 ];
 
-const MOCK_TIMELINE: TimelineItem[] = [
-  {
-    id: "1",
-    title: "Flight to Tokyo",
-    subtitle: "Terminal 2, Gate B15",
-    time: "9:00 AM",
-    color: "#3B82F6",
-  },
-  {
-    id: "2",
-    title: "Hotel Check-in",
-    subtitle: "Shibuya Grand Hotel",
-    time: "3:00 PM",
-    color: "#10B981",
-  },
-  {
-    id: "3",
-    title: "Dinner at Sushi Bar",
-    subtitle: "Ginza District",
-    time: "7:30 PM",
-    color: "#F59E0B",
-  },
-];
-
-const BUDGET_CATEGORIES: BudgetCategory[] = [
-  { name: "Accommodation", amount: 800, color: "#3B82F6" },
-  { name: "Food & Dining", amount: 600, color: "#10B981" },
-  { name: "Activities", amount: 400, color: "#F59E0B" },
-  { name: "Transportation", amount: 300, color: "#EF4444" },
-];
-
-const TOTAL_BUDGET = 2400;
-const SPENT = 1560;
+const BUDGET_LIMIT = 2400;
 
 export default function TripPlannerScreen() {
   const router = useRouter();
+  const [days, setDays] = useState<Day[]>(INITIAL_DAYS);
+  const [selectedDayId, setSelectedDayId] = useState<string>("day1");
+  const [collaborators] = useState<Collaborator[]>(INITIAL_COLLABORATORS);
+  const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
+  const [showActivityModal, setShowActivityModal] = useState(false);
+  const [isOptimizing, setIsOptimizing] = useState(false);
+  const [optimizationComplete, setOptimizationComplete] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [showInviteModal, setShowInviteModal] = useState(false);
 
-  const renderTripCard = (trip: Trip) => (
-    <TouchableOpacity
-      key={trip.id}
-      style={styles.tripCard}
-      activeOpacity={0.8}
-      onPress={() => router.push(`/(tabs)/(trips)/${trip.id}`)}
-    >
-      <Image source={{ uri: trip.image }} style={styles.tripImage} />
-      <View style={styles.tripInfo}>
-        <View style={styles.tripHeader}>
-          <Text style={styles.tripTitle}>{trip.title}</Text>
-          <View
-            style={[
-              styles.statusBadge,
-              trip.status === "Active" ? styles.activeBadge : styles.planningBadge,
-            ]}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                trip.status === "Active"
-                  ? styles.activeText
-                  : styles.planningText,
-              ]}
-            >
-              {trip.status}
-            </Text>
-          </View>
-        </View>
-        <Text style={styles.tripDates}>{trip.dates}</Text>
-        <View style={styles.tripMeta}>
-          <Text style={styles.tripMetaText}>
-            {trip.days} days • {trip.budget}
-          </Text>
-          <View style={styles.peopleContainer}>
-            <Users size={14} color="#6B7280" />
-            <Text style={styles.peopleText}>{trip.people} people</Text>
-          </View>
-        </View>
-        <View style={styles.tagsContainer}>
-          {trip.tags.map((tag, index) => (
-            <View key={index} style={styles.tag}>
-              <Text style={styles.tagText}>{tag}</Text>
-            </View>
-          ))}
-        </View>
+  const [activityForm, setActivityForm] = useState({
+    title: "",
+    time: "",
+    duration: "",
+    location: "",
+    cost: "",
+    notes: "",
+    category: "activity" as Activity["category"],
+  });
+
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const optimizeProgressAnim = useRef(new Animated.Value(0)).current;
+
+  const selectedDay = days.find((d) => d.id === selectedDayId);
+
+  const totalBudget = days.reduce((sum, day) => {
+    return sum + day.activities.reduce((daySum, act) => daySum + act.cost, 0);
+  }, 0);
+
+  const budgetPercentage = (totalBudget / BUDGET_LIMIT) * 100;
+  const isOverBudget = totalBudget > BUDGET_LIMIT;
+
+  const getCategoryBreakdown = useCallback(() => {
+    const breakdown: Record<string, number> = {
+      transport: 0,
+      accommodation: 0,
+      food: 0,
+      activity: 0,
+      other: 0,
+    };
+    days.forEach((day) => {
+      day.activities.forEach((act) => {
+        breakdown[act.category] += act.cost;
+      });
+    });
+    return breakdown;
+  }, [days]);
+
+  const handleAddDay = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const newDayNumber = days.length + 1;
+    const newDay: Day = {
+      id: `day${Date.now()}`,
+      dayNumber: newDayNumber,
+      date: `Mar ${14 + newDayNumber}`,
+      activities: [],
+    };
+    setDays((prev) => [...prev, newDay]);
+    setSelectedDayId(newDay.id);
+    console.log("Added new day:", newDay.id);
+  }, [days.length]);
+
+  const handleAddActivity = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setEditingActivity(null);
+    setActivityForm({
+      title: "",
+      time: "",
+      duration: "",
+      location: "",
+      cost: "",
+      notes: "",
+      category: "activity",
+    });
+    setShowActivityModal(true);
+  }, []);
+
+  const handleEditActivity = useCallback((activity: Activity) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setEditingActivity(activity);
+    setActivityForm({
+      title: activity.title,
+      time: activity.time,
+      duration: activity.duration,
+      location: activity.location,
+      cost: activity.cost.toString(),
+      notes: activity.notes,
+      category: activity.category,
+    });
+    setShowActivityModal(true);
+  }, []);
+
+  const handleSaveActivity = useCallback(() => {
+    if (!activityForm.title.trim()) {
+      Alert.alert("Error", "Please enter an activity title");
+      return;
+    }
+
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const activityData: Activity = {
+      id: editingActivity?.id || `act${Date.now()}`,
+      title: activityForm.title,
+      time: activityForm.time || "09:00",
+      duration: activityForm.duration || "1h",
+      location: activityForm.location || "TBD",
+      cost: parseFloat(activityForm.cost) || 0,
+      notes: activityForm.notes,
+      category: activityForm.category,
+    };
+
+    setDays((prev) =>
+      prev.map((day) => {
+        if (day.id !== selectedDayId) return day;
+        if (editingActivity) {
+          return {
+            ...day,
+            activities: day.activities.map((a) =>
+              a.id === editingActivity.id ? activityData : a
+            ),
+          };
+        }
+        return {
+          ...day,
+          activities: [...day.activities, activityData],
+        };
+      })
+    );
+
+    setShowActivityModal(false);
+    console.log("Saved activity:", activityData.title);
+  }, [activityForm, editingActivity, selectedDayId]);
+
+  const handleDeleteActivity = useCallback((activityId: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Alert.alert(
+      "Delete Activity",
+      "Are you sure you want to remove this activity?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            setDays((prev) =>
+              prev.map((day) => ({
+                ...day,
+                activities: day.activities.filter((a) => a.id !== activityId),
+              }))
+            );
+            console.log("Deleted activity:", activityId);
+          },
+        },
+      ]
+    );
+  }, []);
+
+  const handleMoveActivity = useCallback((activityId: string, direction: "up" | "down") => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDays((prev) =>
+      prev.map((day) => {
+        if (day.id !== selectedDayId) return day;
+        const activities = [...day.activities];
+        const index = activities.findIndex((a) => a.id === activityId);
+        if (index === -1) return day;
+        const newIndex = direction === "up" ? index - 1 : index + 1;
+        if (newIndex < 0 || newIndex >= activities.length) return day;
+        [activities[index], activities[newIndex]] = [activities[newIndex], activities[index]];
+        return { ...day, activities };
+      })
+    );
+  }, [selectedDayId]);
+
+  const handleAIOptimize = useCallback(async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    setIsOptimizing(true);
+    setOptimizationComplete(false);
+    optimizeProgressAnim.setValue(0);
+
+    Animated.timing(optimizeProgressAnim, {
+      toValue: 100,
+      duration: 3000,
+      useNativeDriver: false,
+    }).start();
+
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+
+    setDays((prev) =>
+      prev.map((day) => ({
+        ...day,
+        activities: [...day.activities].sort((a, b) => {
+          const timeA = parseInt(a.time.replace(":", ""));
+          const timeB = parseInt(b.time.replace(":", ""));
+          return timeA - timeB;
+        }),
+      }))
+    );
+
+    setIsOptimizing(false);
+    setOptimizationComplete(true);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    console.log("AI optimization complete");
+
+    setTimeout(() => setOptimizationComplete(false), 3000);
+  }, [optimizeProgressAnim]);
+
+  const handleSaveTrip = useCallback(async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setIsSaving(true);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    setIsSaving(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert("Success", "Trip saved successfully!");
+    console.log("Trip saved");
+  }, []);
+
+  const handleInvite = useCallback(() => {
+    if (!inviteEmail.trim()) {
+      Alert.alert("Error", "Please enter an email address");
+      return;
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert("Invitation Sent", `Invitation sent to ${inviteEmail}`);
+    setInviteEmail("");
+    setShowInviteModal(false);
+    console.log("Invited:", inviteEmail);
+  }, [inviteEmail]);
+
+  useEffect(() => {
+    if (isOverBudget) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1.05, duration: 500, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 500, useNativeDriver: true }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [isOverBudget, pulseAnim]);
+
+  const categoryBreakdown = getCategoryBreakdown();
+
+  const renderDayTab = (day: Day) => {
+    const dayTotal = day.activities.reduce((sum, a) => sum + a.cost, 0);
+    const isSelected = day.id === selectedDayId;
+    return (
+      <TouchableOpacity
+        key={day.id}
+        style={[styles.dayTab, isSelected && styles.dayTabSelected]}
+        onPress={() => {
+          Haptics.selectionAsync();
+          setSelectedDayId(day.id);
+        }}
+        testID={`day-tab-${day.dayNumber}`}
+      >
+        <Text style={[styles.dayTabNumber, isSelected && styles.dayTabNumberSelected]}>
+          Day {day.dayNumber}
+        </Text>
+        <Text style={[styles.dayTabDate, isSelected && styles.dayTabDateSelected]}>
+          {day.date}
+        </Text>
+        <Text style={[styles.dayTabCost, isSelected && styles.dayTabCostSelected]}>
+          ${dayTotal}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
+
+  const renderActivityItem = (activity: Activity, index: number, total: number) => (
+    <View key={activity.id} style={styles.activityItem} testID={`activity-${activity.id}`}>
+      <View style={[styles.activityDot, { backgroundColor: CATEGORY_COLORS[activity.category] }]} />
+      <View style={styles.activityTimeline}>
+        {index < total - 1 && <View style={styles.timelineLine} />}
       </View>
-    </TouchableOpacity>
-  );
-
-  const renderRecommendationCard = (rec: Recommendation) => (
-    <View key={rec.id} style={styles.recCard}>
-      <Image source={{ uri: rec.image }} style={styles.recImage} />
-      <View style={styles.recInfo}>
-        <View style={styles.recHeader}>
-          <Text style={styles.recTitle}>{rec.title}</Text>
-          <Text style={[styles.recPrice, rec.price === "Free" && styles.freePrice]}>
-            {rec.price}
-          </Text>
-        </View>
-        <Text style={styles.recDescription}>{rec.description}</Text>
-        <View style={styles.recTags}>
-          {rec.tags.map((tag, index) => (
-            <View key={index} style={styles.recTag}>
-              <Text style={styles.recTagText}>{tag}</Text>
+      <View style={styles.activityContent}>
+        <View style={styles.activityHeader}>
+          <View style={styles.activityTitleRow}>
+            <Text style={styles.activityTitle}>{activity.title}</Text>
+            <View style={[styles.categoryBadge, { backgroundColor: `${CATEGORY_COLORS[activity.category]}20` }]}>
+              <Text style={[styles.categoryBadgeText, { color: CATEGORY_COLORS[activity.category] }]}>
+                {CATEGORY_LABELS[activity.category]}
+              </Text>
             </View>
-          ))}
-          <TouchableOpacity style={styles.addToTripBtn}>
-            <Text style={styles.addToTripText}>Add to trip</Text>
-          </TouchableOpacity>
+          </View>
+          <View style={styles.activityMeta}>
+            <View style={styles.metaItem}>
+              <Clock size={12} color="#6B7280" />
+              <Text style={styles.metaText}>{activity.time} • {activity.duration}</Text>
+            </View>
+            <View style={styles.metaItem}>
+              <MapPin size={12} color="#6B7280" />
+              <Text style={styles.metaText}>{activity.location}</Text>
+            </View>
+          </View>
+          {activity.notes ? (
+            <Text style={styles.activityNotes}>{activity.notes}</Text>
+          ) : null}
         </View>
-        <View style={styles.vibeMatch}>
-          <Heart size={12} color="#8B5CF6" fill="#8B5CF6" />
-          <Text style={styles.vibeMatchText}>{rec.vibeMatch}</Text>
+        <View style={styles.activityActions}>
+          <Text style={styles.activityCost}>
+            {activity.cost > 0 ? `$${activity.cost}` : "Free"}
+          </Text>
+          <View style={styles.activityButtons}>
+            <TouchableOpacity
+              style={styles.moveBtn}
+              onPress={() => handleMoveActivity(activity.id, "up")}
+              disabled={index === 0}
+            >
+              <ChevronUp size={16} color={index === 0 ? "#D1D5DB" : "#6B7280"} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.moveBtn}
+              onPress={() => handleMoveActivity(activity.id, "down")}
+              disabled={index === total - 1}
+            >
+              <ChevronDown size={16} color={index === total - 1 ? "#D1D5DB" : "#6B7280"} />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.editBtn} onPress={() => handleEditActivity(activity)}>
+              <Edit3 size={14} color="#3B82F6" />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDeleteActivity(activity.id)}>
+              <Trash2 size={14} color="#EF4444" />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </View>
   );
 
-  const renderPieChart = () => {
-    let startAngle = 0;
-    return (
-      <View style={styles.pieContainer}>
-        <View style={styles.pieChart}>
-          {BUDGET_CATEGORIES.map((cat, index) => {
-            const percentage = cat.amount / TOTAL_BUDGET;
-            const rotation = startAngle;
-            startAngle += percentage * 360;
-            return (
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <View>
+            <Text style={styles.headerTitle}>Tokyo Adventure</Text>
+            <Text style={styles.headerSubtitle}>Mar 15-22, 2024 • {days.length} days</Text>
+          </View>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.saveBtn}
+              onPress={handleSaveTrip}
+              disabled={isSaving}
+            >
+              {isSaving ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <>
+                  <Save size={16} color="#fff" />
+                  <Text style={styles.saveBtnText}>Save</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.collaboratorsRow}>
+          <View style={styles.avatarStack}>
+            {collaborators.slice(0, 3).map((c, i) => (
+              <Image
+                key={c.id}
+                source={{ uri: c.avatar }}
+                style={[styles.collaboratorAvatar, { marginLeft: i > 0 ? -8 : 0 }]}
+              />
+            ))}
+            {collaborators.length > 3 && (
+              <View style={[styles.avatarMore, { marginLeft: -8 }]}>
+                <Text style={styles.avatarMoreText}>+{collaborators.length - 3}</Text>
+              </View>
+            )}
+          </View>
+          <TouchableOpacity style={styles.inviteBtn} onPress={() => setShowInviteModal(true)}>
+            <UserPlus size={14} color="#3B82F6" />
+            <Text style={styles.inviteBtnText}>Invite</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.chatBtn}
+            onPress={() => router.push("/(tabs)/(social)/messaging")}
+          >
+            <MessageCircle size={14} color="#6B7280" />
+            <Text style={styles.chatBtnText}>Group Chat</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.daysSection}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Days Timeline</Text>
+            <TouchableOpacity style={styles.addDayBtn} onPress={handleAddDay}>
+              <Plus size={14} color="#3B82F6" />
+              <Text style={styles.addDayText}>Add Day</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.daysScroll}>
+            {days.map(renderDayTab)}
+          </ScrollView>
+        </View>
+
+        <View style={styles.activitiesSection}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>
+              Day {selectedDay?.dayNumber} Activities
+            </Text>
+            <TouchableOpacity style={styles.addActivityBtn} onPress={handleAddActivity}>
+              <Plus size={14} color="#fff" />
+              <Text style={styles.addActivityText}>Add Activity</Text>
+            </TouchableOpacity>
+          </View>
+
+          {selectedDay?.activities.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Calendar size={40} color="#D1D5DB" />
+              <Text style={styles.emptyTitle}>No activities yet</Text>
+              <Text style={styles.emptySubtitle}>
+                Add your first activity to start planning this day
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.activitiesList}>
+              {selectedDay?.activities.map((activity, index) =>
+                renderActivityItem(activity, index, selectedDay.activities.length)
+              )}
+            </View>
+          )}
+        </View>
+
+        <Animated.View
+          style={[
+            styles.budgetSection,
+            isOverBudget && styles.budgetSectionWarning,
+            { transform: [{ scale: pulseAnim }] },
+          ]}
+        >
+          <View style={styles.budgetHeader}>
+            <View style={styles.budgetTitleRow}>
+              {isOverBudget ? (
+                <AlertTriangle size={20} color="#EF4444" />
+              ) : (
+                <DollarSign size={20} color="#10B981" />
+              )}
+              <Text style={[styles.budgetTitle, isOverBudget && styles.budgetTitleWarning]}>
+                Budget Overview
+              </Text>
+            </View>
+            {isOverBudget && (
+              <View style={styles.warningBadge}>
+                <Text style={styles.warningBadgeText}>Over Budget!</Text>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.budgetSummary}>
+            <View style={styles.budgetItem}>
+              <Text style={styles.budgetLabel}>Total Spent</Text>
+              <Text style={[styles.budgetValue, isOverBudget && styles.budgetValueWarning]}>
+                ${totalBudget.toLocaleString()}
+              </Text>
+            </View>
+            <View style={styles.budgetItem}>
+              <Text style={styles.budgetLabel}>Budget Limit</Text>
+              <Text style={styles.budgetValue}>${BUDGET_LIMIT.toLocaleString()}</Text>
+            </View>
+            <View style={styles.budgetItem}>
+              <Text style={styles.budgetLabel}>Remaining</Text>
+              <Text style={[styles.budgetValue, isOverBudget ? styles.budgetValueWarning : styles.budgetValueGood]}>
+                ${(BUDGET_LIMIT - totalBudget).toLocaleString()}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.progressBarContainer}>
+            <View style={styles.progressBarBg}>
               <View
-                key={index}
                 style={[
-                  styles.pieSlice,
-                  {
-                    backgroundColor: cat.color,
-                    transform: [{ rotate: `${rotation}deg` }],
-                  },
+                  styles.progressBarFill,
+                  { width: `${Math.min(budgetPercentage, 100)}%` },
+                  isOverBudget && styles.progressBarFillWarning,
                 ]}
               />
-            );
-          })}
-          <View style={styles.pieCenter}>
-            <Text style={styles.pieCenterText}>${SPENT}</Text>
-          </View>
-        </View>
-      </View>
-    );
-  };
-
-  return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Trip Planner</Text>
-          <Text style={styles.headerSubtitle}>Plan your perfect adventure</Text>
-        </View>
-        <TouchableOpacity style={styles.newTripBtn} onPress={() => router.push('/(tabs)/(trips)/create-trip')}>
-          <Plus size={18} color="#fff" />
-          <Text style={styles.newTripText}>New Trip</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.content}>
-        <View style={styles.mainSection}>
-          <View style={styles.tripsSection}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Upcoming Trips</Text>
-              <Text style={styles.tripCount}>{MOCK_TRIPS.length} trips</Text>
             </View>
-            {MOCK_TRIPS.map(renderTripCard)}
+            <Text style={styles.progressText}>{budgetPercentage.toFixed(0)}% used</Text>
+          </View>
 
-            <View style={styles.timelineSection}>
-              <Text style={styles.sectionTitle}>Today's Timeline</Text>
-              {MOCK_TIMELINE.map((item) => (
-                <View key={item.id} style={styles.timelineItem}>
-                  <View style={[styles.timelineDot, { backgroundColor: item.color }]} />
-                  <View style={styles.timelineContent}>
-                    <Text style={styles.timelineTitle}>{item.title}</Text>
-                    <Text style={styles.timelineSubtitle}>{item.subtitle}</Text>
-                  </View>
-                  <Text style={styles.timelineTime}>{item.time}</Text>
+          <View style={styles.categoryBreakdown}>
+            <Text style={styles.breakdownTitle}>By Category</Text>
+            {Object.entries(categoryBreakdown).map(([cat, amount]) => (
+              amount > 0 && (
+                <View key={cat} style={styles.breakdownItem}>
+                  <View style={[styles.breakdownDot, { backgroundColor: CATEGORY_COLORS[cat] }]} />
+                  <Text style={styles.breakdownLabel}>{CATEGORY_LABELS[cat]}</Text>
+                  <Text style={styles.breakdownAmount}>${amount}</Text>
                 </View>
-              ))}
-            </View>
+              )
+            ))}
           </View>
+        </Animated.View>
 
-          <View style={styles.recommendationsSection}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Recommendations</Text>
-              <TouchableOpacity>
-                <Text style={styles.viewAllText}>View all</Text>
+        <View style={styles.optimizeSection}>
+          <View style={styles.optimizeIcon}>
+            <Sparkles size={24} color="#8B5CF6" />
+          </View>
+          <Text style={styles.optimizeTitle}>AI Optimize Itinerary</Text>
+          <Text style={styles.optimizeSubtitle}>
+            Let AI reorganize your activities for optimal timing and reduced travel time
+          </Text>
+
+          {isOptimizing ? (
+            <View style={styles.optimizingState}>
+              <ActivityIndicator size="small" color="#8B5CF6" />
+              <Text style={styles.optimizingText}>Optimizing your itinerary...</Text>
+              <View style={styles.optimizeProgressContainer}>
+                <Animated.View
+                  style={[
+                    styles.optimizeProgressBar,
+                    {
+                      width: optimizeProgressAnim.interpolate({
+                        inputRange: [0, 100],
+                        outputRange: ["0%", "100%"],
+                      }),
+                    },
+                  ]}
+                />
+              </View>
+            </View>
+          ) : optimizationComplete ? (
+            <View style={styles.optimizeComplete}>
+              <CheckCircle size={20} color="#10B981" />
+              <Text style={styles.optimizeCompleteText}>Itinerary optimized successfully!</Text>
+            </View>
+          ) : (
+            <TouchableOpacity style={styles.optimizeBtn} onPress={handleAIOptimize}>
+              <Zap size={18} color="#fff" />
+              <Text style={styles.optimizeBtnText}>Start Optimization</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={styles.quickLinks}>
+          <TouchableOpacity
+            style={styles.quickLink}
+            onPress={() => router.push("/(tabs)/(trips)/budget-dashboard")}
+          >
+            <TrendingUp size={18} color="#3B82F6" />
+            <Text style={styles.quickLinkText}>Full Budget Dashboard</Text>
+            <ChevronRight size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickLink}
+            onPress={() => router.push("/(tabs)/(trips)/invite-collaboration")}
+          >
+            <Users size={18} color="#8B5CF6" />
+            <Text style={styles.quickLinkText}>Manage Collaborators</Text>
+            <ChevronRight size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickLink}
+            onPress={() => router.push("/(tabs)/(trips)/ai-optimize")}
+          >
+            <Sparkles size={18} color="#F59E0B" />
+            <Text style={styles.quickLinkText}>Advanced AI Options</Text>
+            <ChevronRight size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.bottomSpacer} />
+      </ScrollView>
+
+      <Modal visible={showActivityModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {editingActivity ? "Edit Activity" : "Add Activity"}
+              </Text>
+              <TouchableOpacity onPress={() => setShowActivityModal(false)}>
+                <X size={24} color="#6B7280" />
               </TouchableOpacity>
             </View>
-            {MOCK_RECOMMENDATIONS.map(renderRecommendationCard)}
-          </View>
-        </View>
 
-        <View style={styles.budgetSection}>
-          <Text style={styles.sectionTitle}>Budget Overview</Text>
-          <View style={styles.budgetCard}>
-            <View style={styles.budgetHeader}>
-              <Text style={styles.budgetLabel}>Total Budget</Text>
-              <Text style={styles.budgetAmount}>${TOTAL_BUDGET.toLocaleString()}</Text>
-            </View>
-            <Text style={styles.budgetSpent}>
-              ${SPENT.toLocaleString()} spent • ${(TOTAL_BUDGET - SPENT).toLocaleString()} remaining
-            </Text>
+            <ScrollView style={styles.modalBody}>
+              <View style={styles.formGroup}>
+                <Text style={styles.formLabel}>Activity Name *</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={activityForm.title}
+                  onChangeText={(text) => setActivityForm((prev) => ({ ...prev, title: text }))}
+                  placeholder="e.g., Visit Senso-ji Temple"
+                  placeholderTextColor="#9CA3AF"
+                />
+              </View>
 
-            {renderPieChart()}
-
-            <View style={styles.budgetLegend}>
-              {BUDGET_CATEGORIES.map((cat, index) => (
-                <View key={index} style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: cat.color }]} />
-                  <Text style={styles.legendName}>{cat.name}</Text>
-                  <Text style={styles.legendAmount}>${cat.amount}</Text>
+              <View style={styles.formRow}>
+                <View style={[styles.formGroup, { flex: 1 }]}>
+                  <Text style={styles.formLabel}>Time</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    value={activityForm.time}
+                    onChangeText={(text) => setActivityForm((prev) => ({ ...prev, time: text }))}
+                    placeholder="09:00"
+                    placeholderTextColor="#9CA3AF"
+                  />
                 </View>
-              ))}
+                <View style={[styles.formGroup, { flex: 1 }]}>
+                  <Text style={styles.formLabel}>Duration</Text>
+                  <TextInput
+                    style={styles.formInput}
+                    value={activityForm.duration}
+                    onChangeText={(text) => setActivityForm((prev) => ({ ...prev, duration: text }))}
+                    placeholder="2h"
+                    placeholderTextColor="#9CA3AF"
+                  />
+                </View>
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.formLabel}>Location</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={activityForm.location}
+                  onChangeText={(text) => setActivityForm((prev) => ({ ...prev, location: text }))}
+                  placeholder="Enter location"
+                  placeholderTextColor="#9CA3AF"
+                />
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.formLabel}>Estimated Cost ($)</Text>
+                <TextInput
+                  style={styles.formInput}
+                  value={activityForm.cost}
+                  onChangeText={(text) => setActivityForm((prev) => ({ ...prev, cost: text }))}
+                  placeholder="0"
+                  placeholderTextColor="#9CA3AF"
+                  keyboardType="numeric"
+                />
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.formLabel}>Category</Text>
+                <View style={styles.categoryGrid}>
+                  {Object.entries(CATEGORY_LABELS).map(([key, label]) => (
+                    <TouchableOpacity
+                      key={key}
+                      style={[
+                        styles.categoryOption,
+                        activityForm.category === key && styles.categoryOptionSelected,
+                        { borderColor: CATEGORY_COLORS[key] },
+                      ]}
+                      onPress={() => setActivityForm((prev) => ({ ...prev, category: key as Activity["category"] }))}
+                    >
+                      <View style={[styles.categoryDot, { backgroundColor: CATEGORY_COLORS[key] }]} />
+                      <Text style={[
+                        styles.categoryOptionText,
+                        activityForm.category === key && { color: CATEGORY_COLORS[key] },
+                      ]}>
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              <View style={styles.formGroup}>
+                <Text style={styles.formLabel}>Notes</Text>
+                <TextInput
+                  style={[styles.formInput, styles.formTextarea]}
+                  value={activityForm.notes}
+                  onChangeText={(text) => setActivityForm((prev) => ({ ...prev, notes: text }))}
+                  placeholder="Add any notes or reminders..."
+                  placeholderTextColor="#9CA3AF"
+                  multiline
+                  numberOfLines={3}
+                />
+              </View>
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setShowActivityModal(false)}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.submitBtn} onPress={handleSaveActivity}>
+                <Text style={styles.submitBtnText}>
+                  {editingActivity ? "Save Changes" : "Add Activity"}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
-      </View>
-    </ScrollView>
+      </Modal>
+
+      <Modal visible={showInviteModal} animationType="fade" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, styles.inviteModalContent]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Invite Collaborators</Text>
+              <TouchableOpacity onPress={() => setShowInviteModal(false)}>
+                <X size={24} color="#6B7280" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.inviteBody}>
+              <Text style={styles.inviteLabel}>Email Address</Text>
+              <TextInput
+                style={styles.formInput}
+                value={inviteEmail}
+                onChangeText={setInviteEmail}
+                placeholder="friend@example.com"
+                placeholderTextColor="#9CA3AF"
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+
+              <View style={styles.currentCollaborators}>
+                <Text style={styles.collaboratorsTitle}>Current Members</Text>
+                {collaborators.map((c) => (
+                  <View key={c.id} style={styles.collaboratorItem}>
+                    <Image source={{ uri: c.avatar }} style={styles.collaboratorItemAvatar} />
+                    <View style={styles.collaboratorItemInfo}>
+                      <Text style={styles.collaboratorItemName}>{c.name}</Text>
+                      <Text style={styles.collaboratorItemRole}>{c.role}</Text>
+                    </View>
+                    <View style={[styles.statusBadge, c.status === "active" ? styles.statusActive : styles.statusPending]}>
+                      <Text style={[styles.statusText, c.status === "active" ? styles.statusTextActive : styles.statusTextPending]}>
+                        {c.status}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowInviteModal(false)}>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.submitBtn} onPress={handleInvite}>
+                <UserPlus size={16} color="#fff" />
+                <Text style={styles.submitBtnText}>Send Invite</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
@@ -332,18 +882,20 @@ const styles = StyleSheet.create({
     backgroundColor: "#F8FAFC",
   },
   header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
+    backgroundColor: "#fff",
     paddingHorizontal: 20,
     paddingTop: 16,
-    paddingBottom: 20,
-    backgroundColor: "#fff",
+    paddingBottom: 16,
     borderBottomWidth: 1,
     borderBottomColor: "#E5E7EB",
   },
+  headerTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+  },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: "700" as const,
     color: "#1F2937",
   },
@@ -352,337 +904,710 @@ const styles = StyleSheet.create({
     color: "#6B7280",
     marginTop: 2,
   },
-  newTripBtn: {
+  headerActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  saveBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#3B82F6",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 8,
     gap: 6,
+    backgroundColor: "#10B981",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    minWidth: 80,
+    justifyContent: "center",
   },
-  newTripText: {
+  saveBtnText: {
     color: "#fff",
     fontSize: 14,
     fontWeight: "600" as const,
   },
+  collaboratorsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 14,
+    gap: 12,
+  },
+  avatarStack: {
+    flexDirection: "row",
+  },
+  collaboratorAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
+  avatarMore: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#E5E7EB",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
+  avatarMoreText: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: "#6B7280",
+  },
+  inviteBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#3B82F6",
+  },
+  inviteBtnText: {
+    fontSize: 12,
+    color: "#3B82F6",
+    fontWeight: "500" as const,
+  },
+  chatBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+  },
+  chatBtnText: {
+    fontSize: 12,
+    color: "#6B7280",
+    fontWeight: "500" as const,
+  },
   content: {
-    padding: 20,
+    flex: 1,
   },
-  mainSection: {
-    flexDirection: "column",
-  },
-  tripsSection: {
-    marginBottom: 24,
+  daysSection: {
+    backgroundColor: "#fff",
+    paddingVertical: 16,
+    marginBottom: 12,
   },
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 16,
+    paddingHorizontal: 20,
+    marginBottom: 12,
   },
   sectionTitle: {
+    fontSize: 16,
+    fontWeight: "600" as const,
+    color: "#1F2937",
+  },
+  addDayBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  addDayText: {
+    fontSize: 13,
+    color: "#3B82F6",
+    fontWeight: "500" as const,
+  },
+  daysScroll: {
+    paddingLeft: 20,
+  },
+  dayTab: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginRight: 10,
+    borderRadius: 10,
+    backgroundColor: "#F3F4F6",
+    minWidth: 90,
+    alignItems: "center",
+  },
+  dayTabSelected: {
+    backgroundColor: "#3B82F6",
+  },
+  dayTabNumber: {
+    fontSize: 14,
+    fontWeight: "600" as const,
+    color: "#374151",
+  },
+  dayTabNumberSelected: {
+    color: "#fff",
+  },
+  dayTabDate: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginTop: 2,
+  },
+  dayTabDateSelected: {
+    color: "#BFDBFE",
+  },
+  dayTabCost: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginTop: 4,
+    fontWeight: "500" as const,
+  },
+  dayTabCostSelected: {
+    color: "#BFDBFE",
+  },
+  activitiesSection: {
+    backgroundColor: "#fff",
+    paddingVertical: 16,
+    marginBottom: 12,
+  },
+  addActivityBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#3B82F6",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  addActivityText: {
+    fontSize: 12,
+    color: "#fff",
+    fontWeight: "500" as const,
+  },
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: 40,
+    paddingHorizontal: 20,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: "600" as const,
+    color: "#374151",
+    marginTop: 12,
+  },
+  emptySubtitle: {
+    fontSize: 14,
+    color: "#6B7280",
+    marginTop: 4,
+    textAlign: "center",
+  },
+  activitiesList: {
+    paddingHorizontal: 20,
+  },
+  activityItem: {
+    flexDirection: "row",
+    marginBottom: 16,
+  },
+  activityDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    marginTop: 4,
+  },
+  activityTimeline: {
+    width: 20,
+    alignItems: "center",
+    paddingTop: 16,
+  },
+  timelineLine: {
+    width: 2,
+    flex: 1,
+    backgroundColor: "#E5E7EB",
+    marginTop: 4,
+  },
+  activityContent: {
+    flex: 1,
+    backgroundColor: "#F9FAFB",
+    borderRadius: 10,
+    padding: 14,
+    marginLeft: 8,
+  },
+  activityHeader: {},
+  activityTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  activityTitle: {
+    fontSize: 15,
+    fontWeight: "600" as const,
+    color: "#1F2937",
+    flex: 1,
+  },
+  categoryBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4,
+  },
+  categoryBadgeText: {
+    fontSize: 10,
+    fontWeight: "600" as const,
+  },
+  activityMeta: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    marginTop: 8,
+  },
+  metaItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  metaText: {
+    fontSize: 12,
+    color: "#6B7280",
+  },
+  activityNotes: {
+    fontSize: 12,
+    color: "#6B7280",
+    fontStyle: "italic",
+    marginTop: 8,
+  },
+  activityActions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
+  },
+  activityCost: {
+    fontSize: 15,
+    fontWeight: "600" as const,
+    color: "#10B981",
+  },
+  activityButtons: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  moveBtn: {
+    padding: 6,
+    backgroundColor: "#fff",
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  editBtn: {
+    padding: 6,
+    backgroundColor: "#EFF6FF",
+    borderRadius: 6,
+  },
+  deleteBtn: {
+    padding: 6,
+    backgroundColor: "#FEF2F2",
+    borderRadius: 6,
+  },
+  budgetSection: {
+    backgroundColor: "#fff",
+    marginHorizontal: 16,
+    marginBottom: 12,
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  budgetSectionWarning: {
+    borderColor: "#FCA5A5",
+    backgroundColor: "#FEF2F2",
+  },
+  budgetHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  budgetTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  budgetTitle: {
+    fontSize: 16,
+    fontWeight: "600" as const,
+    color: "#1F2937",
+  },
+  budgetTitleWarning: {
+    color: "#EF4444",
+  },
+  warningBadge: {
+    backgroundColor: "#EF4444",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 4,
+  },
+  warningBadgeText: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: "#fff",
+  },
+  budgetSummary: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 16,
+  },
+  budgetItem: {
+    alignItems: "center",
+  },
+  budgetLabel: {
+    fontSize: 12,
+    color: "#6B7280",
+    marginBottom: 4,
+  },
+  budgetValue: {
+    fontSize: 18,
+    fontWeight: "700" as const,
+    color: "#1F2937",
+  },
+  budgetValueWarning: {
+    color: "#EF4444",
+  },
+  budgetValueGood: {
+    color: "#10B981",
+  },
+  progressBarContainer: {
+    marginBottom: 16,
+  },
+  progressBarBg: {
+    height: 8,
+    backgroundColor: "#E5E7EB",
+    borderRadius: 4,
+    overflow: "hidden",
+  },
+  progressBarFill: {
+    height: "100%",
+    backgroundColor: "#10B981",
+    borderRadius: 4,
+  },
+  progressBarFillWarning: {
+    backgroundColor: "#EF4444",
+  },
+  progressText: {
+    fontSize: 11,
+    color: "#6B7280",
+    marginTop: 4,
+    textAlign: "right",
+  },
+  categoryBreakdown: {
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
+    paddingTop: 16,
+  },
+  breakdownTitle: {
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: "#374151",
+    marginBottom: 10,
+  },
+  breakdownItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  breakdownDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginRight: 8,
+  },
+  breakdownLabel: {
+    flex: 1,
+    fontSize: 13,
+    color: "#6B7280",
+  },
+  breakdownAmount: {
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: "#1F2937",
+  },
+  optimizeSection: {
+    backgroundColor: "#fff",
+    marginHorizontal: 16,
+    marginBottom: 12,
+    borderRadius: 12,
+    padding: 20,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  optimizeIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: "#F5F3FF",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  optimizeTitle: {
+    fontSize: 17,
+    fontWeight: "600" as const,
+    color: "#1F2937",
+    marginBottom: 6,
+  },
+  optimizeSubtitle: {
+    fontSize: 13,
+    color: "#6B7280",
+    textAlign: "center",
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  optimizeBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#8B5CF6",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  optimizeBtnText: {
+    fontSize: 14,
+    fontWeight: "600" as const,
+    color: "#fff",
+  },
+  optimizingState: {
+    alignItems: "center",
+    width: "100%",
+  },
+  optimizingText: {
+    fontSize: 13,
+    color: "#8B5CF6",
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  optimizeProgressContainer: {
+    width: "100%",
+    height: 6,
+    backgroundColor: "#E5E7EB",
+    borderRadius: 3,
+    overflow: "hidden",
+  },
+  optimizeProgressBar: {
+    height: "100%",
+    backgroundColor: "#8B5CF6",
+    borderRadius: 3,
+  },
+  optimizeComplete: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  optimizeCompleteText: {
+    fontSize: 14,
+    color: "#10B981",
+    fontWeight: "500" as const,
+  },
+  quickLinks: {
+    backgroundColor: "#fff",
+    marginHorizontal: 16,
+    marginBottom: 12,
+    borderRadius: 12,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+  },
+  quickLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
+  },
+  quickLinkText: {
+    flex: 1,
+    fontSize: 14,
+    color: "#374151",
+    marginLeft: 12,
+  },
+  bottomSpacer: {
+    height: 32,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+  },
+  modalContent: {
+    backgroundColor: "#fff",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    maxHeight: "90%",
+  },
+  inviteModalContent: {
+    maxHeight: "70%",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E5E7EB",
+  },
+  modalTitle: {
     fontSize: 18,
     fontWeight: "600" as const,
     color: "#1F2937",
   },
-  tripCount: {
-    fontSize: 14,
+  modalBody: {
+    padding: 20,
+  },
+  formGroup: {
+    marginBottom: 18,
+  },
+  formLabel: {
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: "#374151",
+    marginBottom: 8,
+  },
+  formInput: {
+    borderWidth: 1,
+    borderColor: "#D1D5DB",
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: "#1F2937",
+    backgroundColor: "#fff",
+  },
+  formTextarea: {
+    height: 80,
+    textAlignVertical: "top",
+  },
+  formRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  categoryGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  categoryOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    backgroundColor: "#fff",
+  },
+  categoryOptionSelected: {
+    backgroundColor: "#F3F4F6",
+  },
+  categoryDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  categoryOptionText: {
+    fontSize: 12,
     color: "#6B7280",
   },
-  tripCard: {
+  modalFooter: {
     flexDirection: "row",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    overflow: "hidden",
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
+    padding: 20,
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: "#E5E7EB",
   },
-  tripImage: {
-    width: 80,
-    height: 100,
-  },
-  tripInfo: {
+  cancelBtn: {
     flex: 1,
-    padding: 12,
-  },
-  tripHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+    paddingVertical: 14,
+    borderRadius: 8,
+    backgroundColor: "#F3F4F6",
     alignItems: "center",
   },
-  tripTitle: {
-    fontSize: 16,
+  cancelBtnText: {
+    fontSize: 15,
+    color: "#6B7280",
+    fontWeight: "500" as const,
+  },
+  submitBtn: {
+    flex: 1,
+    flexDirection: "row",
+    paddingVertical: 14,
+    borderRadius: 8,
+    backgroundColor: "#3B82F6",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  submitBtnText: {
+    fontSize: 15,
+    color: "#fff",
+    fontWeight: "600" as const,
+  },
+  inviteBody: {
+    padding: 20,
+  },
+  inviteLabel: {
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: "#374151",
+    marginBottom: 8,
+  },
+  currentCollaborators: {
+    marginTop: 20,
+  },
+  collaboratorsTitle: {
+    fontSize: 14,
     fontWeight: "600" as const,
     color: "#1F2937",
+    marginBottom: 12,
+  },
+  collaboratorItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
+  },
+  collaboratorItemAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
+  collaboratorItemInfo: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  collaboratorItemName: {
+    fontSize: 14,
+    fontWeight: "500" as const,
+    color: "#1F2937",
+  },
+  collaboratorItemRole: {
+    fontSize: 12,
+    color: "#6B7280",
+    textTransform: "capitalize",
   },
   statusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 4,
   },
-  activeBadge: {
+  statusActive: {
     backgroundColor: "#D1FAE5",
   },
-  planningBadge: {
-    backgroundColor: "#DBEAFE",
+  statusPending: {
+    backgroundColor: "#FEF3C7",
   },
   statusText: {
     fontSize: 11,
     fontWeight: "500" as const,
+    textTransform: "capitalize",
   },
-  activeText: {
+  statusTextActive: {
     color: "#059669",
   },
-  planningText: {
-    color: "#3B82F6",
-  },
-  tripDates: {
-    fontSize: 13,
-    color: "#6B7280",
-    marginTop: 2,
-  },
-  tripMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 4,
-    gap: 12,
-  },
-  tripMetaText: {
-    fontSize: 12,
-    color: "#6B7280",
-  },
-  peopleContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  peopleText: {
-    fontSize: 12,
-    color: "#6B7280",
-  },
-  tagsContainer: {
-    flexDirection: "row",
-    gap: 6,
-    marginTop: 8,
-  },
-  tag: {
-    backgroundColor: "#EFF6FF",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  tagText: {
-    fontSize: 11,
-    color: "#3B82F6",
-    fontWeight: "500" as const,
-  },
-  timelineSection: {
-    marginTop: 24,
-  },
-  timelineItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
-  },
-  timelineDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginRight: 12,
-  },
-  timelineContent: {
-    flex: 1,
-  },
-  timelineTitle: {
-    fontSize: 14,
-    fontWeight: "500" as const,
-    color: "#1F2937",
-  },
-  timelineSubtitle: {
-    fontSize: 12,
-    color: "#6B7280",
-    marginTop: 1,
-  },
-  timelineTime: {
-    fontSize: 13,
-    color: "#6B7280",
-    fontWeight: "500" as const,
-  },
-  recommendationsSection: {
-    marginBottom: 24,
-  },
-  viewAllText: {
-    fontSize: 14,
-    color: "#3B82F6",
-    fontWeight: "500" as const,
-  },
-  recCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    overflow: "hidden",
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  recImage: {
-    width: "100%",
-    height: 140,
-  },
-  recInfo: {
-    padding: 12,
-  },
-  recHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  recTitle: {
-    fontSize: 16,
-    fontWeight: "600" as const,
-    color: "#1F2937",
-  },
-  recPrice: {
-    fontSize: 14,
-    fontWeight: "600" as const,
-    color: "#3B82F6",
-  },
-  freePrice: {
-    color: "#10B981",
-  },
-  recDescription: {
-    fontSize: 13,
-    color: "#6B7280",
-    marginTop: 4,
-  },
-  recTags: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 10,
-    flexWrap: "wrap",
-  },
-  recTag: {
-    backgroundColor: "#F3F4F6",
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  recTagText: {
-    fontSize: 11,
-    color: "#6B7280",
-    fontWeight: "500" as const,
-  },
-  addToTripBtn: {
-    marginLeft: "auto",
-  },
-  addToTripText: {
-    fontSize: 12,
-    color: "#3B82F6",
-    fontWeight: "500" as const,
-  },
-  vibeMatch: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 10,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
-  },
-  vibeMatchText: {
-    fontSize: 11,
-    color: "#8B5CF6",
-  },
-  budgetSection: {
-    marginBottom: 24,
-  },
-  budgetCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 16,
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  budgetHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  budgetLabel: {
-    fontSize: 14,
-    color: "#6B7280",
-  },
-  budgetAmount: {
-    fontSize: 28,
-    fontWeight: "700" as const,
-    color: "#1F2937",
-  },
-  budgetSpent: {
-    fontSize: 13,
-    color: "#6B7280",
-    marginTop: 4,
-  },
-  pieContainer: {
-    alignItems: "center",
-    marginVertical: 20,
-  },
-  pieChart: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: "#E5E7EB",
-    overflow: "hidden",
-    position: "relative",
-  },
-  pieSlice: {
-    position: "absolute",
-    width: "50%",
-    height: "100%",
-    right: 0,
-    transformOrigin: "left center",
-  },
-  pieCenter: {
-    position: "absolute",
-    top: 30,
-    left: 30,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: "#fff",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  pieCenterText: {
-    fontSize: 14,
-    fontWeight: "600" as const,
-    color: "#1F2937",
-  },
-  budgetLegend: {
-    gap: 8,
-  },
-  legendItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  legendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  legendName: {
-    flex: 1,
-    fontSize: 13,
-    color: "#6B7280",
-  },
-  legendAmount: {
-    fontSize: 13,
-    fontWeight: "500" as const,
-    color: "#1F2937",
+  statusTextPending: {
+    color: "#D97706",
   },
 });
