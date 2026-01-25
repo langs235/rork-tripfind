@@ -992,7 +992,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingBottom: 8,
+    paddingBottom: 0,
   },
   cardWrapper: {
     width: '100%',
@@ -1285,7 +1285,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginTop: 16,
+    marginTop: 20,
   },
   indicatorDot: {
     width: 6,
@@ -1306,9 +1306,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 14,
-    paddingTop: 20,
-    paddingHorizontal: 16,
+    gap: 16,
+    paddingTop: 32,
+    paddingHorizontal: 20,
     backgroundColor: '#FAFAFA',
   },
   secondaryButton: {
