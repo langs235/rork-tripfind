@@ -1285,7 +1285,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 6,
-    marginTop: 20,
+    marginTop: 24,
   },
   indicatorDot: {
     width: 6,
@@ -1307,7 +1307,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 16,
-    paddingTop: 32,
+    paddingTop: 20,
+    marginTop: 16,
     paddingHorizontal: 20,
     backgroundColor: '#FAFAFA',
   },
