@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,21 +23,23 @@ import {
   Send,
   Paperclip,
   Smile,
-  Info,
-  Users,
   BellOff,
+  RefreshCw,
+  AlertCircle,
+  Check,
+  CheckCheck,
+  MapPin,
+  Map,
+  Calendar,
 } from 'lucide-react-native';
-
-interface Message {
-  id: string;
-  senderId: string;
-  senderName: string;
-  senderAvatar: string;
-  text: string;
-  time: string;
-  isMe: boolean;
-  image?: string;
-}
+import {
+  messagingApi,
+  triggerHaptic,
+  Message,
+  MessageStatus,
+  MessageAttachment,
+  AttachmentType,
+} from '@/services/messagingService';
 
 interface ChatData {
   id: string;
@@ -95,7 +98,7 @@ const CHAT_DATA: Record<string, ChatData> = {
   },
 };
 
-const MESSAGES_DATA: Record<string, Message[]> = {
+const INITIAL_MESSAGES: Record<string, Message[]> = {
   'sarah-mitchell': [
     {
       id: '1',
@@ -105,6 +108,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "Hey! I saw your post about Bali. Have you been there before?",
       time: '10:32 AM',
       isMe: false,
+      status: 'sent',
     },
     {
       id: '2',
@@ -114,6 +118,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "Yes! I went last year. It's absolutely incredible. Are you planning a trip?",
       time: '10:33 AM',
       isMe: true,
+      status: 'sent',
     },
     {
       id: '3',
@@ -123,6 +128,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "Yes! Looking at going in June. Any recommendations?",
       time: '10:35 AM',
       isMe: true,
+      status: 'sent',
     },
     {
       id: '4',
@@ -132,6 +138,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "Definitely! Ubud is a must for nature and culture. And don't miss the beach clubs in Seminyak!",
       time: '10:36 AM',
       isMe: false,
+      status: 'sent',
     },
     {
       id: '5',
@@ -141,6 +148,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "Check out these rice terraces!",
       time: '10:37 AM',
       isMe: false,
+      status: 'sent',
       image: 'https://images.unsplash.com/photo-1531973576160-7125cd663d86?w=400&h=300&fit=crop',
     },
   ],
@@ -153,6 +161,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "Good morning everyone! Ready for our Tokyo adventure today? 🗼",
       time: '9:45 AM',
       isMe: false,
+      status: 'sent',
     },
     {
       id: '2',
@@ -162,6 +171,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "So excited! I've been waiting for this trip for months 😊",
       time: '9:47 AM',
       isMe: false,
+      status: 'sent',
     },
     {
       id: '3',
@@ -171,6 +181,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "Just arrived! The cherry blossoms are incredible this year! 🌸",
       time: '9:12 AM',
       isMe: false,
+      status: 'sent',
       image: 'https://images.unsplash.com/photo-1522383225653-ed111181a951?w=400&h=300&fit=crop',
     },
     {
@@ -181,6 +192,7 @@ const MESSAGES_DATA: Record<string, Message[]> = {
       text: "Let's meet at Shibuya at 10 AM! I found an amazing ramen spot nearby 🍜",
       time: '9:15 AM',
       isMe: true,
+      status: 'sent',
     },
   ],
 };
@@ -200,37 +212,231 @@ export default function ChatScreen() {
   const [message, setMessage] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [showSidebar, setShowSidebar] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
+  const [otherTyping, setOtherTyping] = useState(false);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const chatData = CHAT_DATA[chatId as string] || DEFAULT_CHAT;
   const { width } = Dimensions.get('window');
   const isWideScreen = width > 768;
 
   useEffect(() => {
-    setMessages(MESSAGES_DATA[chatId as string] || []);
+    setMessages(INITIAL_MESSAGES[chatId as string] || []);
   }, [chatId]);
 
-  const sendMessage = () => {
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const incomingMessage = messagingApi.simulateIncomingMessage(chatId as string);
+      if (incomingMessage) {
+        console.log('[Chat] Simulated incoming message received');
+        triggerHaptic('light');
+        setMessages(prev => [...prev, incomingMessage]);
+        setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
+      }
+    }, 15000);
+
+    return () => clearInterval(interval);
+  }, [chatId]);
+
+  useEffect(() => {
+    const typingInterval = setInterval(async () => {
+      const status = await messagingApi.getTypingStatus(chatId as string);
+      setOtherTyping(status.isTyping);
+    }, 3000);
+
+    return () => clearInterval(typingInterval);
+  }, [chatId]);
+
+  const handleTextChange = useCallback((text: string) => {
+    setMessage(text);
+
+    if (!isTyping) {
+      setIsTyping(true);
+      messagingApi.setTypingStatus(chatId as string, true);
+    }
+
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+    }
+
+    typingTimeoutRef.current = setTimeout(() => {
+      setIsTyping(false);
+      messagingApi.setTypingStatus(chatId as string, false);
+    }, 2000);
+  }, [chatId, isTyping]);
+
+  const sendMessage = useCallback(async () => {
     if (!message.trim()) return;
 
+    const tempId = `temp-${Date.now()}`;
+    const messageText = message.trim();
     const newMessage: Message = {
-      id: Date.now().toString(),
+      id: tempId,
+      tempId,
       senderId: 'me',
       senderName: 'You',
       senderAvatar: '',
-      text: message,
+      text: messageText,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       isMe: true,
+      status: 'sending',
+      retryCount: 0,
     };
 
-    setMessages([...messages, newMessage]);
+    triggerHaptic('light');
+    setMessages(prev => [...prev, newMessage]);
     setMessage('');
     setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
-  };
+
+    try {
+      console.log('[Chat] Sending message optimistically:', tempId);
+      const result = await messagingApi.sendMessage(chatId as string, messageText);
+
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.tempId === tempId
+            ? { ...msg, id: result.messageId, status: 'sent' as MessageStatus }
+            : msg
+        )
+      );
+      triggerHaptic('success');
+      console.log('[Chat] Message sent successfully:', result.messageId);
+    } catch (error) {
+      console.log('[Chat] Message send failed:', error);
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.tempId === tempId
+            ? { ...msg, status: 'failed' as MessageStatus }
+            : msg
+        )
+      );
+      triggerHaptic('error');
+    }
+  }, [message, chatId]);
+
+  const retryMessage = useCallback(async (tempId: string) => {
+    const failedMessage = messages.find(msg => msg.tempId === tempId);
+    if (!failedMessage) return;
+
+    console.log('[Chat] Retrying message:', tempId);
+    triggerHaptic('light');
+
+    setMessages(prev =>
+      prev.map(msg =>
+        msg.tempId === tempId
+          ? { ...msg, status: 'sending' as MessageStatus, retryCount: (msg.retryCount || 0) + 1 }
+          : msg
+      )
+    );
+
+    try {
+      const result = await messagingApi.retryMessage(
+        chatId as string,
+        tempId,
+        failedMessage.text,
+        failedMessage.attachment
+      );
+
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.tempId === tempId
+            ? { ...msg, id: result.messageId, status: 'sent' as MessageStatus }
+            : msg
+        )
+      );
+      triggerHaptic('success');
+      console.log('[Chat] Retry successful:', result.messageId);
+    } catch (error) {
+      console.log('[Chat] Retry failed:', error);
+      setMessages(prev =>
+        prev.map(msg =>
+          msg.tempId === tempId
+            ? { ...msg, status: 'failed' as MessageStatus }
+            : msg
+        )
+      );
+      triggerHaptic('error');
+    }
+  }, [messages, chatId]);
+
+  const deleteFailedMessage = useCallback((tempId: string) => {
+    console.log('[Chat] Deleting failed message:', tempId);
+    setMessages(prev => prev.filter(msg => msg.tempId !== tempId));
+  }, []);
 
   const getGroupColor = () => '#6C5CE7';
 
+  const renderAttachment = (attachment: MessageAttachment) => {
+    const getAttachmentIcon = () => {
+      switch (attachment.type) {
+        case 'trip':
+          return <Map size={16} color="#00B894" />;
+        case 'location':
+          return <MapPin size={16} color="#E17055" />;
+        case 'planner':
+          return <Calendar size={16} color="#6C5CE7" />;
+        default:
+          return null;
+      }
+    };
+
+    return (
+      <View style={styles.attachmentContainer}>
+        {attachment.imageUrl && (
+          <Image source={{ uri: attachment.imageUrl }} style={styles.attachmentImage} />
+        )}
+        <View style={styles.attachmentContent}>
+          <View style={styles.attachmentHeader}>
+            {getAttachmentIcon()}
+            <Text style={styles.attachmentType}>
+              {attachment.type === 'trip' ? 'Trip Card' :
+               attachment.type === 'location' ? 'Location' :
+               attachment.type === 'planner' ? 'Itinerary' : 'Attachment'}
+            </Text>
+          </View>
+          <Text style={styles.attachmentTitle} numberOfLines={1}>{attachment.title}</Text>
+          {attachment.subtitle && (
+            <Text style={styles.attachmentSubtitle} numberOfLines={1}>{attachment.subtitle}</Text>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  const renderMessageStatus = (msg: Message) => {
+    if (!msg.isMe) return null;
+
+    switch (msg.status) {
+      case 'sending':
+        return <ActivityIndicator size="small" color="#8E8E93" style={styles.statusIndicator} />;
+      case 'sent':
+        return <CheckCheck size={14} color="#00B894" style={styles.statusIndicator} />;
+      case 'failed':
+        return (
+          <View style={styles.failedActions}>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={() => msg.tempId && retryMessage(msg.tempId)}
+            >
+              <RefreshCw size={14} color="#E17055" />
+              <Text style={styles.retryText}>Retry</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.deleteButton}
+              onPress={() => msg.tempId && deleteFailedMessage(msg.tempId)}
+            >
+              <AlertCircle size={14} color="#999" />
+            </TouchableOpacity>
+          </View>
+        );
+      default:
+        return <Check size={14} color="#8E8E93" style={styles.statusIndicator} />;
+    }
+  };
+
   const renderMessage = (msg: Message, index: number) => {
     const showAvatar = !msg.isMe && (index === 0 || messages[index - 1]?.senderId !== msg.senderId);
+    const isFailed = msg.status === 'failed';
 
     return (
       <View
@@ -251,13 +457,15 @@ export default function ChatScreen() {
           {!msg.isMe && chatData.isGroup && showAvatar && (
             <Text style={styles.senderName}>{msg.senderName}</Text>
           )}
-          
+
           <View
             style={[
               styles.messageBubble,
               msg.isMe ? styles.myMessage : styles.otherMessage,
+              isFailed && styles.failedMessage,
             ]}
           >
+            {msg.attachment && renderAttachment(msg.attachment)}
             {msg.image && (
               <Image source={{ uri: msg.image }} style={styles.messageImage} />
             )}
@@ -265,10 +473,26 @@ export default function ChatScreen() {
               {msg.text}
             </Text>
           </View>
-          
+
           <View style={[styles.messageTimeContainer, msg.isMe && styles.myMessageTimeContainer]}>
             <Text style={styles.messageTime}>{msg.time}</Text>
-            {msg.isMe && <Text style={styles.youLabel}>You</Text>}
+            {renderMessageStatus(msg)}
+          </View>
+        </View>
+      </View>
+    );
+  };
+
+  const renderTypingIndicator = () => {
+    if (!otherTyping) return null;
+
+    return (
+      <View style={[styles.messageContainer, styles.otherMessageContainer]}>
+        <View style={styles.typingBubble}>
+          <View style={styles.typingDots}>
+            <View style={[styles.typingDot, styles.typingDot1]} />
+            <View style={[styles.typingDot, styles.typingDot2]} />
+            <View style={[styles.typingDot, styles.typingDot3]} />
           </View>
         </View>
       </View>
@@ -425,6 +649,8 @@ export default function ChatScreen() {
                   <Text style={styles.headerStatus}>
                     👥 {chatData.memberCount} members • {chatData.onlineCount} online
                   </Text>
+                ) : otherTyping ? (
+                  <Text style={[styles.headerStatus, styles.typingStatus]}>typing...</Text>
                 ) : (
                   <Text style={[styles.headerStatus, chatData.isOnline && styles.onlineStatus]}>
                     {chatData.isOnline ? '● Online' : 'Offline'}
@@ -457,6 +683,7 @@ export default function ChatScreen() {
             showsVerticalScrollIndicator={false}
           >
             {messages.map((msg, index) => renderMessage(msg, index))}
+            {renderTypingIndicator()}
           </ScrollView>
 
           <KeyboardAvoidingView
@@ -464,7 +691,7 @@ export default function ChatScreen() {
             keyboardVerticalOffset={100}
           >
             <View style={styles.inputContainer}>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={styles.attachButton}
                 onPress={() => router.push('/(tabs)/(social)/chat-attachments')}
               >
@@ -477,7 +704,7 @@ export default function ChatScreen() {
                   placeholder={chatData.isGroup ? `Message ${chatData.name}...` : "Type a message..."}
                   placeholderTextColor="#8E8E93"
                   value={message}
-                  onChangeText={setMessage}
+                  onChangeText={handleTextChange}
                   multiline
                 />
                 <TouchableOpacity style={styles.emojiButton}>
@@ -589,6 +816,10 @@ const styles = StyleSheet.create({
   onlineStatus: {
     color: '#00B894',
   },
+  typingStatus: {
+    color: '#6C5CE7',
+    fontStyle: 'italic',
+  },
   headerActions: {
     flexDirection: 'row',
     gap: 8,
@@ -666,6 +897,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#F0F0F0',
   },
+  failedMessage: {
+    backgroundColor: '#FEE2E2',
+    borderColor: '#FECACA',
+  },
   messageImage: {
     width: 220,
     height: 160,
@@ -697,10 +932,92 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#8E8E93',
   },
-  youLabel: {
+  statusIndicator: {
+    marginLeft: 4,
+  },
+  failedActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: 4,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  retryText: {
     fontSize: 11,
-    color: '#6C5CE7',
+    color: '#E17055',
     fontWeight: '500' as const,
+  },
+  deleteButton: {
+    padding: 2,
+  },
+  attachmentContainer: {
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 8,
+    marginHorizontal: -6,
+    marginTop: -2,
+  },
+  attachmentImage: {
+    width: '100%',
+    height: 100,
+  },
+  attachmentContent: {
+    padding: 10,
+  },
+  attachmentHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  attachmentType: {
+    fontSize: 11,
+    color: '#8E8E93',
+    fontWeight: '500' as const,
+    textTransform: 'uppercase',
+  },
+  attachmentTitle: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#1A1A2E',
+  },
+  attachmentSubtitle: {
+    fontSize: 12,
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  typingBubble: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    borderBottomLeftRadius: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: '#F0F0F0',
+  },
+  typingDots: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  typingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#8E8E93',
+  },
+  typingDot1: {
+    opacity: 0.4,
+  },
+  typingDot2: {
+    opacity: 0.6,
+  },
+  typingDot3: {
+    opacity: 0.8,
   },
   inputContainer: {
     flexDirection: 'row',
