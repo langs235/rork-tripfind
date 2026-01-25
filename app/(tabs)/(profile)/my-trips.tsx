@@ -1,127 +1,688 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Dimensions } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Dimensions, ActivityIndicator, RefreshControl, Modal, Animated } from "react-native";
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { Search, Plus, Calendar, MapPin, Users, DollarSign, Clock, ChevronRight, Edit2, Heart, MessageSquare } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { 
+  Search, Plus, Calendar, MapPin, DollarSign, ChevronDown, 
+  Grid3X3, List, Filter, ArrowUpDown, X, Check, 
+  Compass, ClipboardList, Ticket, History, Tag, RefreshCw,
+  ChevronRight, MoreHorizontal, Heart
+} from "lucide-react-native";
 
 const { width } = Dimensions.get("window");
-const CARD_WIDTH = (width - 48) / 4;
 
-const TABS = ["All Trips", "Upcoming", "Past", "Drafts"];
+type TripStatus = 'exploring' | 'planned' | 'booked' | 'past';
+type SortOption = 'date' | 'price' | 'name';
+type ViewMode = 'list' | 'grid';
 
-const UPCOMING_TRIPS = [
+interface SavedTrip {
+  id: string;
+  title: string;
+  destination: string;
+  image: string;
+  startDate: string;
+  endDate: string;
+  price: number;
+  status: TripStatus;
+  tags: string[];
+  isFavorite: boolean;
+  daysCount: number;
+  matchScore?: number;
+}
+
+const STATUS_CONFIG: Record<TripStatus, { label: string; color: string; bgColor: string; icon: any }> = {
+  exploring: { label: 'Exploring', color: '#3B82F6', bgColor: '#EFF6FF', icon: Compass },
+  planned: { label: 'Planned', color: '#F59E0B', bgColor: '#FFFBEB', icon: ClipboardList },
+  booked: { label: 'Booked', color: '#10B981', bgColor: '#ECFDF5', icon: Ticket },
+  past: { label: 'Past', color: '#6B7280', bgColor: '#F3F4F6', icon: History },
+};
+
+const SORT_OPTIONS: { value: SortOption; label: string }[] = [
+  { value: 'date', label: 'Date' },
+  { value: 'price', label: 'Price' },
+  { value: 'name', label: 'Destination' },
+];
+
+const ALL_TAGS = ['Beach', 'Adventure', 'Culture', 'Romantic', 'Family', 'Solo', 'Budget', 'Luxury'];
+
+const MOCK_SAVED_TRIPS: SavedTrip[] = [
   {
-    id: "1",
-    title: "Bali Paradise",
-    subtitle: "10 days of tropical bliss in Indonesia",
-    image: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=400&h=300&fit=crop",
-    dates: "Jan 15 - 25, 2024",
-    location: "Bali, Indonesia",
-    budget: "$2,400 budget",
-    collaborators: 3,
-    activities: 8,
-    status: "75% complete",
-    statusColor: "#10B981",
-    daysLeft: "5 days until trip",
-    progress: 0.75,
+    id: '1',
+    title: 'Bali Paradise Escape',
+    destination: 'Bali, Indonesia',
+    image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800&h=600&fit=crop',
+    startDate: '2024-03-15',
+    endDate: '2024-03-25',
+    price: 2400,
+    status: 'booked',
+    tags: ['Beach', 'Culture', 'Romantic'],
+    isFavorite: true,
+    daysCount: 10,
+    matchScore: 95,
   },
   {
-    id: "2",
-    title: "Swiss Alps Escape",
-    subtitle: "7 days of mountain adventure",
-    image: "https://images.unsplash.com/photo-1531310197839-ccf54634509e?w=400&h=300&fit=crop",
-    dates: "Feb 10 - 17, 2024",
-    location: "Switzerland",
-    budget: "$3,500 budget",
-    collaborators: 2,
-    activities: 0,
-    status: "45% complete",
-    statusColor: "#F59E0B",
-    daysLeft: "Planning in progress",
-    progress: 0.45,
+    id: '2',
+    title: 'Swiss Alps Adventure',
+    destination: 'Switzerland',
+    image: 'https://images.unsplash.com/photo-1531310197839-ccf54634509e?w=800&h=600&fit=crop',
+    startDate: '2024-04-10',
+    endDate: '2024-04-17',
+    price: 3500,
+    status: 'planned',
+    tags: ['Adventure', 'Luxury'],
+    isFavorite: false,
+    daysCount: 7,
+    matchScore: 88,
   },
   {
-    id: "3",
-    title: "NYC Weekend",
-    subtitle: "3 days exploring the Big Apple",
-    image: "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=400&h=300&fit=crop",
-    dates: "Mar 8 - 10, 2024",
-    location: "New York, USA",
-    budget: "$1,800 budget",
-    collaborators: 1,
-    activities: 14,
-    status: "Trip draft",
-    statusColor: "#6B7280",
-    daysLeft: null,
-    progress: 0.2,
+    id: '3',
+    title: 'Tokyo Cultural Journey',
+    destination: 'Tokyo, Japan',
+    image: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?w=800&h=600&fit=crop',
+    startDate: '2024-05-01',
+    endDate: '2024-05-08',
+    price: 2800,
+    status: 'exploring',
+    tags: ['Culture', 'Solo', 'Adventure'],
+    isFavorite: true,
+    daysCount: 7,
+    matchScore: 92,
+  },
+  {
+    id: '4',
+    title: 'Santorini Dreams',
+    destination: 'Santorini, Greece',
+    image: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800&h=600&fit=crop',
+    startDate: '2023-09-10',
+    endDate: '2023-09-15',
+    price: 1900,
+    status: 'past',
+    tags: ['Beach', 'Romantic'],
+    isFavorite: true,
+    daysCount: 5,
+  },
+  {
+    id: '5',
+    title: 'Iceland Northern Lights',
+    destination: 'Reykjavik, Iceland',
+    image: 'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=800&h=600&fit=crop',
+    startDate: '2024-06-20',
+    endDate: '2024-06-26',
+    price: 4200,
+    status: 'exploring',
+    tags: ['Adventure', 'Solo'],
+    isFavorite: false,
+    daysCount: 6,
+    matchScore: 85,
+  },
+  {
+    id: '6',
+    title: 'NYC Weekend Getaway',
+    destination: 'New York, USA',
+    image: 'https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=800&h=600&fit=crop',
+    startDate: '2023-11-24',
+    endDate: '2023-11-27',
+    price: 1800,
+    status: 'past',
+    tags: ['Culture', 'Budget'],
+    isFavorite: false,
+    daysCount: 3,
+  },
+  {
+    id: '7',
+    title: 'Maldives Luxury Retreat',
+    destination: 'Maldives',
+    image: 'https://images.unsplash.com/photo-1514282401047-d79a71a590e8?w=800&h=600&fit=crop',
+    startDate: '2024-07-01',
+    endDate: '2024-07-10',
+    price: 6500,
+    status: 'planned',
+    tags: ['Beach', 'Luxury', 'Romantic'],
+    isFavorite: true,
+    daysCount: 9,
+    matchScore: 78,
+  },
+  {
+    id: '8',
+    title: 'Barcelona City Break',
+    destination: 'Barcelona, Spain',
+    image: 'https://images.unsplash.com/photo-1583422409516-2895a77efded?w=800&h=600&fit=crop',
+    startDate: '2024-08-15',
+    endDate: '2024-08-20',
+    price: 1500,
+    status: 'exploring',
+    tags: ['Culture', 'Budget', 'Family'],
+    isFavorite: false,
+    daysCount: 5,
+    matchScore: 90,
   },
 ];
 
-const PAST_TRIPS = [
-  {
-    id: "4",
-    title: "Santorini Dreams",
-    subtitle: "5 days in Greece",
-    image: "https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=300&h=200&fit=crop",
-    location: "Greece",
-    likes: 24,
-    comments: 12,
-    badge: "Beach",
-    badgeColor: "#3B82F6",
-  },
-  {
-    id: "5",
-    title: "Tokyo Adventures",
-    subtitle: "7 days exploring",
-    image: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?w=300&h=200&fit=crop",
-    location: "Japan",
-    likes: 42,
-    comments: 15,
-    badge: "Culture",
-    badgeColor: "#8B5CF6",
-  },
-  {
-    id: "6",
-    title: "Iceland Magic",
-    subtitle: "6 days adventure",
-    image: "https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=300&h=200&fit=crop",
-    location: "Iceland",
-    likes: 38,
-    comments: 12,
-    badge: "Adventure",
-    badgeColor: "#10B981",
-  },
-];
+const fetchSavedTrips = async (): Promise<SavedTrip[]> => {
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  return MOCK_SAVED_TRIPS;
+};
+
+const updateTripStatus = async (tripId: string, newStatus: TripStatus): Promise<boolean> => {
+  await new Promise(resolve => setTimeout(resolve, 800));
+  console.log(`[API] Updating trip ${tripId} status to ${newStatus}`);
+  return true;
+};
 
 export default function MyTripsScreen() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState("All Trips");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [trips, setTrips] = useState<SavedTrip[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
+  const [activeStatus, setActiveStatus] = useState<TripStatus | 'all'>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('date');
+  const [sortAscending, setSortAscending] = useState(false);
+  const [viewMode, setViewMode] = useState<ViewMode>('list');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [showSortModal, setShowSortModal] = useState(false);
+  const [showStatusModal, setShowStatusModal] = useState(false);
+  const [selectedTripForStatus, setSelectedTripForStatus] = useState<SavedTrip | null>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  const loadTrips = useCallback(async (showRefresh = false) => {
+    try {
+      if (showRefresh) {
+        setIsRefreshing(true);
+      } else {
+        setIsLoading(true);
+      }
+      setError(null);
+      
+      const data = await fetchSavedTrips();
+      setTrips(data);
+      
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+    } catch (err) {
+      console.error('[MyTrips] Failed to load trips:', err);
+      setError('Failed to load your saved trips. Please try again.');
+    } finally {
+      setIsLoading(false);
+      setIsRefreshing(false);
+    }
+  }, [fadeAnim]);
+
+  useEffect(() => {
+    loadTrips();
+  }, [loadTrips]);
+
+  const handleStatusChange = useCallback(async (tripId: string, newStatus: TripStatus) => {
+    setIsUpdatingStatus(true);
+    try {
+      const success = await updateTripStatus(tripId, newStatus);
+      if (success) {
+        setTrips(prev => prev.map(trip => 
+          trip.id === tripId ? { ...trip, status: newStatus } : trip
+        ));
+      }
+    } catch (err) {
+      console.error('[MyTrips] Failed to update status:', err);
+    } finally {
+      setIsUpdatingStatus(false);
+      setShowStatusModal(false);
+      setSelectedTripForStatus(null);
+    }
+  }, []);
+
+  const toggleTag = useCallback((tag: string) => {
+    setSelectedTags(prev => 
+      prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+    );
+  }, []);
+
+  const filteredAndSortedTrips = useCallback(() => {
+    let result = [...trips];
+
+    if (activeStatus !== 'all') {
+      result = result.filter(trip => trip.status === activeStatus);
+    }
+
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(trip => 
+        trip.title.toLowerCase().includes(query) ||
+        trip.destination.toLowerCase().includes(query)
+      );
+    }
+
+    if (selectedTags.length > 0) {
+      result = result.filter(trip => 
+        selectedTags.some(tag => trip.tags.includes(tag))
+      );
+    }
+
+    result.sort((a, b) => {
+      let comparison = 0;
+      switch (sortBy) {
+        case 'date':
+          comparison = new Date(a.startDate).getTime() - new Date(b.startDate).getTime();
+          break;
+        case 'price':
+          comparison = a.price - b.price;
+          break;
+        case 'name':
+          comparison = a.destination.localeCompare(b.destination);
+          break;
+      }
+      return sortAscending ? comparison : -comparison;
+    });
+
+    return result;
+  }, [trips, activeStatus, searchQuery, selectedTags, sortBy, sortAscending]);
+
+  const statusCounts = useCallback(() => {
+    const counts: Record<TripStatus | 'all', number> = {
+      all: trips.length,
+      exploring: trips.filter(t => t.status === 'exploring').length,
+      planned: trips.filter(t => t.status === 'planned').length,
+      booked: trips.filter(t => t.status === 'booked').length,
+      past: trips.filter(t => t.status === 'past').length,
+    };
+    return counts;
+  }, [trips]);
+
+  const formatDate = (dateStr: string) => {
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
+  const renderStatusTabs = () => {
+    const counts = statusCounts();
+    const statuses: (TripStatus | 'all')[] = ['all', 'exploring', 'planned', 'booked', 'past'];
+    
+    return (
+      <ScrollView 
+        horizontal 
+        showsHorizontalScrollIndicator={false} 
+        style={styles.statusTabs}
+        contentContainerStyle={styles.statusTabsContent}
+      >
+        {statuses.map((status) => {
+          const isActive = activeStatus === status;
+          const config = status === 'all' ? null : STATUS_CONFIG[status];
+          const Icon = config?.icon;
+          
+          return (
+            <TouchableOpacity
+              key={status}
+              style={[
+                styles.statusTab,
+                isActive && styles.statusTabActive,
+                isActive && config && { backgroundColor: config.bgColor, borderColor: config.color },
+              ]}
+              onPress={() => setActiveStatus(status)}
+            >
+              {Icon && <Icon size={14} color={isActive ? config?.color : '#666'} />}
+              <Text style={[
+                styles.statusTabText,
+                isActive && styles.statusTabTextActive,
+                isActive && config && { color: config.color },
+              ]}>
+                {status === 'all' ? 'All' : config?.label}
+              </Text>
+              <View style={[
+                styles.countBadge,
+                isActive && config && { backgroundColor: config.color },
+              ]}>
+                <Text style={[
+                  styles.countBadgeText,
+                  isActive && { color: '#fff' },
+                ]}>
+                  {counts[status]}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    );
+  };
+
+  const renderTripCard = (trip: SavedTrip) => {
+    const config = STATUS_CONFIG[trip.status];
+    const StatusIcon = config.icon;
+
+    if (viewMode === 'grid') {
+      return (
+        <TouchableOpacity 
+          key={trip.id} 
+          style={styles.gridCard}
+          onPress={() => router.push(`/(tabs)/(trips)/${trip.id}`)}
+          activeOpacity={0.8}
+        >
+          <Image source={{ uri: trip.image }} style={styles.gridImage} />
+          <View style={[styles.gridStatusBadge, { backgroundColor: config.color }]}>
+            <StatusIcon size={10} color="#fff" />
+            <Text style={styles.gridStatusText}>{config.label}</Text>
+          </View>
+          {trip.isFavorite && (
+            <View style={styles.gridFavorite}>
+              <Heart size={14} color="#FF6B6B" fill="#FF6B6B" />
+            </View>
+          )}
+          <View style={styles.gridContent}>
+            <Text style={styles.gridTitle} numberOfLines={1}>{trip.title}</Text>
+            <Text style={styles.gridDestination} numberOfLines={1}>{trip.destination}</Text>
+            <View style={styles.gridMeta}>
+              <Text style={styles.gridPrice}>${trip.price.toLocaleString()}</Text>
+              <Text style={styles.gridDays}>{trip.daysCount}d</Text>
+            </View>
+          </View>
+          <TouchableOpacity 
+            style={styles.gridStatusChange}
+            onPress={(e) => {
+              e.stopPropagation();
+              setSelectedTripForStatus(trip);
+              setShowStatusModal(true);
+            }}
+          >
+            <MoreHorizontal size={16} color="#666" />
+          </TouchableOpacity>
+        </TouchableOpacity>
+      );
+    }
+
+    return (
+      <TouchableOpacity 
+        key={trip.id} 
+        style={styles.listCard}
+        onPress={() => router.push(`/(tabs)/(trips)/${trip.id}`)}
+        activeOpacity={0.8}
+      >
+        <Image source={{ uri: trip.image }} style={styles.listImage} />
+        <View style={styles.listContent}>
+          <View style={styles.listHeader}>
+            <View style={[styles.statusPill, { backgroundColor: config.bgColor }]}>
+              <StatusIcon size={12} color={config.color} />
+              <Text style={[styles.statusPillText, { color: config.color }]}>{config.label}</Text>
+            </View>
+            {trip.matchScore && (
+              <View style={styles.matchBadge}>
+                <Text style={styles.matchText}>{trip.matchScore}% match</Text>
+              </View>
+            )}
+          </View>
+          
+          <Text style={styles.listTitle}>{trip.title}</Text>
+          
+          <View style={styles.listDetails}>
+            <View style={styles.listDetailRow}>
+              <MapPin size={12} color="#666" />
+              <Text style={styles.listDetailText}>{trip.destination}</Text>
+            </View>
+            <View style={styles.listDetailRow}>
+              <Calendar size={12} color="#666" />
+              <Text style={styles.listDetailText}>
+                {formatDate(trip.startDate)} - {formatDate(trip.endDate)} ({trip.daysCount} days)
+              </Text>
+            </View>
+            <View style={styles.listDetailRow}>
+              <DollarSign size={12} color="#666" />
+              <Text style={styles.listDetailText}>${trip.price.toLocaleString()}</Text>
+            </View>
+          </View>
+          
+          <View style={styles.listTags}>
+            {trip.tags.slice(0, 3).map(tag => (
+              <View key={tag} style={styles.tagPill}>
+                <Text style={styles.tagText}>{tag}</Text>
+              </View>
+            ))}
+          </View>
+          
+          <View style={styles.listActions}>
+            <TouchableOpacity 
+              style={styles.changeStatusBtn}
+              onPress={(e) => {
+                e.stopPropagation();
+                setSelectedTripForStatus(trip);
+                setShowStatusModal(true);
+              }}
+            >
+              <Text style={styles.changeStatusText}>Change Status</Text>
+              <ChevronDown size={14} color="#6B4EFF" />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.viewDetailsBtn}>
+              <Text style={styles.viewDetailsText}>View Details</Text>
+              <ChevronRight size={14} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        </View>
+        
+        {trip.isFavorite && (
+          <View style={styles.listFavorite}>
+            <Heart size={16} color="#FF6B6B" fill="#FF6B6B" />
+          </View>
+        )}
+      </TouchableOpacity>
+    );
+  };
+
+  const renderFilterModal = () => (
+    <Modal
+      visible={showFilterModal}
+      animationType="slide"
+      transparent
+      onRequestClose={() => setShowFilterModal(false)}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContent}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle}>Filter Trips</Text>
+            <TouchableOpacity onPress={() => setShowFilterModal(false)}>
+              <X size={24} color="#333" />
+            </TouchableOpacity>
+          </View>
+          
+          <Text style={styles.filterSectionTitle}>Tags</Text>
+          <View style={styles.filterTags}>
+            {ALL_TAGS.map(tag => {
+              const isSelected = selectedTags.includes(tag);
+              return (
+                <TouchableOpacity
+                  key={tag}
+                  style={[styles.filterTag, isSelected && styles.filterTagSelected]}
+                  onPress={() => toggleTag(tag)}
+                >
+                  <Tag size={12} color={isSelected ? '#fff' : '#666'} />
+                  <Text style={[styles.filterTagText, isSelected && styles.filterTagTextSelected]}>
+                    {tag}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          
+          <View style={styles.modalActions}>
+            <TouchableOpacity 
+              style={styles.clearFiltersBtn}
+              onPress={() => setSelectedTags([])}
+            >
+              <Text style={styles.clearFiltersText}>Clear All</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={styles.applyFiltersBtn}
+              onPress={() => setShowFilterModal(false)}
+            >
+              <Text style={styles.applyFiltersText}>Apply Filters</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+
+  const renderSortModal = () => (
+    <Modal
+      visible={showSortModal}
+      animationType="fade"
+      transparent
+      onRequestClose={() => setShowSortModal(false)}
+    >
+      <TouchableOpacity 
+        style={styles.modalOverlay} 
+        activeOpacity={1} 
+        onPress={() => setShowSortModal(false)}
+      >
+        <View style={styles.sortModalContent}>
+          <Text style={styles.sortModalTitle}>Sort By</Text>
+          {SORT_OPTIONS.map(option => (
+            <TouchableOpacity
+              key={option.value}
+              style={styles.sortOption}
+              onPress={() => {
+                if (sortBy === option.value) {
+                  setSortAscending(!sortAscending);
+                } else {
+                  setSortBy(option.value);
+                  setSortAscending(false);
+                }
+                setShowSortModal(false);
+              }}
+            >
+              <Text style={[
+                styles.sortOptionText,
+                sortBy === option.value && styles.sortOptionTextActive
+              ]}>
+                {option.label}
+              </Text>
+              {sortBy === option.value && (
+                <View style={styles.sortDirection}>
+                  <Text style={styles.sortDirectionText}>
+                    {sortAscending ? '↑' : '↓'}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          ))}
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
+
+  const renderStatusChangeModal = () => (
+    <Modal
+      visible={showStatusModal}
+      animationType="fade"
+      transparent
+      onRequestClose={() => {
+        setShowStatusModal(false);
+        setSelectedTripForStatus(null);
+      }}
+    >
+      <TouchableOpacity 
+        style={styles.modalOverlay} 
+        activeOpacity={1} 
+        onPress={() => {
+          setShowStatusModal(false);
+          setSelectedTripForStatus(null);
+        }}
+      >
+        <View style={styles.statusModalContent}>
+          <Text style={styles.statusModalTitle}>Change Trip Status</Text>
+          {selectedTripForStatus && (
+            <Text style={styles.statusModalSubtitle}>{selectedTripForStatus.title}</Text>
+          )}
+          
+          {isUpdatingStatus ? (
+            <View style={styles.statusLoading}>
+              <ActivityIndicator size="small" color="#6B4EFF" />
+              <Text style={styles.statusLoadingText}>Updating...</Text>
+            </View>
+          ) : (
+            <View style={styles.statusOptions}>
+              {(Object.keys(STATUS_CONFIG) as TripStatus[]).map(status => {
+                const config = STATUS_CONFIG[status];
+                const Icon = config.icon;
+                const isCurrentStatus = selectedTripForStatus?.status === status;
+                
+                return (
+                  <TouchableOpacity
+                    key={status}
+                    style={[
+                      styles.statusOption,
+                      isCurrentStatus && styles.statusOptionActive,
+                      { borderColor: config.color },
+                    ]}
+                    onPress={() => {
+                      if (selectedTripForStatus && !isCurrentStatus) {
+                        handleStatusChange(selectedTripForStatus.id, status);
+                      }
+                    }}
+                  >
+                    <View style={[styles.statusOptionIcon, { backgroundColor: config.bgColor }]}>
+                      <Icon size={18} color={config.color} />
+                    </View>
+                    <Text style={[styles.statusOptionText, { color: config.color }]}>
+                      {config.label}
+                    </Text>
+                    {isCurrentStatus && (
+                      <Check size={18} color={config.color} />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
+
+  const displayedTrips = filteredAndSortedTrips();
+
+  if (isLoading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#6B4EFF" />
+        <Text style={styles.loadingText}>Loading your trips...</Text>
+      </View>
+    );
+  }
+
+  if (error) {
+    return (
+      <View style={styles.errorContainer}>
+        <Text style={styles.errorIcon}>😕</Text>
+        <Text style={styles.errorTitle}>Oops! Something went wrong</Text>
+        <Text style={styles.errorMessage}>{error}</Text>
+        <TouchableOpacity style={styles.retryButton} onPress={() => loadTrips()}>
+          <RefreshCw size={18} color="#fff" />
+          <Text style={styles.retryButtonText}>Try Again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <View>
-            <Text style={styles.title}>My Trips</Text>
-            <Text style={styles.subtitle}>Your travel journey across 27 destinations</Text>
+            <Text style={styles.title}>Saved Trips</Text>
+            <Text style={styles.subtitle}>{trips.length} trips saved</Text>
           </View>
-          <TouchableOpacity style={styles.addButton}>
+          <TouchableOpacity 
+            style={styles.addButton}
+            onPress={() => router.push('/(tabs)/(trips)/create-trip')}
+          >
             <Plus size={16} color="#fff" />
-            <Text style={styles.addButtonText}>Add Trip</Text>
+            <Text style={styles.addButtonText}>New Trip</Text>
           </TouchableOpacity>
-        </View>
-
-        <View style={styles.tabsRow}>
-          {TABS.map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tab, activeTab === tab && styles.activeTab]}
-              onPress={() => setActiveTab(tab)}
-            >
-              <Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text>
-            </TouchableOpacity>
-          ))}
         </View>
 
         <View style={styles.searchRow}>
@@ -134,440 +695,737 @@ export default function MyTripsScreen() {
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <X size={16} color="#999" />
+              </TouchableOpacity>
+            )}
           </View>
-          <TouchableOpacity style={styles.filterDropdown}>
-            <Text style={styles.filterText}>5 trips completed</Text>
+        </View>
+
+        {renderStatusTabs()}
+
+        <View style={styles.controlsRow}>
+          <TouchableOpacity 
+            style={styles.controlBtn}
+            onPress={() => setShowSortModal(true)}
+          >
+            <ArrowUpDown size={16} color="#666" />
+            <Text style={styles.controlBtnText}>
+              {SORT_OPTIONS.find(o => o.value === sortBy)?.label}
+            </Text>
+            <ChevronDown size={14} color="#666" />
           </TouchableOpacity>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Upcoming Adventures</Text>
-        {UPCOMING_TRIPS.map((trip) => (
-          <View key={trip.id} style={styles.upcomingCard}>
-            <Image source={{ uri: trip.image }} style={styles.upcomingImage} />
-            <View style={styles.upcomingContent}>
-              <View style={styles.upcomingHeader}>
-                <View style={styles.badgeContainer}>
-                  <View style={[styles.statusBadge, { backgroundColor: trip.statusColor + "20" }]}>
-                    <Text style={[styles.statusBadgeText, { color: trip.statusColor }]}>{trip.status}</Text>
-                  </View>
-                </View>
-                <Text style={styles.upcomingTitle}>{trip.title}</Text>
-                <Text style={styles.upcomingSubtitle}>{trip.subtitle}</Text>
-              </View>
-
-              <View style={styles.tripDetails}>
-                <View style={styles.tripDetailItem}>
-                  <Calendar size={14} color="#666" />
-                  <Text style={styles.tripDetailText}>{trip.dates}</Text>
-                </View>
-                <View style={styles.tripDetailItem}>
-                  <MapPin size={14} color="#666" />
-                  <Text style={styles.tripDetailText}>{trip.location}</Text>
-                </View>
-                <View style={styles.tripDetailItem}>
-                  <DollarSign size={14} color="#666" />
-                  <Text style={styles.tripDetailText}>{trip.budget}</Text>
-                </View>
-              </View>
-
-              <View style={styles.tripMeta}>
-                <View style={styles.collaborators}>
-                  <Users size={14} color="#6B4EFF" />
-                  <Text style={styles.metaText}>{trip.collaborators} involved</Text>
-                </View>
-                <View style={styles.activities}>
-                  <Clock size={14} color="#10B981" />
-                  <Text style={styles.metaText}>{trip.activities} activities planned</Text>
-                </View>
-                {trip.daysLeft && (
-                  <View style={styles.daysLeft}>
-                    <Text style={styles.daysLeftText}>{trip.daysLeft}</Text>
-                  </View>
-                )}
-              </View>
-
-              <View style={styles.progressBar}>
-                <View style={[styles.progressFill, { width: `${trip.progress * 100}%`, backgroundColor: trip.statusColor }]} />
-              </View>
-
-              <View style={styles.cardActions}>
-                <TouchableOpacity style={styles.primaryButton}>
-                  <Text style={styles.primaryButtonText}>
-                    {trip.progress >= 0.7 ? "View Itinerary" : "Continue Planning"}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.iconButton}>
-                  <ChevronRight size={18} color="#666" />
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.iconButton}>
-                  <Edit2 size={18} color="#666" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        ))}
-      </View>
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Past Adventures</Text>
-          <Text style={styles.sectionSubtitle}>40 trips completed</Text>
-        </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pastTripsScroll}>
-          {PAST_TRIPS.map((trip) => (
-            <TouchableOpacity key={trip.id} style={styles.pastCard}>
-              <View style={styles.pastImageContainer}>
-                <Image source={{ uri: trip.image }} style={styles.pastImage} />
-                <View style={[styles.pastBadge, { backgroundColor: trip.badgeColor }]}>
-                  <Text style={styles.pastBadgeText}>{trip.badge}</Text>
-                </View>
-              </View>
-              <View style={styles.pastContent}>
-                <Text style={styles.pastTitle}>{trip.title}</Text>
-                <Text style={styles.pastSubtitle}>{trip.subtitle}</Text>
-                <View style={styles.pastMeta}>
-                  <MapPin size={12} color="#666" />
-                  <Text style={styles.pastLocation}>{trip.location}</Text>
-                </View>
-                <View style={styles.pastStats}>
-                  <Heart size={12} color="#FF6B6B" />
-                  <Text style={styles.pastStatText}>{trip.likes}</Text>
-                  <MessageSquare size={12} color="#666" style={{ marginLeft: 8 }} />
-                  <Text style={styles.pastStatText}>{trip.comments}</Text>
-                </View>
-                <TouchableOpacity style={styles.viewTripButton}>
-                  <Text style={styles.viewTripText}>View Trip</Text>
-                </TouchableOpacity>
-              </View>
+          
+          <TouchableOpacity 
+            style={[styles.controlBtn, selectedTags.length > 0 && styles.controlBtnActive]}
+            onPress={() => setShowFilterModal(true)}
+          >
+            <Filter size={16} color={selectedTags.length > 0 ? '#6B4EFF' : '#666'} />
+            <Text style={[
+              styles.controlBtnText,
+              selectedTags.length > 0 && styles.controlBtnTextActive
+            ]}>
+              Filters{selectedTags.length > 0 ? ` (${selectedTags.length})` : ''}
+            </Text>
+          </TouchableOpacity>
+          
+          <View style={styles.viewToggle}>
+            <TouchableOpacity 
+              style={[styles.viewToggleBtn, viewMode === 'list' && styles.viewToggleBtnActive]}
+              onPress={() => setViewMode('list')}
+            >
+              <List size={18} color={viewMode === 'list' ? '#6B4EFF' : '#999'} />
             </TouchableOpacity>
-          ))}
-        </ScrollView>
+            <TouchableOpacity 
+              style={[styles.viewToggleBtn, viewMode === 'grid' && styles.viewToggleBtnActive]}
+              onPress={() => setViewMode('grid')}
+            >
+              <Grid3X3 size={18} color={viewMode === 'grid' ? '#6B4EFF' : '#999'} />
+            </TouchableOpacity>
+          </View>
+        </View>
       </View>
-    </ScrollView>
+
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={[
+          styles.contentContainer,
+          viewMode === 'grid' && styles.gridContainer,
+        ]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={() => loadTrips(true)}
+            tintColor="#6B4EFF"
+          />
+        }
+      >
+        {displayedTrips.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyIcon}>🗺️</Text>
+            <Text style={styles.emptyTitle}>No trips found</Text>
+            <Text style={styles.emptyMessage}>
+              {activeStatus !== 'all' 
+                ? `You don't have any ${STATUS_CONFIG[activeStatus].label.toLowerCase()} trips yet.`
+                : 'Start exploring and save trips you love!'}
+            </Text>
+            <TouchableOpacity 
+              style={styles.exploreButton}
+              onPress={() => router.push('/(tabs)/(discover)')}
+            >
+              <Compass size={18} color="#fff" />
+              <Text style={styles.exploreButtonText}>Discover Trips</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <Animated.View style={{ opacity: fadeAnim }}>
+            {viewMode === 'grid' ? (
+              <View style={styles.gridWrapper}>
+                {displayedTrips.map(trip => renderTripCard(trip))}
+              </View>
+            ) : (
+              displayedTrips.map(trip => renderTripCard(trip))
+            )}
+          </Animated.View>
+        )}
+      </ScrollView>
+
+      {renderFilterModal()}
+      {renderSortModal()}
+      {renderStatusChangeModal()}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8F9FA",
+    backgroundColor: '#F8F9FA',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F8F9FA',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 15,
+    color: '#666',
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#F8F9FA',
+    padding: 24,
+  },
+  errorIcon: {
+    fontSize: 48,
+    marginBottom: 16,
+  },
+  errorTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#1A1A1A',
+    marginBottom: 8,
+  },
+  errorMessage: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#6B4EFF',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 24,
+    gap: 8,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
   },
   header: {
-    backgroundColor: "#fff",
-    paddingHorizontal: 16,
+    backgroundColor: '#fff',
     paddingTop: 16,
-    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E5E5",
+    borderBottomColor: '#E8E8E8',
   },
   headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingHorizontal: 16,
     marginBottom: 16,
   },
   title: {
-    fontSize: 24,
-    fontWeight: "700",
-    color: "#1A1A1A",
+    fontSize: 26,
+    fontWeight: '700',
+    color: '#1A1A1A',
+    letterSpacing: -0.5,
   },
   subtitle: {
     fontSize: 13,
-    color: "#666",
+    color: '#666',
     marginTop: 2,
   },
   addButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#6B4EFF",
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#6B4EFF',
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingVertical: 10,
+    borderRadius: 22,
     gap: 6,
   },
   addButtonText: {
-    color: "#fff",
+    color: '#fff',
     fontSize: 13,
-    fontWeight: "600",
-  },
-  tabsRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 12,
-  },
-  tab: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: "#F0F0F0",
-  },
-  activeTab: {
-    backgroundColor: "#6B4EFF",
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: "#666",
-  },
-  activeTabText: {
-    color: "#fff",
+    fontWeight: '600',
   },
   searchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
+    paddingHorizontal: 16,
+    marginBottom: 12,
   },
   searchContainer: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F5F5F5",
-    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F5F5F5',
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 8,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
-    color: "#333",
+    fontSize: 15,
+    color: '#333',
   },
-  filterDropdown: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+  statusTabs: {
+    marginBottom: 12,
   },
-  filterText: {
-    fontSize: 13,
-    color: "#666",
-  },
-  section: {
-    paddingVertical: 16,
+  statusTabsContent: {
     paddingHorizontal: 16,
+    gap: 8,
   },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
+  statusTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#F5F5F5',
+    borderWidth: 1,
+    borderColor: 'transparent',
+    gap: 6,
+    marginRight: 8,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#1A1A1A",
-    marginBottom: 12,
+  statusTabActive: {
+    backgroundColor: '#F5F5F5',
   },
-  sectionSubtitle: {
+  statusTabText: {
     fontSize: 13,
-    color: "#666",
+    fontWeight: '500',
+    color: '#666',
   },
-  upcomingCard: {
-    backgroundColor: "#fff",
+  statusTabTextActive: {
+    fontWeight: '600',
+  },
+  countBadge: {
+    backgroundColor: '#E0E0E0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+    minWidth: 20,
+    alignItems: 'center',
+  },
+  countBadgeText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#666',
+  },
+  controlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    gap: 8,
+  },
+  controlBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#F5F5F5',
+    gap: 4,
+  },
+  controlBtnActive: {
+    backgroundColor: '#EDE9FF',
+  },
+  controlBtnText: {
+    fontSize: 13,
+    color: '#666',
+  },
+  controlBtnTextActive: {
+    color: '#6B4EFF',
+    fontWeight: '500',
+  },
+  viewToggle: {
+    flexDirection: 'row',
+    marginLeft: 'auto',
+    backgroundColor: '#F5F5F5',
+    borderRadius: 8,
+    padding: 2,
+  },
+  viewToggleBtn: {
+    padding: 8,
+    borderRadius: 6,
+  },
+  viewToggleBtnActive: {
+    backgroundColor: '#fff',
+  },
+  content: {
+    flex: 1,
+  },
+  contentContainer: {
+    padding: 16,
+  },
+  gridContainer: {
+    padding: 12,
+  },
+  gridWrapper: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  listCard: {
+    backgroundColor: '#fff',
     borderRadius: 16,
     marginBottom: 16,
-    overflow: "hidden",
-    shadowColor: "#000",
+    overflow: 'hidden',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
     elevation: 3,
-    flexDirection: "row",
   },
-  upcomingImage: {
-    width: 140,
-    height: "100%",
-    minHeight: 180,
+  listImage: {
+    width: '100%',
+    height: 160,
   },
-  upcomingContent: {
-    flex: 1,
-    padding: 14,
+  listContent: {
+    padding: 16,
   },
-  upcomingHeader: {
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 10,
   },
-  badgeContainer: {
-    flexDirection: "row",
-    marginBottom: 6,
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    gap: 4,
   },
-  statusBadge: {
+  statusPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  matchBadge: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  matchText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#10B981',
+  },
+  listTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1A1A1A',
+    marginBottom: 10,
+  },
+  listDetails: {
+    gap: 6,
+    marginBottom: 12,
+  },
+  listDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  listDetailText: {
+    fontSize: 13,
+    color: '#666',
+  },
+  listTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
+  },
+  tagPill: {
+    backgroundColor: '#F0F0F0',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
   },
-  statusBadgeText: {
+  tagText: {
     fontSize: 11,
-    fontWeight: "600",
+    color: '#666',
+    fontWeight: '500',
   },
-  upcomingTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: "#1A1A1A",
+  listActions: {
+    flexDirection: 'row',
+    gap: 10,
   },
-  upcomingSubtitle: {
-    fontSize: 12,
-    color: "#666",
-    marginTop: 2,
-  },
-  tripDetails: {
-    gap: 6,
-    marginBottom: 10,
-  },
-  tripDetailItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  tripDetailText: {
-    fontSize: 12,
-    color: "#666",
-  },
-  tripMeta: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 10,
-  },
-  collaborators: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  activities: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  metaText: {
-    fontSize: 11,
-    color: "#666",
-  },
-  daysLeft: {
-    backgroundColor: "#FEF3C7",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  daysLeftText: {
-    fontSize: 11,
-    color: "#B45309",
-    fontWeight: "500",
-  },
-  progressBar: {
-    height: 4,
-    backgroundColor: "#E5E5E5",
-    borderRadius: 2,
-    marginBottom: 12,
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: 2,
-  },
-  cardActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  primaryButton: {
+  changeStatusBtn: {
     flex: 1,
-    backgroundColor: "#6B4EFF",
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 10,
-    borderRadius: 20,
-    alignItems: "center",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#6B4EFF',
+    gap: 4,
   },
-  primaryButtonText: {
-    color: "#fff",
+  changeStatusText: {
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: '600',
+    color: '#6B4EFF',
   },
-  iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#F5F5F5",
-    alignItems: "center",
-    justifyContent: "center",
+  viewDetailsBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: '#6B4EFF',
+    gap: 4,
   },
-  pastTripsScroll: {
-    marginHorizontal: -16,
-    paddingHorizontal: 16,
+  viewDetailsText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#fff',
   },
-  pastCard: {
-    width: 160,
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    marginRight: 12,
-    overflow: "hidden",
-    shadowColor: "#000",
+  listFavorite: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  gridCard: {
+    width: (width - 36) / 2,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    overflow: 'hidden',
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
     shadowRadius: 6,
     elevation: 2,
   },
-  pastImageContainer: {
-    position: "relative",
+  gridImage: {
+    width: '100%',
+    height: 120,
   },
-  pastImage: {
-    width: "100%",
-    height: 100,
-  },
-  pastBadge: {
-    position: "absolute",
+  gridStatusBadge: {
+    position: 'absolute',
     top: 8,
     left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 10,
+    gap: 3,
   },
-  pastBadgeText: {
+  gridStatusText: {
     fontSize: 10,
-    fontWeight: "600",
-    color: "#fff",
+    fontWeight: '600',
+    color: '#fff',
   },
-  pastContent: {
+  gridFavorite: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: '#fff',
+    borderRadius: 14,
+    padding: 5,
+  },
+  gridContent: {
     padding: 10,
   },
-  pastTitle: {
+  gridTitle: {
     fontSize: 14,
-    fontWeight: "600",
-    color: "#1A1A1A",
+    fontWeight: '600',
+    color: '#1A1A1A',
   },
-  pastSubtitle: {
-    fontSize: 11,
-    color: "#666",
+  gridDestination: {
+    fontSize: 12,
+    color: '#666',
     marginTop: 2,
   },
-  pastMeta: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 6,
-  },
-  pastLocation: {
-    fontSize: 11,
-    color: "#666",
-  },
-  pastStats: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 6,
-  },
-  pastStatText: {
-    fontSize: 11,
-    color: "#666",
-    marginLeft: 3,
-  },
-  viewTripButton: {
+  gridMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginTop: 8,
-    borderWidth: 1,
-    borderColor: "#6B4EFF",
-    borderRadius: 14,
-    paddingVertical: 6,
-    alignItems: "center",
   },
-  viewTripText: {
+  gridPrice: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1A1A1A',
+  },
+  gridDays: {
     fontSize: 12,
-    color: "#6B4EFF",
-    fontWeight: "500",
+    color: '#666',
+  },
+  gridStatusChange: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    padding: 4,
+  },
+  emptyState: {
+    alignItems: 'center',
+    paddingVertical: 60,
+    paddingHorizontal: 24,
+  },
+  emptyIcon: {
+    fontSize: 56,
+    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#1A1A1A',
+    marginBottom: 8,
+  },
+  emptyMessage: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 20,
+  },
+  exploreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#6B4EFF',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 24,
+    gap: 8,
+  },
+  exploreButtonText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 40,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1A1A1A',
+  },
+  filterSectionTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1A1A1A',
+    marginBottom: 12,
+  },
+  filterTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 24,
+  },
+  filterTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: '#F5F5F5',
+    gap: 6,
+  },
+  filterTagSelected: {
+    backgroundColor: '#6B4EFF',
+  },
+  filterTagText: {
+    fontSize: 13,
+    color: '#666',
+  },
+  filterTagTextSelected: {
+    color: '#fff',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  clearFiltersBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    alignItems: 'center',
+  },
+  clearFiltersText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#666',
+  },
+  applyFiltersBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: '#6B4EFF',
+    alignItems: 'center',
+  },
+  applyFiltersText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  sortModalContent: {
+    position: 'absolute',
+    top: '40%',
+    left: 20,
+    right: 20,
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 16,
+  },
+  sortModalTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1A1A1A',
+    marginBottom: 12,
+  },
+  sortOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F0F0',
+  },
+  sortOptionText: {
+    fontSize: 15,
+    color: '#666',
+  },
+  sortOptionTextActive: {
+    color: '#6B4EFF',
+    fontWeight: '600',
+  },
+  sortDirection: {
+    backgroundColor: '#EDE9FF',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  sortDirectionText: {
+    fontSize: 14,
+    color: '#6B4EFF',
+    fontWeight: '600',
+  },
+  statusModalContent: {
+    position: 'absolute',
+    top: '30%',
+    left: 20,
+    right: 20,
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 20,
+  },
+  statusModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1A1A1A',
+    marginBottom: 4,
+  },
+  statusModalSubtitle: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 20,
+  },
+  statusLoading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 20,
+  },
+  statusLoadingText: {
+    fontSize: 14,
+    color: '#666',
+  },
+  statusOptions: {
+    gap: 10,
+  },
+  statusOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    gap: 12,
+  },
+  statusOptionActive: {
+    borderWidth: 2,
+  },
+  statusOptionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusOptionText: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
   },
 });
