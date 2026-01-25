@@ -1,33 +1,55 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router";
-import { ArrowLeft, Bell, BellRing, Mail, Clock, Users, ChevronDown } from "lucide-react-native";
-import { useState } from "react";
+import { ArrowLeft, Bell, BellRing, Mail, Clock, Users, ChevronDown, Check } from "lucide-react-native";
+import { useCallback } from "react";
+import { useAppSettings } from "@/contexts/AppSettingsContext";
+import * as Haptics from "expo-haptics";
 
 export default function NotificationPreferencesScreen() {
   const router = useRouter();
-  
-  const [allNotifications, setAllNotifications] = useState(true);
-  const [smartNotifications, setSmartNotifications] = useState(true);
-  
-  const [pushEnabled, setPushEnabled] = useState(true);
-  const [newMatches, setNewMatches] = useState(true);
-  const [messages, setMessages] = useState(true);
-  const [commentsLikes, setCommentsLikes] = useState(false);
-  const [tripReminders, setTripReminders] = useState(true);
-  
-  const [emailEnabled, setEmailEnabled] = useState(true);
-  const [weeklyDigest, setWeeklyDigest] = useState(true);
-  const [dealAlerts, setDealAlerts] = useState(false);
-  const [productUpdates, setProductUpdates] = useState(false);
-  
-  const [newFollowers, setNewFollowers] = useState(true);
-  const [friendRequests, setFriendRequests] = useState(true);
-  const [sharedTrips, setSharedTrips] = useState(true);
+  const { notificationSettings, updateNotificationSettings, isSaving, isLoading } = useAppSettings();
 
-  const [quietFrom] = useState("10:00 PM");
-  const [quietTo] = useState("7:00 AM");
-  const [frequency] = useState("Bundled (every 1 hour)");
+  const handleToggle = useCallback(async (key: keyof typeof notificationSettings, value: boolean) => {
+    console.log(`[NotificationPreferences] Toggling ${key} to ${value}`);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await updateNotificationSettings({ [key]: value });
+  }, [updateNotificationSettings]);
+
+  const handleResetToDefault = useCallback(async () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    await updateNotificationSettings({
+      allNotifications: true,
+      smartNotifications: true,
+      pushEnabled: true,
+      newMatches: true,
+      messages: true,
+      commentsLikes: false,
+      tripReminders: true,
+      emailEnabled: true,
+      weeklyDigest: true,
+      dealAlerts: false,
+      productUpdates: false,
+      newFollowers: true,
+      friendRequests: true,
+      sharedTrips: true,
+      quietHoursFrom: '10:00 PM',
+      quietHoursTo: '7:00 AM',
+      frequency: 'hourly',
+    });
+  }, [updateNotificationSettings]);
+
+  if (isLoading) {
+    return (
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#6B4EFF" />
+          <Text style={styles.loadingText}>Loading preferences...</Text>
+        </View>
+      </>
+    );
+  }
 
   return (
     <>
@@ -42,6 +64,13 @@ export default function NotificationPreferencesScreen() {
           <Text style={styles.subtitle}>Customize how and when you want to be notified about travel updates</Text>
         </View>
 
+        {isSaving && (
+          <View style={styles.savingBanner}>
+            <ActivityIndicator size="small" color="#6B4EFF" />
+            <Text style={styles.savingText}>Saving...</Text>
+          </View>
+        )}
+
         <View style={styles.mainToggleSection}>
           <View style={styles.mainToggleRow}>
             <View style={styles.toggleInfo}>
@@ -49,8 +78,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.mainToggleDesc}>Turn all notifications on or off</Text>
             </View>
             <Switch
-              value={allNotifications}
-              onValueChange={setAllNotifications}
+              value={notificationSettings.allNotifications}
+              onValueChange={(value) => handleToggle('allNotifications', value)}
               trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
               thumbColor="#fff"
             />
@@ -62,8 +91,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.smartToggleDesc}>We'll only send you essential notifications based on your travel preferences and activity patterns</Text>
             </View>
             <Switch
-              value={smartNotifications}
-              onValueChange={setSmartNotifications}
+              value={notificationSettings.smartNotifications}
+              onValueChange={(value) => handleToggle('smartNotifications', value)}
               trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
               thumbColor="#fff"
             />
@@ -85,8 +114,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>When someone matches your travel style</Text>
             </View>
             <Switch
-              value={newMatches}
-              onValueChange={setNewMatches}
+              value={notificationSettings.newMatches}
+              onValueChange={(value) => handleToggle('newMatches', value)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -98,8 +127,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>New messages from travel buddies</Text>
             </View>
             <Switch
-              value={messages}
-              onValueChange={setMessages}
+              value={notificationSettings.messages}
+              onValueChange={(value) => handleToggle('messages', value)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -111,8 +140,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>Activity on your posts and reviews</Text>
             </View>
             <Switch
-              value={commentsLikes}
-              onValueChange={setCommentsLikes}
+              value={notificationSettings.commentsLikes}
+              onValueChange={(value) => handleToggle('commentsLikes', value)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -124,8 +153,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>Upcoming trips and booking deadlines</Text>
             </View>
             <Switch
-              value={tripReminders}
-              onValueChange={setTripReminders}
+              value={notificationSettings.tripReminders}
+              onValueChange={(value) => handleToggle('tripReminders', value)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -147,8 +176,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>Summary of trending destinations and your activity</Text>
             </View>
             <Switch
-              value={weeklyDigest}
-              onValueChange={setWeeklyDigest}
+              value={notificationSettings.weeklyDigest}
+              onValueChange={(value) => handleToggle('weeklyDigest', value)}
               trackColor={{ false: "#E5E5E5", true: "#F59E0B" }}
               thumbColor="#fff"
             />
@@ -160,8 +189,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>Special offers for your saved destinations</Text>
             </View>
             <Switch
-              value={dealAlerts}
-              onValueChange={setDealAlerts}
+              value={notificationSettings.dealAlerts}
+              onValueChange={(value) => handleToggle('dealAlerts', value)}
               trackColor={{ false: "#E5E5E5", true: "#F59E0B" }}
               thumbColor="#fff"
             />
@@ -173,8 +202,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>New features and app improvements</Text>
             </View>
             <Switch
-              value={productUpdates}
-              onValueChange={setProductUpdates}
+              value={notificationSettings.productUpdates}
+              onValueChange={(value) => handleToggle('productUpdates', value)}
               trackColor={{ false: "#E5E5E5", true: "#F59E0B" }}
               thumbColor="#fff"
             />
@@ -196,14 +225,14 @@ export default function NotificationPreferencesScreen() {
               <View style={styles.timeRow}>
                 <Text style={styles.timeLabel}>From:</Text>
                 <TouchableOpacity style={styles.timeDropdown}>
-                  <Text style={styles.timeText}>{quietFrom}</Text>
+                  <Text style={styles.timeText}>{notificationSettings.quietHoursFrom}</Text>
                   <ChevronDown size={16} color="#666" />
                 </TouchableOpacity>
               </View>
               <View style={styles.timeRow}>
                 <Text style={styles.timeLabel}>To:</Text>
                 <TouchableOpacity style={styles.timeDropdown}>
-                  <Text style={styles.timeText}>{quietTo}</Text>
+                  <Text style={styles.timeText}>{notificationSettings.quietHoursTo}</Text>
                   <ChevronDown size={16} color="#666" />
                 </TouchableOpacity>
               </View>
@@ -211,16 +240,22 @@ export default function NotificationPreferencesScreen() {
             <View style={styles.timingColumn}>
               <Text style={styles.timingLabel}>Frequency</Text>
               <TouchableOpacity style={styles.frequencyDropdown}>
-                <Text style={styles.frequencyText}>{frequency}</Text>
+                <Text style={styles.frequencyText}>
+                  {notificationSettings.frequency === 'instant' ? 'Instant' : 
+                   notificationSettings.frequency === 'hourly' ? 'Bundled (every 1 hour)' : 'Daily summary'}
+                </Text>
                 <ChevronDown size={16} color="#666" />
               </TouchableOpacity>
               <View style={styles.radioGroup}>
-                <View style={styles.radioRow}>
-                  <View style={[styles.radio, styles.radioSelected]}>
-                    <View style={styles.radioInner} />
+                <TouchableOpacity 
+                  style={styles.radioRow}
+                  onPress={() => handleToggle('frequency', 'daily' as any)}
+                >
+                  <View style={[styles.radio, notificationSettings.frequency === 'daily' && styles.radioSelected]}>
+                    {notificationSettings.frequency === 'daily' && <View style={styles.radioInner} />}
                   </View>
                   <Text style={styles.radioLabel}>Daily summary</Text>
-                </View>
+                </TouchableOpacity>
               </View>
             </View>
           </View>
@@ -241,8 +276,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>When someone starts to follow you</Text>
             </View>
             <Switch
-              value={newFollowers}
-              onValueChange={setNewFollowers}
+              value={notificationSettings.newFollowers}
+              onValueChange={(value) => handleToggle('newFollowers', value)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -254,8 +289,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>New travel buddy requests</Text>
             </View>
             <Switch
-              value={friendRequests}
-              onValueChange={setFriendRequests}
+              value={notificationSettings.friendRequests}
+              onValueChange={(value) => handleToggle('friendRequests', value)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -267,8 +302,8 @@ export default function NotificationPreferencesScreen() {
               <Text style={styles.toggleDesc}>When someone shares a trip with you</Text>
             </View>
             <Switch
-              value={sharedTrips}
-              onValueChange={setSharedTrips}
+              value={notificationSettings.sharedTrips}
+              onValueChange={(value) => handleToggle('sharedTrips', value)}
               trackColor={{ false: "#E5E5E5", true: "#10B981" }}
               thumbColor="#fff"
             />
@@ -276,12 +311,13 @@ export default function NotificationPreferencesScreen() {
         </View>
 
         <View style={styles.bottomActions}>
-          <TouchableOpacity style={styles.resetButton}>
+          <TouchableOpacity style={styles.resetButton} onPress={handleResetToDefault}>
             <Text style={styles.resetButtonText}>Reset to Default</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.savePreferencesButton}>
-            <Text style={styles.savePreferencesText}>Save Preferences</Text>
-          </TouchableOpacity>
+          <View style={styles.autoSaveIndicator}>
+            <Check size={14} color="#10B981" />
+            <Text style={styles.autoSaveText}>Changes saved automatically</Text>
+          </View>
         </View>
 
         <View style={styles.bottomPadding} />
@@ -294,6 +330,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: "#F8F9FA",
+  },
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: "#F8F9FA",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: "#666",
   },
   header: {
     padding: 20,
@@ -311,7 +358,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: "700",
+    fontWeight: "700" as const,
     color: "#1A1A1A",
     marginBottom: 4,
   },
@@ -320,12 +367,28 @@ const styles = StyleSheet.create({
     color: "#666",
     lineHeight: 20,
   },
+  savingBanner: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    backgroundColor: "#EEF2FF",
+    paddingVertical: 8,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    borderRadius: 8,
+    gap: 8,
+  },
+  savingText: {
+    fontSize: 13,
+    color: "#6B4EFF",
+    fontWeight: "500" as const,
+  },
   mainToggleSection: {
     marginHorizontal: 16,
     marginBottom: 16,
     backgroundColor: "#fff",
     borderRadius: 16,
-    overflow: "hidden",
+    overflow: "hidden" as const,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -333,16 +396,16 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   mainToggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
     padding: 16,
     borderBottomWidth: 1,
     borderBottomColor: "#F0F0F0",
   },
   mainToggleTitle: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "600" as const,
     color: "#1A1A1A",
   },
   mainToggleDesc: {
@@ -351,14 +414,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   smartNotificationRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+    justifyContent: "space-between" as const,
     padding: 16,
   },
   smartToggleTitle: {
     fontSize: 15,
-    fontWeight: "600",
+    fontWeight: "600" as const,
     color: "#6B4EFF",
   },
   smartToggleDesc: {
@@ -387,13 +450,13 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
     marginBottom: 12,
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "600" as const,
     color: "#1A1A1A",
   },
   sectionSubtitle: {
@@ -402,9 +465,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   toggleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: "#F0F0F0",
@@ -415,7 +478,7 @@ const styles = StyleSheet.create({
   },
   toggleTitle: {
     fontSize: 14,
-    fontWeight: "500",
+    fontWeight: "500" as const,
     color: "#1A1A1A",
   },
   toggleDesc: {
@@ -424,7 +487,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   timingRow: {
-    flexDirection: "row",
+    flexDirection: "row" as const,
     gap: 16,
   },
   timingColumn: {
@@ -432,13 +495,13 @@ const styles = StyleSheet.create({
   },
   timingLabel: {
     fontSize: 13,
-    fontWeight: "500",
+    fontWeight: "500" as const,
     color: "#666",
     marginBottom: 12,
   },
   timeRow: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
     marginBottom: 8,
   },
   timeLabel: {
@@ -448,9 +511,9 @@ const styles = StyleSheet.create({
   },
   timeDropdown: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
     borderWidth: 1,
     borderColor: "#E5E5E5",
     borderRadius: 8,
@@ -463,9 +526,9 @@ const styles = StyleSheet.create({
     color: "#1A1A1A",
   },
   frequencyDropdown: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
     borderWidth: 1,
     borderColor: "#E5E5E5",
     borderRadius: 8,
@@ -482,8 +545,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   radioRow: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
     gap: 8,
   },
   radio: {
@@ -492,8 +555,8 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     borderWidth: 2,
     borderColor: "#D1D5DB",
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   radioSelected: {
     borderColor: "#6B4EFF",
@@ -509,34 +572,31 @@ const styles = StyleSheet.create({
     color: "#666",
   },
   bottomActions: {
-    flexDirection: "row",
     paddingHorizontal: 16,
     gap: 12,
   },
   resetButton: {
-    flex: 1,
     paddingVertical: 14,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: "#E5E5E5",
-    alignItems: "center",
+    alignItems: "center" as const,
   },
   resetButtonText: {
     fontSize: 14,
-    fontWeight: "500",
+    fontWeight: "500" as const,
     color: "#666",
   },
-  savePreferencesButton: {
-    flex: 1,
-    backgroundColor: "#6B4EFF",
-    paddingVertical: 14,
-    borderRadius: 10,
-    alignItems: "center",
+  autoSaveIndicator: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 6,
+    paddingVertical: 8,
   },
-  savePreferencesText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#fff",
+  autoSaveText: {
+    fontSize: 12,
+    color: "#10B981",
   },
   bottomPadding: {
     height: 40,

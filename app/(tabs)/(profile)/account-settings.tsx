@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, Image, Switch } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, Image, Switch, Alert, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router";
-import { ArrowLeft, User, Mail, Phone, MapPin, Lock, Plane, Download, UserX, Trash2, ChevronDown, Check, X } from "lucide-react-native";
-import { useState } from "react";
+import { ArrowLeft, User, Mail, Phone, MapPin, Lock, Plane, Download, UserX, Trash2, ChevronDown, Check, X, Eye, EyeOff } from "lucide-react-native";
+import { useState, useMemo, useCallback } from "react";
+import * as Haptics from "expo-haptics";
 
 const PREFERRED_ACTIVITIES = [
   { id: "hiking", label: "Hiking", selected: true },
@@ -11,6 +12,14 @@ const PREFERRED_ACTIVITIES = [
   { id: "nightlife", label: "Nightlife", selected: false },
   { id: "museums", label: "Museums", selected: true },
 ];
+
+interface PasswordValidation {
+  minLength: boolean;
+  hasUppercase: boolean;
+  hasNumber: boolean;
+  hasSpecial: boolean;
+  passwordsMatch: boolean;
+}
 
 export default function AccountSettingsScreen() {
   const router = useRouter();
@@ -23,6 +32,69 @@ export default function AccountSettingsScreen() {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [travelStyle] = useState("Adventure & Outdoor");
   const [budgetRange] = useState("$500 - $1500");
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const passwordValidation = useMemo((): PasswordValidation => {
+    return {
+      minLength: newPassword.length >= 8,
+      hasUppercase: /[A-Z]/.test(newPassword),
+      hasNumber: /[0-9]/.test(newPassword),
+      hasSpecial: /[!@#$%^&*(),.?":{}|<>]/.test(newPassword),
+      passwordsMatch: newPassword.length > 0 && newPassword === confirmPassword,
+    };
+  }, [newPassword, confirmPassword]);
+
+  const isPasswordValid = useMemo(() => {
+    return (
+      passwordValidation.minLength &&
+      passwordValidation.hasUppercase &&
+      (passwordValidation.hasNumber || passwordValidation.hasSpecial) &&
+      passwordValidation.passwordsMatch &&
+      currentPassword.length > 0
+    );
+  }, [passwordValidation, currentPassword]);
+
+  const handleUpdatePassword = useCallback(async () => {
+    if (!isPasswordValid) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setPasswordError("Please fix the validation errors before updating");
+      return;
+    }
+
+    setIsUpdatingPassword(true);
+    setPasswordError(null);
+
+    try {
+      console.log('[AccountSettings] Updating password...');
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(
+        "Password Updated",
+        "Your password has been successfully changed.",
+        [{ text: "OK" }]
+      );
+      
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      console.log('[AccountSettings] Password updated successfully');
+    } catch (error) {
+      console.error('[AccountSettings] Password update failed:', error);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setPasswordError("Failed to update password. Please try again.");
+    } finally {
+      setIsUpdatingPassword(false);
+    }
+  }, [isPasswordValid]);
 
   return (
     <>
@@ -162,45 +234,139 @@ export default function AccountSettingsScreen() {
             <Text style={styles.sectionTitle}>Password & Security</Text>
           </View>
 
+          {passwordError && (
+            <View style={styles.errorBanner}>
+              <X size={14} color="#EF4444" />
+              <Text style={styles.errorBannerText}>{passwordError}</Text>
+            </View>
+          )}
+
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Current Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter current password"
-              secureTextEntry
-            />
+            <View style={styles.passwordInputContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Enter current password"
+                secureTextEntry={!showCurrentPassword}
+                value={currentPassword}
+                onChangeText={setCurrentPassword}
+                autoCapitalize="none"
+              />
+              <TouchableOpacity
+                style={styles.eyeButton}
+                onPress={() => setShowCurrentPassword(!showCurrentPassword)}
+              >
+                {showCurrentPassword ? (
+                  <EyeOff size={18} color="#888" />
+                ) : (
+                  <Eye size={18} color="#888" />
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
 
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>New Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter new password"
-              secureTextEntry
-            />
+            <View style={styles.passwordInputContainer}>
+              <TextInput
+                style={styles.passwordInput}
+                placeholder="Enter new password"
+                secureTextEntry={!showNewPassword}
+                value={newPassword}
+                onChangeText={(text) => {
+                  setNewPassword(text);
+                  setPasswordError(null);
+                }}
+                autoCapitalize="none"
+              />
+              <TouchableOpacity
+                style={styles.eyeButton}
+                onPress={() => setShowNewPassword(!showNewPassword)}
+              >
+                {showNewPassword ? (
+                  <EyeOff size={18} color="#888" />
+                ) : (
+                  <Eye size={18} color="#888" />
+                )}
+              </TouchableOpacity>
+            </View>
             <View style={styles.passwordRequirements}>
               <View style={styles.requirementRow}>
-                <Check size={12} color="#10B981" />
-                <Text style={styles.requirementText}>At least 8 characters</Text>
+                {passwordValidation.minLength ? (
+                  <Check size={12} color="#10B981" />
+                ) : (
+                  <X size={12} color={newPassword.length > 0 ? "#EF4444" : "#D1D5DB"} />
+                )}
+                <Text style={[
+                  styles.requirementText,
+                  passwordValidation.minLength && styles.requirementTextValid,
+                  newPassword.length > 0 && !passwordValidation.minLength && styles.requirementTextInvalid,
+                ]}>At least 8 characters</Text>
               </View>
               <View style={styles.requirementRow}>
-                <Check size={12} color="#10B981" />
-                <Text style={styles.requirementText}>One uppercase letter</Text>
+                {passwordValidation.hasUppercase ? (
+                  <Check size={12} color="#10B981" />
+                ) : (
+                  <X size={12} color={newPassword.length > 0 ? "#EF4444" : "#D1D5DB"} />
+                )}
+                <Text style={[
+                  styles.requirementText,
+                  passwordValidation.hasUppercase && styles.requirementTextValid,
+                  newPassword.length > 0 && !passwordValidation.hasUppercase && styles.requirementTextInvalid,
+                ]}>One uppercase letter</Text>
               </View>
               <View style={styles.requirementRow}>
-                <X size={12} color="#EF4444" />
-                <Text style={styles.requirementTextInvalid}>One number or symbol</Text>
+                {(passwordValidation.hasNumber || passwordValidation.hasSpecial) ? (
+                  <Check size={12} color="#10B981" />
+                ) : (
+                  <X size={12} color={newPassword.length > 0 ? "#EF4444" : "#D1D5DB"} />
+                )}
+                <Text style={[
+                  styles.requirementText,
+                  (passwordValidation.hasNumber || passwordValidation.hasSpecial) && styles.requirementTextValid,
+                  newPassword.length > 0 && !(passwordValidation.hasNumber || passwordValidation.hasSpecial) && styles.requirementTextInvalid,
+                ]}>One number or symbol</Text>
               </View>
             </View>
           </View>
 
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Confirm Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Confirm new password"
-              secureTextEntry
-            />
+            <View style={styles.passwordInputContainer}>
+              <TextInput
+                style={[
+                  styles.passwordInput,
+                  confirmPassword.length > 0 && !passwordValidation.passwordsMatch && styles.inputError,
+                ]}
+                placeholder="Confirm new password"
+                secureTextEntry={!showConfirmPassword}
+                value={confirmPassword}
+                onChangeText={(text) => {
+                  setConfirmPassword(text);
+                  setPasswordError(null);
+                }}
+                autoCapitalize="none"
+              />
+              <TouchableOpacity
+                style={styles.eyeButton}
+                onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+              >
+                {showConfirmPassword ? (
+                  <EyeOff size={18} color="#888" />
+                ) : (
+                  <Eye size={18} color="#888" />
+                )}
+              </TouchableOpacity>
+            </View>
+            {confirmPassword.length > 0 && !passwordValidation.passwordsMatch && (
+              <Text style={styles.fieldError}>Passwords do not match</Text>
+            )}
+            {confirmPassword.length > 0 && passwordValidation.passwordsMatch && (
+              <View style={styles.matchSuccess}>
+                <Check size={12} color="#10B981" />
+                <Text style={styles.matchSuccessText}>Passwords match</Text>
+              </View>
+            )}
           </View>
 
           <View style={styles.twoFactorRow}>
@@ -216,9 +382,22 @@ export default function AccountSettingsScreen() {
             />
           </View>
 
-          <TouchableOpacity style={styles.updatePasswordButton}>
-            <Lock size={16} color="#fff" />
-            <Text style={styles.updatePasswordText}>Update Password</Text>
+          <TouchableOpacity 
+            style={[
+              styles.updatePasswordButton,
+              !isPasswordValid && styles.updatePasswordButtonDisabled
+            ]}
+            onPress={handleUpdatePassword}
+            disabled={!isPasswordValid || isUpdatingPassword}
+          >
+            {isUpdatingPassword ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Lock size={16} color="#fff" />
+                <Text style={styles.updatePasswordText}>Update Password</Text>
+              </>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -507,11 +686,66 @@ const styles = StyleSheet.create({
   },
   requirementText: {
     fontSize: 12,
+    color: "#888",
+  },
+  requirementTextValid: {
     color: "#10B981",
   },
   requirementTextInvalid: {
+    color: "#EF4444",
+  },
+  passwordInputContainer: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    borderWidth: 1,
+    borderColor: "#E5E5E5",
+    borderRadius: 10,
+    backgroundColor: "#FAFAFA",
+  },
+  passwordInput: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: "#1A1A1A",
+  },
+  eyeButton: {
+    padding: 12,
+  },
+  inputError: {
+    borderColor: "#EF4444",
+  },
+  fieldError: {
     fontSize: 12,
     color: "#EF4444",
+    marginTop: 4,
+  },
+  matchSuccess: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    marginTop: 4,
+  },
+  matchSuccessText: {
+    fontSize: 12,
+    color: "#10B981",
+  },
+  errorBanner: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    backgroundColor: "#FEF2F2",
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+    gap: 8,
+  },
+  errorBannerText: {
+    fontSize: 13,
+    color: "#EF4444",
+    flex: 1,
+  },
+  updatePasswordButtonDisabled: {
+    backgroundColor: "#D1D5DB",
   },
   twoFactorRow: {
     flexDirection: "row",

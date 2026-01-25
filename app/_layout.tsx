@@ -5,6 +5,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
+import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
 import { View, StyleSheet, Animated } from "react-native";
 import { Compass } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -200,8 +201,10 @@ export default function RootLayout() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <AuthProvider>
           <UserPreferencesProvider>
-            <RootLayoutNav />
-            {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+            <AppSettingsProvider>
+              <RootLayoutNav />
+              {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+            </AppSettingsProvider>
           </UserPreferencesProvider>
         </AuthProvider>
       </GestureHandlerRootView>
