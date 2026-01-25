@@ -98,9 +98,7 @@ export default function UploadTripScreen() {
   };
 
   const navigateTo = (screen: string) => {
-    if (screen === "dashboard") {
-      router.push("/(tabs)/(profile)/creator");
-    } else if (screen === "analytics") {
+    if (screen === "analytics") {
       router.push("/(tabs)/(profile)/creator/analytics");
     } else if (screen === "earnings") {
       router.push("/(tabs)/(profile)/creator/earnings");
@@ -161,7 +159,7 @@ export default function UploadTripScreen() {
               <ArrowLeft size={24} color="#fff" />
             </TouchableOpacity>
             <View style={styles.headerNav}>
-              {["Dashboard", "My Content", "Analytics", "Earnings"].map((item) => (
+              {["My Content", "Analytics", "Earnings"].map((item) => (
                 <TouchableOpacity
                   key={item}
                   style={[styles.navItem, item === "My Content" && styles.navItemActive]}

@@ -111,9 +111,7 @@ export default function CreatorLandingScreen() {
 
 
   const navigateTo = (screen: string) => {
-    if (screen === "dashboard") {
-      router.push("/(tabs)/(profile)/creator/analytics");
-    } else if (screen === "content") {
+    if (screen === "mycontent") {
       router.push("/(tabs)/(profile)/creator/upload-trip");
     } else if (screen === "analytics") {
       router.push("/(tabs)/(profile)/creator/analytics");
@@ -151,7 +149,7 @@ export default function CreatorLandingScreen() {
             contentContainerStyle={styles.headerNavContainer}
             style={styles.headerNavScroll}
           >
-            {["Dashboard", "My Content", "Analytics", "Earnings"].map((item) => (
+            {["My Content", "Analytics", "Earnings"].map((item) => (
               <TouchableOpacity
                 key={item}
                 style={styles.navItem}

@@ -102,9 +102,7 @@ export default function EarningsScreen() {
   };
 
   const navigateTo = (screen: string) => {
-    if (screen === "dashboard") {
-      router.push("/(tabs)/(profile)/creator");
-    } else if (screen === "content" || screen === "mycontent") {
+    if (screen === "mycontent") {
       router.push("/(tabs)/(profile)/creator/upload-trip");
     } else if (screen === "analytics") {
       router.push("/(tabs)/(profile)/creator/analytics");
@@ -125,7 +123,7 @@ export default function EarningsScreen() {
               <ArrowLeft size={24} color="#fff" />
             </TouchableOpacity>
             <View style={styles.headerNav}>
-              {["Dashboard", "My Content", "Analytics", "Earnings"].map((item) => (
+              {["My Content", "Analytics", "Earnings"].map((item) => (
                 <TouchableOpacity
                   key={item}
                   style={[styles.navItem, item === "Earnings" && styles.navItemActive]}

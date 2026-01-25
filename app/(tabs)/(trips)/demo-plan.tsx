@@ -332,10 +332,6 @@ export default function DemoPlanScreen() {
           <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
             <ChevronLeft size={24} color="#fff" />
           </TouchableOpacity>
-          <View style={styles.demoBadge}>
-            <Sparkles size={14} color="#F59E0B" />
-            <Text style={styles.demoBadgeText}>AI Generated Plan</Text>
-          </View>
         </View>
       </SafeAreaView>
 
@@ -361,7 +357,7 @@ export default function DemoPlanScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Your Itinerary</Text>
-            <TouchableOpacity style={styles.editButton}>
+            <TouchableOpacity style={styles.editButton} onPress={() => router.push('/(tabs)/(trips)/planner')}>
               <Edit3 size={16} color="#3B82F6" />
               <Text style={styles.editButtonText}>Customize</Text>
             </TouchableOpacity>
@@ -483,20 +479,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  demoBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  demoBadgeText: {
-    color: '#F59E0B',
-    fontSize: 12,
-    fontWeight: '600' as const,
-  },
+  
   content: {
     flex: 1,
     marginTop: 180,

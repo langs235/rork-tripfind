@@ -5,13 +5,13 @@ export default function CreatorLayout() {
   return (
     <Stack
       screenOptions={{
-        headerBackTitle: "Back",
+        headerShown: false,
       }}
     >
-      <Stack.Screen name="index" options={{ title: "Creator Dashboard" }} />
-      <Stack.Screen name="earnings" options={{ title: "Earnings" }} />
-      <Stack.Screen name="upload-trip" options={{ title: "Upload Trip" }} />
-      <Stack.Screen name="analytics" options={{ title: "Analytics" }} />
+      <Stack.Screen name="index" />
+      <Stack.Screen name="earnings" />
+      <Stack.Screen name="upload-trip" />
+      <Stack.Screen name="analytics" />
     </Stack>
   );
 }

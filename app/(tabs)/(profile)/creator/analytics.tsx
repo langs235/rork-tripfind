@@ -159,9 +159,7 @@ export default function AnalyticsScreen() {
   };
 
   const navigateTo = (screen: string) => {
-    if (screen === "dashboard") {
-      router.push("/(tabs)/(profile)/creator");
-    } else if (screen === "content" || screen === "mycontent") {
+    if (screen === "mycontent") {
       router.push("/(tabs)/(profile)/creator/upload-trip");
     } else if (screen === "earnings") {
       router.push("/(tabs)/(profile)/creator/earnings");
@@ -184,7 +182,7 @@ export default function AnalyticsScreen() {
               <ArrowLeft size={24} color="#fff" />
             </TouchableOpacity>
             <View style={styles.headerNav}>
-              {["Dashboard", "My Content", "Analytics", "Earnings"].map((item) => (
+              {["My Content", "Analytics", "Earnings"].map((item) => (
                 <TouchableOpacity
                   key={item}
                   style={[styles.navItem, item === "Analytics" && styles.navItemActive]}
