@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Compass, ChevronRight, ArrowLeft, X, User, Heart, Users, Baby, Info, Shield, Lock } from 'lucide-react-native';
+import { ChevronRight, ArrowLeft, X, User, Heart, Users, Baby, Info, Shield, Lock } from 'lucide-react-native';
+import { useUserPreferences, TravelPreferences } from '@/contexts/UserPreferencesContext';
 
-const TRIP_TYPES = [
+const TRIP_TYPES: { id: NonNullable<TravelPreferences['tripType']>; icon: typeof User; iconBg: string; title: string; description: string; tags: string[] }[] = [
   {
     id: 'solo',
     icon: User,
@@ -42,21 +43,34 @@ const TRIP_TYPES = [
 
 export default function TripTypeScreen() {
   const router = useRouter();
-  const [selectedType, setSelectedType] = useState<string | null>(null);
+  const { preferences, updatePreferences } = useUserPreferences();
+  const [selectedType, setSelectedType] = useState<TravelPreferences['tripType']>(preferences.tripType);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleContinue = () => {
-    console.log('Selected trip type:', selectedType);
-    router.push('/(onboarding)/complete');
+  const handleContinue = async () => {
+    setIsSaving(true);
+    console.log('[TripType] Saving selected trip type:', selectedType);
+    
+    try {
+      await updatePreferences({ tripType: selectedType });
+      console.log('[TripType] Preferences saved, navigating to complete');
+      router.push('/(onboarding)/complete');
+    } catch (error) {
+      console.error('[TripType] Error saving preferences:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSkip = () => {
+    console.log('[TripType] Skipping trip type selection');
     router.push('/(onboarding)/complete');
   };
 
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={['#F8F6FF', '#FFFFFF', '#F0EBFF']}
+        colors={['#F8F6FF', '#FFFFFF', '#F0EBFF'] as const}
         style={StyleSheet.absoluteFill}
       />
       
@@ -97,6 +111,7 @@ export default function TripTypeScreen() {
                   style={[styles.typeCard, isSelected && styles.typeCardSelected]}
                   onPress={() => setSelectedType(type.id)}
                   activeOpacity={0.7}
+                  testID={`trip-type-${type.id}`}
                 >
                   <View style={[styles.typeIcon, { backgroundColor: type.iconBg }]}>
                     <IconComponent size={26} color="#fff" />
@@ -160,12 +175,24 @@ export default function TripTypeScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity 
-            style={[styles.continueButton, !selectedType && styles.continueButtonDisabled]} 
+            style={[
+              styles.continueButton, 
+              !selectedType && styles.continueButtonDisabled,
+              isSaving && styles.continueButtonLoading
+            ]} 
             onPress={handleContinue}
             activeOpacity={0.8}
+            disabled={isSaving}
+            testID="continue-button"
           >
-            <Text style={styles.continueButtonText}>Continue</Text>
-            <ChevronRight size={18} color="#fff" />
+            {isSaving ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.continueButtonText}>Continue</Text>
+                <ChevronRight size={18} color="#fff" />
+              </>
+            )}
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -209,7 +236,7 @@ const styles = StyleSheet.create({
   },
   stepBadgeText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#6B4EFF',
   },
   closeButton: {
@@ -219,7 +246,7 @@ const styles = StyleSheet.create({
   skipHeaderText: {
     fontSize: 15,
     color: '#999',
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -232,7 +259,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 26,
-    fontWeight: '700',
+    fontWeight: '700' as const,
     color: '#1A1A1A',
     textAlign: 'center',
     marginBottom: 12,
@@ -279,7 +306,7 @@ const styles = StyleSheet.create({
   },
   typeTitle: {
     fontSize: 17,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#1A1A1A',
     marginBottom: 6,
   },
@@ -303,7 +330,7 @@ const styles = StyleSheet.create({
   tagText: {
     fontSize: 10,
     color: '#666',
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   selectedIndicator: {
     position: 'absolute',
@@ -334,7 +361,7 @@ const styles = StyleSheet.create({
   },
   infoTitle: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#6B4EFF',
     marginBottom: 4,
   },
@@ -356,7 +383,7 @@ const styles = StyleSheet.create({
   securityText: {
     fontSize: 13,
     color: '#10B981',
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   bottomBar: {
     flexDirection: 'row',
@@ -381,7 +408,7 @@ const styles = StyleSheet.create({
   backNavText: {
     fontSize: 15,
     color: '#666',
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   continueButton: {
     flexDirection: 'row',
@@ -395,9 +422,12 @@ const styles = StyleSheet.create({
   continueButtonDisabled: {
     opacity: 0.6,
   },
+  continueButtonLoading: {
+    paddingHorizontal: 32,
+  },
   continueButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '600' as const,
   },
 });

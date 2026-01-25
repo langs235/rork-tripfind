@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Compass, ChevronRight, ArrowLeft, X, DollarSign, Clock, Info } from 'lucide-react-native';
+import { useUserPreferences, TravelPreferences } from '@/contexts/UserPreferencesContext';
 
-const BUDGET_OPTIONS = [
+const BUDGET_OPTIONS: { id: TravelPreferences['budgetTier']; label: string; sublabel: string; value: number }[] = [
   { id: 'budget', label: '$500', sublabel: 'Budget', value: 500 },
   { id: 'moderate', label: '$1,500', sublabel: 'Moderate', value: 1500 },
   { id: 'premium', label: '$3,000', sublabel: 'Premium', value: 3000 },
@@ -45,16 +46,34 @@ const MATCHING_DESTINATIONS = [
 
 export default function BudgetDurationScreen() {
   const router = useRouter();
-  const [budgetValue, setBudgetValue] = useState(2000);
-  const [selectedBudget, setSelectedBudget] = useState('moderate');
-  const [selectedDuration, setSelectedDuration] = useState('week');
+  const { preferences, updatePreferences } = useUserPreferences();
+  
+  const [budgetValue, setBudgetValue] = useState(preferences.budget || 1500);
+  const [selectedBudget, setSelectedBudget] = useState<TravelPreferences['budgetTier']>(preferences.budgetTier || 'moderate');
+  const [selectedDuration, setSelectedDuration] = useState(preferences.duration || '7');
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleContinue = () => {
-    console.log('Budget & Duration:', { budget: budgetValue, duration: selectedDuration });
-    router.push('/(onboarding)/trip-type');
+  const handleContinue = async () => {
+    setIsSaving(true);
+    console.log('[BudgetDuration] Saving preferences:', { budget: budgetValue, budgetTier: selectedBudget, duration: selectedDuration });
+    
+    try {
+      await updatePreferences({ 
+        budget: budgetValue, 
+        budgetTier: selectedBudget,
+        duration: selectedDuration 
+      });
+      console.log('[BudgetDuration] Preferences saved, navigating to trip-type');
+      router.push('/(onboarding)/trip-type');
+    } catch (error) {
+      console.error('[BudgetDuration] Error saving preferences:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSkip = () => {
+    console.log('[BudgetDuration] Skipping budget/duration selection');
     router.push('/(onboarding)/trip-type');
   };
 
@@ -63,10 +82,20 @@ export default function BudgetDurationScreen() {
     setBudgetValue(option.value);
   };
 
+  const getBudgetLabel = () => {
+    switch (selectedBudget) {
+      case 'budget': return 'Budget friendly - Great for backpackers';
+      case 'moderate': return 'Mid range - Perfect for most destinations';
+      case 'premium': return 'Premium - Comfort and quality';
+      case 'luxury': return 'Luxury - Top-tier experiences';
+      default: return 'Mid range - Perfect for most destinations';
+    }
+  };
+
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={['#F8F6FF', '#FFFFFF', '#F0EBFF']}
+        colors={['#F8F6FF', '#FFFFFF', '#F0EBFF'] as const}
         style={StyleSheet.absoluteFill}
       />
       
@@ -113,12 +142,12 @@ export default function BudgetDurationScreen() {
 
             <View style={styles.budgetDisplay}>
               <Text style={styles.budgetAmount}>${budgetValue.toLocaleString()}</Text>
-              <Text style={styles.budgetLabel}>Mid range - Perfect for most destinations</Text>
+              <Text style={styles.budgetLabel}>{getBudgetLabel()}</Text>
             </View>
 
             <View style={styles.sliderContainer}>
               <View style={styles.sliderTrack}>
-                <View style={[styles.sliderFill, { width: `${(budgetValue / 6000) * 100}%` }]} />
+                <View style={[styles.sliderFill, { width: `${Math.min((budgetValue / 6000) * 100, 100)}%` }]} />
               </View>
               <View style={styles.sliderLabels}>
                 <Text style={styles.sliderLabel}>$500</Text>
@@ -138,6 +167,7 @@ export default function BudgetDurationScreen() {
                   ]}
                   onPress={() => handleBudgetSelect(option)}
                   activeOpacity={0.7}
+                  testID={`budget-${option.id}`}
                 >
                   <Text style={[
                     styles.budgetOptionLabel,
@@ -163,9 +193,11 @@ export default function BudgetDurationScreen() {
 
             <View style={styles.durationDisplay}>
               <Text style={styles.durationAmount}>
-                {DURATION_OPTIONS.find(d => d.id === selectedDuration)?.label || '7 days'}
+                {DURATION_OPTIONS.find(d => d.value === selectedDuration)?.label || '7 days'}
               </Text>
-              <Text style={styles.durationLabel}>Perfect for most trips</Text>
+              <Text style={styles.durationLabel}>
+                {DURATION_OPTIONS.find(d => d.value === selectedDuration)?.sublabel || 'Standard'}
+              </Text>
             </View>
 
             <View style={styles.durationOptions}>
@@ -174,18 +206,19 @@ export default function BudgetDurationScreen() {
                   key={option.id}
                   style={[
                     styles.durationOption,
-                    selectedDuration === option.id && styles.durationOptionSelected
+                    selectedDuration === option.value && styles.durationOptionSelected
                   ]}
-                  onPress={() => setSelectedDuration(option.id)}
+                  onPress={() => setSelectedDuration(option.value)}
                   activeOpacity={0.7}
+                  testID={`duration-${option.id}`}
                 >
                   <Text style={[
                     styles.durationOptionLabel,
-                    selectedDuration === option.id && styles.durationOptionLabelSelected
+                    selectedDuration === option.value && styles.durationOptionLabelSelected
                   ]}>{option.label}</Text>
                   <Text style={[
                     styles.durationOptionSublabel,
-                    selectedDuration === option.id && styles.durationOptionSublabelSelected
+                    selectedDuration === option.value && styles.durationOptionSublabelSelected
                   ]}>{option.sublabel}</Text>
                 </TouchableOpacity>
               ))}
@@ -222,12 +255,20 @@ export default function BudgetDurationScreen() {
           <Text style={styles.stepIndicator}>Step 2 of 4</Text>
 
           <TouchableOpacity 
-            style={styles.continueButton} 
+            style={[styles.continueButton, isSaving && styles.continueButtonLoading]} 
             onPress={handleContinue}
             activeOpacity={0.8}
+            disabled={isSaving}
+            testID="continue-button"
           >
-            <Text style={styles.continueButtonText}>Continue</Text>
-            <ChevronRight size={18} color="#fff" />
+            {isSaving ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.continueButtonText}>Continue</Text>
+                <ChevronRight size={18} color="#fff" />
+              </>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -314,7 +355,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: '700',
+    fontWeight: '700' as const,
     color: '#1A1A1A',
     textAlign: 'center',
     marginBottom: 8,
@@ -347,7 +388,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#1A1A1A',
   },
   cardSubtitle: {
@@ -370,7 +411,7 @@ const styles = StyleSheet.create({
   },
   budgetAmount: {
     fontSize: 42,
-    fontWeight: '700',
+    fontWeight: '700' as const,
     color: '#6B4EFF',
     marginBottom: 4,
   },
@@ -421,7 +462,7 @@ const styles = StyleSheet.create({
   },
   budgetOptionLabel: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#333',
     marginBottom: 2,
   },
@@ -441,7 +482,7 @@ const styles = StyleSheet.create({
   },
   durationAmount: {
     fontSize: 32,
-    fontWeight: '700',
+    fontWeight: '700' as const,
     color: '#6B4EFF',
     marginBottom: 4,
   },
@@ -469,7 +510,7 @@ const styles = StyleSheet.create({
   },
   durationOptionLabel: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#333',
     marginBottom: 2,
     textAlign: 'center',
@@ -490,7 +531,7 @@ const styles = StyleSheet.create({
   },
   matchingSectionTitle: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#1A1A1A',
     marginBottom: 12,
   },
@@ -519,7 +560,7 @@ const styles = StyleSheet.create({
   },
   destinationName: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#1A1A1A',
     marginBottom: 2,
   },
@@ -529,7 +570,7 @@ const styles = StyleSheet.create({
   },
   destinationPrice: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '700' as const,
     color: '#6B4EFF',
     paddingHorizontal: 10,
     paddingBottom: 10,
@@ -557,7 +598,7 @@ const styles = StyleSheet.create({
   backNavText: {
     fontSize: 15,
     color: '#666',
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   stepIndicator: {
     fontSize: 13,
@@ -572,10 +613,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     borderRadius: 12,
   },
+  continueButtonLoading: {
+    paddingHorizontal: 32,
+  },
   continueButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '600' as const,
   },
   skipButton: {
     alignItems: 'center',

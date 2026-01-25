@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Compass, Mountain, Waves, Landmark, Moon, Utensils, TreePine, Heart, Building2, Crown, Camera, Umbrella, ShoppingBag, ChevronRight, ArrowLeft, X } from 'lucide-react-native';
+import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 
 const TRAVEL_STYLES = [
   {
@@ -106,7 +107,9 @@ const TRAVEL_STYLES = [
 
 export default function TravelStyleScreen() {
   const router = useRouter();
-  const [selectedStyles, setSelectedStyles] = useState<string[]>([]);
+  const { preferences, updatePreferences } = useUserPreferences();
+  const [selectedStyles, setSelectedStyles] = useState<string[]>(preferences.travelStyles || []);
+  const [isSaving, setIsSaving] = useState(false);
 
   const toggleStyle = (styleId: string) => {
     setSelectedStyles(prev => 
@@ -116,19 +119,30 @@ export default function TravelStyleScreen() {
     );
   };
 
-  const handleContinue = () => {
-    console.log('Selected travel styles:', selectedStyles);
-    router.push('/(onboarding)/budget-duration');
+  const handleContinue = async () => {
+    setIsSaving(true);
+    console.log('[TravelStyle] Saving selected styles:', selectedStyles);
+    
+    try {
+      await updatePreferences({ travelStyles: selectedStyles });
+      console.log('[TravelStyle] Preferences saved, navigating to budget-duration');
+      router.push('/(onboarding)/budget-duration');
+    } catch (error) {
+      console.error('[TravelStyle] Error saving preferences:', error);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSkip = () => {
+    console.log('[TravelStyle] Skipping travel style selection');
     router.push('/(onboarding)/budget-duration');
   };
 
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={['#F8F6FF', '#FFFFFF', '#F0EBFF']}
+        colors={['#F8F6FF', '#FFFFFF', '#F0EBFF'] as const}
         style={StyleSheet.absoluteFill}
       />
       
@@ -148,6 +162,16 @@ export default function TravelStyleScreen() {
           <TouchableOpacity style={styles.closeButton} onPress={handleSkip}>
             <X size={20} color="#333" />
           </TouchableOpacity>
+        </View>
+
+        <View style={styles.progressContainer}>
+          <View style={styles.progressSteps}>
+            <View style={[styles.progressDot, styles.progressDotActive]} />
+            <View style={styles.progressDot} />
+            <View style={styles.progressDot} />
+            <View style={styles.progressDot} />
+          </View>
+          <Text style={styles.progressLabel}>Step 1 of 4</Text>
         </View>
 
         <ScrollView 
@@ -172,6 +196,7 @@ export default function TravelStyleScreen() {
                   style={[styles.styleCard, isSelected && styles.styleCardSelected]}
                   onPress={() => toggleStyle(style.id)}
                   activeOpacity={0.7}
+                  testID={`style-${style.id}`}
                 >
                   <View style={[styles.styleIcon, { backgroundColor: style.iconBg }]}>
                     <IconComponent size={22} color="#fff" />
@@ -220,12 +245,24 @@ export default function TravelStyleScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity 
-            style={[styles.continueButton, selectedStyles.length === 0 && styles.continueButtonDisabled]} 
+            style={[
+              styles.continueButton, 
+              selectedStyles.length === 0 && styles.continueButtonDisabled,
+              isSaving && styles.continueButtonLoading
+            ]} 
             onPress={handleContinue}
             activeOpacity={0.8}
+            disabled={isSaving}
+            testID="continue-button"
           >
-            <Text style={styles.continueButtonText}>Continue</Text>
-            <ChevronRight size={18} color="#fff" />
+            {isSaving ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.continueButtonText}>Continue</Text>
+                <ChevronRight size={18} color="#fff" />
+              </>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -280,7 +317,7 @@ const styles = StyleSheet.create({
   },
   logoText: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '700' as const,
     color: '#1A1A1A',
   },
   closeButton: {
@@ -296,6 +333,30 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
+  progressContainer: {
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginBottom: 8,
+  },
+  progressSteps: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 6,
+  },
+  progressDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E0D9FF',
+  },
+  progressDotActive: {
+    backgroundColor: '#6B4EFF',
+    width: 24,
+  },
+  progressLabel: {
+    fontSize: 13,
+    color: '#999',
+  },
   scrollContent: {
     paddingHorizontal: 20,
     paddingBottom: 20,
@@ -307,7 +368,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 26,
-    fontWeight: '700',
+    fontWeight: '700' as const,
     color: '#1A1A1A',
     textAlign: 'center',
     marginBottom: 12,
@@ -353,7 +414,7 @@ const styles = StyleSheet.create({
   },
   styleTitle: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '600' as const,
     color: '#1A1A1A',
     marginBottom: 4,
   },
@@ -377,7 +438,7 @@ const styles = StyleSheet.create({
   tagText: {
     fontSize: 10,
     color: '#666',
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   selectedBadge: {
     position: 'absolute',
@@ -392,7 +453,7 @@ const styles = StyleSheet.create({
   selectedBadgeText: {
     color: '#fff',
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '700' as const,
   },
   selectionInfo: {
     alignItems: 'center',
@@ -402,7 +463,7 @@ const styles = StyleSheet.create({
   selectionText: {
     fontSize: 14,
     color: '#6B4EFF',
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   bottomBar: {
     flexDirection: 'row',
@@ -427,7 +488,7 @@ const styles = StyleSheet.create({
   backNavText: {
     fontSize: 15,
     color: '#666',
-    fontWeight: '500',
+    fontWeight: '500' as const,
   },
   continueButton: {
     flexDirection: 'row',
@@ -441,10 +502,13 @@ const styles = StyleSheet.create({
   continueButtonDisabled: {
     opacity: 0.6,
   },
+  continueButtonLoading: {
+    paddingHorizontal: 32,
+  },
   continueButtonText: {
     color: '#fff',
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '600' as const,
   },
   skipButton: {
     alignItems: 'center',

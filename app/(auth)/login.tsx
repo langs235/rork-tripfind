@@ -1,9 +1,9 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, TextInput, ScrollView, Image, KeyboardAvoidingView, Platform, Animated, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Compass, Mail, Lock, Eye, EyeOff, Check, ArrowLeft, AlertCircle } from 'lucide-react-native';
+import { Compass, Mail, Lock, Eye, EyeOff, Check, ArrowLeft, AlertCircle, CheckCircle } from 'lucide-react-native';
 import { useAuth } from '@/contexts/AuthContext';
 
 const BENEFITS = [
@@ -12,80 +12,176 @@ const BENEFITS = [
   { icon: Check, text: 'Manage Your Trips', description: 'View and edit your itineraries, track budgets, and share plans.' },
 ];
 
+const validateEmail = (email: string): { valid: boolean; message?: string } => {
+  if (!email.trim()) {
+    return { valid: false, message: 'Email is required' };
+  }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    return { valid: false, message: 'Please enter a valid email address' };
+  }
+  return { valid: true };
+};
+
+const validatePassword = (password: string): { valid: boolean; message?: string } => {
+  if (!password) {
+    return { valid: false, message: 'Password is required' };
+  }
+  if (password.length < 6) {
+    return { valid: false, message: 'Password must be at least 6 characters' };
+  }
+  return { valid: true };
+};
+
 export default function LoginScreen() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { loginWithCredentials, hasCompletedOnboarding } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [touched, setTouched] = useState<{ email: boolean; password: boolean }>({ email: false, password: false });
   
   const shakeAnimation = useRef(new Animated.Value(0)).current;
   const buttonScale = useRef(new Animated.Value(1)).current;
 
-  const isFormValid = email.trim().length > 0 && password.length > 0;
+  const isFormValid = email.trim().length > 0 && password.length >= 6;
 
-  const shake = () => {
+  const shake = useCallback(() => {
     Animated.sequence([
       Animated.timing(shakeAnimation, { toValue: 10, duration: 50, useNativeDriver: true }),
       Animated.timing(shakeAnimation, { toValue: -10, duration: 50, useNativeDriver: true }),
       Animated.timing(shakeAnimation, { toValue: 10, duration: 50, useNativeDriver: true }),
       Animated.timing(shakeAnimation, { toValue: 0, duration: 50, useNativeDriver: true }),
     ]).start();
-  };
+  }, [shakeAnimation]);
 
-  const animateButtonPress = () => {
+  const animateButtonPress = useCallback(() => {
     Animated.sequence([
       Animated.timing(buttonScale, { toValue: 0.97, duration: 100, useNativeDriver: true }),
       Animated.timing(buttonScale, { toValue: 1, duration: 100, useNativeDriver: true }),
     ]).start();
-  };
+  }, [buttonScale]);
+
+  const validateField = useCallback((field: 'email' | 'password', value: string) => {
+    if (field === 'email') {
+      const result = validateEmail(value);
+      setFieldErrors(prev => ({ ...prev, email: result.valid ? undefined : result.message }));
+    } else {
+      const result = validatePassword(value);
+      setFieldErrors(prev => ({ ...prev, password: result.valid ? undefined : result.message }));
+    }
+  }, []);
+
+  const handleBlur = useCallback((field: 'email' | 'password') => {
+    setTouched(prev => ({ ...prev, [field]: true }));
+    if (field === 'email') {
+      validateField('email', email);
+    } else {
+      validateField('password', password);
+    }
+  }, [email, password, validateField]);
 
   const handleLogin = async () => {
     if (!isFormValid) return;
     
     setError('');
+    setFieldErrors({});
     animateButtonPress();
+    
+    const emailValidation = validateEmail(email);
+    const passwordValidation = validatePassword(password);
+    
+    if (!emailValidation.valid || !passwordValidation.valid) {
+      setFieldErrors({
+        email: emailValidation.valid ? undefined : emailValidation.message,
+        password: passwordValidation.valid ? undefined : passwordValidation.message,
+      });
+      shake();
+      return;
+    }
+    
     setIsLoading(true);
+    console.log('[Login] Attempting login with:', { email, rememberMe });
     
-    console.log('Login attempt with:', { email, rememberMe });
-    
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      setError('Please enter a valid email address');
+    try {
+      const response = await loginWithCredentials(email.trim(), password);
+      
+      if (response.success) {
+        console.log('[Login] Login successful, navigating...');
+        if (hasCompletedOnboarding) {
+          router.replace('/(tabs)/(discover)');
+        } else {
+          router.replace('/(tabs)/(discover)');
+        }
+      } else {
+        console.log('[Login] Login failed:', response.error);
+        setError(response.error || 'Login failed. Please try again.');
+        shake();
+      }
+    } catch (err) {
+      console.error('[Login] Unexpected error:', err);
+      setError('An unexpected error occurred. Please try again.');
       shake();
+    } finally {
       setIsLoading(false);
-      return;
     }
-    
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters');
-      shake();
-      setIsLoading(false);
-      return;
-    }
-    
-    await login();
-    router.replace('/(tabs)/(discover)');
   };
 
   const handleSocialLogin = async (provider: string) => {
     setError('');
     setIsLoading(true);
-    console.log(`Social login with ${provider}`);
+    console.log(`[Login] Social login with ${provider}`);
     
     await new Promise(resolve => setTimeout(resolve, 1000));
     
-    await login();
-    router.replace('/(tabs)/(discover)');
+    const response = await loginWithCredentials(`${provider.toLowerCase()}@example.com`, 'socialauth123');
+    
+    if (response.success) {
+      if (hasCompletedOnboarding) {
+        router.replace('/(tabs)/(discover)');
+      } else {
+        router.replace('/(tabs)/(discover)');
+      }
+    } else {
+      setError('Social login failed. Please try again.');
+      setIsLoading(false);
+    }
   };
 
-  const clearError = () => {
+  const clearError = useCallback(() => {
     if (error) setError('');
+  }, [error]);
+
+  const handleEmailChange = useCallback((text: string) => {
+    setEmail(text);
+    clearError();
+    if (touched.email) {
+      validateField('email', text);
+    }
+  }, [touched.email, clearError, validateField]);
+
+  const handlePasswordChange = useCallback((text: string) => {
+    setPassword(text);
+    clearError();
+    if (touched.password) {
+      validateField('password', text);
+    }
+  }, [touched.password, clearError, validateField]);
+
+  const getEmailInputStyle = () => {
+    if (touched.email && fieldErrors.email) return styles.inputError;
+    if (touched.email && !fieldErrors.email && email.length > 0) return styles.inputSuccess;
+    return {};
+  };
+
+  const getPasswordInputStyle = () => {
+    if (touched.password && fieldErrors.password) return styles.inputError;
+    if (touched.password && !fieldErrors.password && password.length >= 6) return styles.inputSuccess;
+    return {};
   };
 
   return (
@@ -217,33 +313,41 @@ export default function LoginScreen() {
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Email Address</Text>
-              <View style={[styles.inputWrapper, error && email.length > 0 && styles.inputError]}>
-                <Mail size={18} color="#999" style={styles.inputIcon} />
+              <View style={[styles.inputWrapper, getEmailInputStyle()]}>
+                <Mail size={18} color={touched.email && fieldErrors.email ? '#DC2626' : '#999'} style={styles.inputIcon} />
                 <TextInput
                   style={styles.textInput}
                   placeholder="you@example.com"
                   placeholderTextColor="#999"
                   value={email}
-                  onChangeText={(text) => { setEmail(text); clearError(); }}
+                  onChangeText={handleEmailChange}
+                  onBlur={() => handleBlur('email')}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
                   editable={!isLoading}
                   testID="email-input"
                 />
+                {touched.email && !fieldErrors.email && email.length > 0 && (
+                  <CheckCircle size={18} color="#10B981" />
+                )}
               </View>
+              {touched.email && fieldErrors.email && (
+                <Text style={styles.fieldErrorText}>{fieldErrors.email}</Text>
+              )}
             </View>
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Password</Text>
-              <View style={[styles.inputWrapper, error && password.length > 0 && styles.inputError]}>
-                <Lock size={18} color="#999" style={styles.inputIcon} />
+              <View style={[styles.inputWrapper, getPasswordInputStyle()]}>
+                <Lock size={18} color={touched.password && fieldErrors.password ? '#DC2626' : '#999'} style={styles.inputIcon} />
                 <TextInput
                   style={styles.textInput}
                   placeholder="Enter your password"
                   placeholderTextColor="#999"
                   value={password}
-                  onChangeText={(text) => { setPassword(text); clearError(); }}
+                  onChangeText={handlePasswordChange}
+                  onBlur={() => handleBlur('password')}
                   secureTextEntry={!showPassword}
                   editable={!isLoading}
                   testID="password-input"
@@ -256,6 +360,9 @@ export default function LoginScreen() {
                   {showPassword ? <EyeOff size={18} color="#999" /> : <Eye size={18} color="#999" />}
                 </TouchableOpacity>
               </View>
+              {touched.password && fieldErrors.password && (
+                <Text style={styles.fieldErrorText}>{fieldErrors.password}</Text>
+              )}
             </View>
 
             <View style={styles.optionsRow}>
@@ -569,6 +676,10 @@ const styles = StyleSheet.create({
     borderColor: '#F87171',
     backgroundColor: '#FEF2F2',
   },
+  inputSuccess: {
+    borderColor: '#10B981',
+    backgroundColor: '#F0FDF4',
+  },
   inputIcon: {
     marginRight: 10,
   },
@@ -580,6 +691,12 @@ const styles = StyleSheet.create({
   },
   eyeButton: {
     padding: 6,
+  },
+  fieldErrorText: {
+    fontSize: 12,
+    color: '#DC2626',
+    marginTop: 6,
+    marginLeft: 4,
   },
   optionsRow: {
     flexDirection: 'row',

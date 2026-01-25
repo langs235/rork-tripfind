@@ -1,9 +1,9 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useCallback } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, TextInput, ScrollView, Image, KeyboardAvoidingView, Platform, Animated, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Compass, User, Mail, Lock, Eye, EyeOff, Check, ArrowLeft, Sparkles, Users, MapPin, AlertCircle } from 'lucide-react-native';
+import { Compass, User, Mail, Lock, Eye, EyeOff, Check, ArrowLeft, Sparkles, Users, MapPin, AlertCircle, CheckCircle } from 'lucide-react-native';
 import { useAuth } from '@/contexts/AuthContext';
 
 const BENEFITS = [
@@ -12,9 +12,43 @@ const BENEFITS = [
   { icon: MapPin, title: 'Complete Planning', description: 'Book everything from hotels to activities in one place.' },
 ];
 
+const validateEmail = (email: string): { valid: boolean; message?: string } => {
+  if (!email.trim()) {
+    return { valid: false, message: 'Email is required' };
+  }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    return { valid: false, message: 'Please enter a valid email address' };
+  }
+  return { valid: true };
+};
+
+const validatePassword = (password: string): { valid: boolean; message?: string } => {
+  if (!password) {
+    return { valid: false, message: 'Password is required' };
+  }
+  if (password.length < 8) {
+    return { valid: false, message: 'Password must be at least 8 characters' };
+  }
+  if (!/[a-zA-Z]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one letter' };
+  }
+  if (!/[0-9]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one number' };
+  }
+  return { valid: true };
+};
+
+const validateName = (name: string): { valid: boolean; message?: string } => {
+  if (name.trim() && name.trim().length < 2) {
+    return { valid: false, message: 'Name must be at least 2 characters' };
+  }
+  return { valid: true };
+};
+
 export default function RegisterScreen() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { registerWithCredentials } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,81 +56,151 @@ export default function RegisterScreen() {
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; password?: string }>({});
+  const [touched, setTouched] = useState<{ name: boolean; email: boolean; password: boolean }>({ 
+    name: false, 
+    email: false, 
+    password: false 
+  });
 
   const shakeAnimation = useRef(new Animated.Value(0)).current;
   const buttonScale = useRef(new Animated.Value(1)).current;
 
-  const isFormValid = email.trim().length > 0 && password.length > 0 && agreeTerms;
+  const isFormValid = email.trim().length > 0 && password.length >= 8 && agreeTerms && 
+    /[a-zA-Z]/.test(password) && /[0-9]/.test(password);
 
-  const shake = () => {
+  const shake = useCallback(() => {
     Animated.sequence([
       Animated.timing(shakeAnimation, { toValue: 10, duration: 50, useNativeDriver: true }),
       Animated.timing(shakeAnimation, { toValue: -10, duration: 50, useNativeDriver: true }),
       Animated.timing(shakeAnimation, { toValue: 10, duration: 50, useNativeDriver: true }),
       Animated.timing(shakeAnimation, { toValue: 0, duration: 50, useNativeDriver: true }),
     ]).start();
-  };
+  }, [shakeAnimation]);
 
-  const animateButtonPress = () => {
+  const animateButtonPress = useCallback(() => {
     Animated.sequence([
       Animated.timing(buttonScale, { toValue: 0.97, duration: 100, useNativeDriver: true }),
       Animated.timing(buttonScale, { toValue: 1, duration: 100, useNativeDriver: true }),
     ]).start();
-  };
+  }, [buttonScale]);
+
+  const validateField = useCallback((field: 'name' | 'email' | 'password', value: string) => {
+    if (field === 'name') {
+      const result = validateName(value);
+      setFieldErrors(prev => ({ ...prev, name: result.valid ? undefined : result.message }));
+    } else if (field === 'email') {
+      const result = validateEmail(value);
+      setFieldErrors(prev => ({ ...prev, email: result.valid ? undefined : result.message }));
+    } else {
+      const result = validatePassword(value);
+      setFieldErrors(prev => ({ ...prev, password: result.valid ? undefined : result.message }));
+    }
+  }, []);
+
+  const handleBlur = useCallback((field: 'name' | 'email' | 'password') => {
+    setTouched(prev => ({ ...prev, [field]: true }));
+    if (field === 'name') {
+      validateField('name', fullName);
+    } else if (field === 'email') {
+      validateField('email', email);
+    } else {
+      validateField('password', password);
+    }
+  }, [fullName, email, password, validateField]);
 
   const handleRegister = async () => {
     if (!isFormValid) return;
 
     setError('');
+    setFieldErrors({});
     animateButtonPress();
+
+    const nameValidation = validateName(fullName);
+    const emailValidation = validateEmail(email);
+    const passwordValidation = validatePassword(password);
+
+    if (!nameValidation.valid || !emailValidation.valid || !passwordValidation.valid) {
+      setFieldErrors({
+        name: nameValidation.valid ? undefined : nameValidation.message,
+        email: emailValidation.valid ? undefined : emailValidation.message,
+        password: passwordValidation.valid ? undefined : passwordValidation.message,
+      });
+      shake();
+      return;
+    }
+
     setIsLoading(true);
-    
-    console.log('Register attempt with:', { fullName, email });
+    console.log('[Register] Attempting registration with:', { fullName, email });
 
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    try {
+      const response = await registerWithCredentials(email.trim(), password, fullName.trim() || undefined);
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      setError('Please enter a valid email address');
+      if (response.success) {
+        console.log('[Register] Registration successful, navigating to onboarding...');
+        router.replace('/(onboarding)/travel-style');
+      } else {
+        console.log('[Register] Registration failed:', response.error);
+        setError(response.error || 'Registration failed. Please try again.');
+        shake();
+      }
+    } catch (err) {
+      console.error('[Register] Unexpected error:', err);
+      setError('An unexpected error occurred. Please try again.');
       shake();
+    } finally {
       setIsLoading(false);
-      return;
     }
-
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters');
-      shake();
-      setIsLoading(false);
-      return;
-    }
-
-    const hasLetter = /[a-zA-Z]/.test(password);
-    const hasNumber = /[0-9]/.test(password);
-    if (!hasLetter || !hasNumber) {
-      setError('Password must contain both letters and numbers');
-      shake();
-      setIsLoading(false);
-      return;
-    }
-
-    await login();
-    router.replace('/(onboarding)/travel-style');
   };
 
   const handleSocialRegister = async (provider: string) => {
     setError('');
     setIsLoading(true);
-    console.log(`Social register with ${provider}`);
+    console.log(`[Register] Social register with ${provider}`);
 
     await new Promise(resolve => setTimeout(resolve, 1000));
 
-    await login();
-    router.replace('/(onboarding)/travel-style');
+    const response = await registerWithCredentials(
+      `${provider.toLowerCase()}_${Date.now()}@example.com`, 
+      'socialauth123!',
+      `${provider} User`
+    );
+
+    if (response.success) {
+      router.replace('/(onboarding)/travel-style');
+    } else {
+      setError('Social registration failed. Please try again.');
+      setIsLoading(false);
+    }
   };
 
-  const clearError = () => {
+  const clearError = useCallback(() => {
     if (error) setError('');
-  };
+  }, [error]);
+
+  const handleNameChange = useCallback((text: string) => {
+    setFullName(text);
+    clearError();
+    if (touched.name) {
+      validateField('name', text);
+    }
+  }, [touched.name, clearError, validateField]);
+
+  const handleEmailChange = useCallback((text: string) => {
+    setEmail(text);
+    clearError();
+    if (touched.email) {
+      validateField('email', text);
+    }
+  }, [touched.email, clearError, validateField]);
+
+  const handlePasswordChange = useCallback((text: string) => {
+    setPassword(text);
+    clearError();
+    if (touched.password) {
+      validateField('password', text);
+    }
+  }, [touched.password, clearError, validateField]);
 
   const getPasswordStrength = () => {
     if (password.length === 0) return { level: 0, text: '', color: '#E5E5E5' };
@@ -115,6 +219,24 @@ export default function RegisterScreen() {
   };
 
   const passwordStrength = getPasswordStrength();
+
+  const getNameInputStyle = () => {
+    if (touched.name && fieldErrors.name) return styles.inputError;
+    if (touched.name && !fieldErrors.name && fullName.length >= 2) return styles.inputSuccess;
+    return {};
+  };
+
+  const getEmailInputStyle = () => {
+    if (touched.email && fieldErrors.email) return styles.inputError;
+    if (touched.email && !fieldErrors.email && email.length > 0) return styles.inputSuccess;
+    return {};
+  };
+
+  const getPasswordInputStyle = () => {
+    if (touched.password && fieldErrors.password) return styles.inputError;
+    if (touched.password && !fieldErrors.password && passwordStrength.level >= 3) return styles.inputSuccess;
+    return {};
+  };
 
   return (
     <View style={styles.container}>
@@ -216,50 +338,65 @@ export default function RegisterScreen() {
 
             <View style={styles.inputGroup}>
               <Text style={styles.inputLabel}>Full Name <Text style={styles.optionalLabel}>(optional)</Text></Text>
-              <View style={styles.inputWrapper}>
-                <User size={18} color="#999" style={styles.inputIcon} />
+              <View style={[styles.inputWrapper, getNameInputStyle()]}>
+                <User size={18} color={touched.name && fieldErrors.name ? '#DC2626' : '#999'} style={styles.inputIcon} />
                 <TextInput
                   style={styles.textInput}
                   placeholder="Enter your full name"
                   placeholderTextColor="#999"
                   value={fullName}
-                  onChangeText={setFullName}
+                  onChangeText={handleNameChange}
+                  onBlur={() => handleBlur('name')}
                   autoCapitalize="words"
                   editable={!isLoading}
                   testID="fullname-input"
                 />
+                {touched.name && !fieldErrors.name && fullName.length >= 2 && (
+                  <CheckCircle size={18} color="#10B981" />
+                )}
               </View>
+              {touched.name && fieldErrors.name && (
+                <Text style={styles.fieldErrorText}>{fieldErrors.name}</Text>
+              )}
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Email Address</Text>
-              <View style={[styles.inputWrapper, error && email.length > 0 && styles.inputError]}>
-                <Mail size={18} color="#999" style={styles.inputIcon} />
+              <Text style={styles.inputLabel}>Email Address <Text style={styles.requiredLabel}>*</Text></Text>
+              <View style={[styles.inputWrapper, getEmailInputStyle()]}>
+                <Mail size={18} color={touched.email && fieldErrors.email ? '#DC2626' : '#999'} style={styles.inputIcon} />
                 <TextInput
                   style={styles.textInput}
                   placeholder="you@example.com"
                   placeholderTextColor="#999"
                   value={email}
-                  onChangeText={(text) => { setEmail(text); clearError(); }}
+                  onChangeText={handleEmailChange}
+                  onBlur={() => handleBlur('email')}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
                   editable={!isLoading}
                   testID="email-input"
                 />
+                {touched.email && !fieldErrors.email && email.length > 0 && (
+                  <CheckCircle size={18} color="#10B981" />
+                )}
               </View>
+              {touched.email && fieldErrors.email && (
+                <Text style={styles.fieldErrorText}>{fieldErrors.email}</Text>
+              )}
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Password</Text>
-              <View style={[styles.inputWrapper, error && password.length > 0 && styles.inputError]}>
-                <Lock size={18} color="#999" style={styles.inputIcon} />
+              <Text style={styles.inputLabel}>Password <Text style={styles.requiredLabel}>*</Text></Text>
+              <View style={[styles.inputWrapper, getPasswordInputStyle()]}>
+                <Lock size={18} color={touched.password && fieldErrors.password ? '#DC2626' : '#999'} style={styles.inputIcon} />
                 <TextInput
                   style={styles.textInput}
                   placeholder="Create a strong password"
                   placeholderTextColor="#999"
                   value={password}
-                  onChangeText={(text) => { setPassword(text); clearError(); }}
+                  onChangeText={handlePasswordChange}
+                  onBlur={() => handleBlur('password')}
                   secureTextEntry={!showPassword}
                   editable={!isLoading}
                   testID="password-input"
@@ -292,7 +429,11 @@ export default function RegisterScreen() {
                 </View>
               )}
               
-              <Text style={styles.passwordHint}>Must be at least 8 characters with letters and numbers</Text>
+              {touched.password && fieldErrors.password ? (
+                <Text style={styles.fieldErrorText}>{fieldErrors.password}</Text>
+              ) : (
+                <Text style={styles.passwordHint}>Must be at least 8 characters with letters and numbers</Text>
+              )}
             </View>
 
             <TouchableOpacity 
@@ -580,6 +721,11 @@ const styles = StyleSheet.create({
     fontWeight: '400' as const,
     color: '#999',
   },
+  requiredLabel: {
+    fontSize: 12,
+    fontWeight: '400' as const,
+    color: '#DC2626',
+  },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -593,6 +739,10 @@ const styles = StyleSheet.create({
     borderColor: '#F87171',
     backgroundColor: '#FEF2F2',
   },
+  inputSuccess: {
+    borderColor: '#10B981',
+    backgroundColor: '#F0FDF4',
+  },
   inputIcon: {
     marginRight: 10,
   },
@@ -604,6 +754,12 @@ const styles = StyleSheet.create({
   },
   eyeButton: {
     padding: 6,
+  },
+  fieldErrorText: {
+    fontSize: 12,
+    color: '#DC2626',
+    marginTop: 6,
+    marginLeft: 4,
   },
   passwordStrengthContainer: {
     flexDirection: 'row',
