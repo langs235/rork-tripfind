@@ -4,6 +4,7 @@ import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState, useRef } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
 import { View, StyleSheet, Animated } from "react-native";
 import { Compass } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -198,8 +199,10 @@ export default function RootLayout() {
     <QueryClientProvider client={queryClient}>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <AuthProvider>
-          <RootLayoutNav />
-          {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+          <UserPreferencesProvider>
+            <RootLayoutNav />
+            {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+          </UserPreferencesProvider>
         </AuthProvider>
       </GestureHandlerRootView>
     </QueryClientProvider>

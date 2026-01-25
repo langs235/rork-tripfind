@@ -1,133 +1,27 @@
-import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, Easing } from "react-native";
+import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, Easing, ActivityIndicator } from "react-native";
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { X, Star, Heart, RotateCcw, Zap, Share2, SlidersHorizontal, Bookmark, Compass, Film, MapPin, Calendar, MessageCircle, User, Crown } from "lucide-react-native";
-import { useState, useRef, useCallback, useEffect } from "react";
+import { X, Star, Heart, RotateCcw, Zap, Share2, SlidersHorizontal, Bookmark, Compass, Film, MapPin, Calendar, MessageCircle, User, Crown, RefreshCw, AlertCircle, Sparkles } from "lucide-react-native";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import * as Haptics from 'expo-haptics';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useUserPreferences } from '@/contexts/UserPreferencesContext';
+import { 
+  fetchPersonalizedRecommendations, 
+  refreshRecommendations, 
+  getMatchScoreLabel,
+  PersonalizedDestination 
+} from '@/services/aiPersonalizationService';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
-
-interface Destination {
-  id: string;
-  name: string;
-  image: string;
-  thumbnails: string[];
-  rating: number;
-  trending: boolean;
-  tags: { icon: string; label: string }[];
-  budget: string;
-  bestTime: string;
-  duration: string;
-  description: string;
-}
-
-const DEMO_DESTINATIONS: Destination[] = [
-  {
-    id: 'santorini',
-    name: 'Santorini, Greece',
-    image: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800',
-    thumbnails: [
-      'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=200',
-      'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=200',
-    ],
-    rating: 4.5,
-    trending: true,
-    tags: [
-      { icon: '🇬🇷', label: 'Greek Paradise' },
-      { icon: '📸', label: 'Photography' },
-      { icon: '💕', label: 'Romantic' },
-    ],
-    budget: '$$$',
-    bestTime: 'Apr-Oct',
-    duration: '4-8 days',
-    description: 'Experience the iconic white-washed buildings, stunning sunsets, and crystal-clear waters. Perfect for couples seeking romance in a picturesque setting.',
-  },
-  {
-    id: 'tokyo',
-    name: 'Tokyo, Japan',
-    image: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800',
-    thumbnails: [
-      'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?w=200',
-      'https://images.unsplash.com/photo-1536098561742-ca998e48cbcc?w=200',
-    ],
-    rating: 4.8,
-    trending: true,
-    tags: [
-      { icon: '🇯🇵', label: 'Japan Culture' },
-      { icon: '🍜', label: 'Food Heaven' },
-      { icon: '🏙️', label: 'Urban Explorer' },
-    ],
-    budget: '$$',
-    bestTime: 'Mar-May',
-    duration: '7-14 days',
-    description: 'Dive into a captivating blend of ancient traditions and cutting-edge technology. From serene temples to neon-lit streets, Tokyo offers endless discovery.',
-  },
-  {
-    id: 'bali',
-    name: 'Bali, Indonesia',
-    image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800',
-    thumbnails: [
-      'https://images.unsplash.com/photo-1555400038-63f5ba517a47?w=200',
-      'https://images.unsplash.com/photo-1544644181-1484b3fdfc62?w=200',
-    ],
-    rating: 4.6,
-    trending: false,
-    tags: [
-      { icon: '🧘', label: 'Wellness' },
-      { icon: '🌴', label: 'Tropical' },
-      { icon: '💰', label: 'Budget Friendly' },
-    ],
-    budget: '$',
-    bestTime: 'Apr-Oct',
-    duration: '10-14 days',
-    description: 'Find your zen among lush rice terraces, sacred temples, and pristine beaches. Bali is the ultimate destination for relaxation and spiritual renewal.',
-  },
-  {
-    id: 'iceland',
-    name: 'Reykjavik, Iceland',
-    image: 'https://images.unsplash.com/photo-1504893524553-b855bce32c67?w=800',
-    thumbnails: [
-      'https://images.unsplash.com/photo-1520769945061-0a448c463865?w=200',
-      'https://images.unsplash.com/photo-1509225770129-fbcf8a696c0b?w=200',
-    ],
-    rating: 4.7,
-    trending: true,
-    tags: [
-      { icon: '🌌', label: 'Northern Lights' },
-      { icon: '🏔️', label: 'Adventure' },
-      { icon: '♨️', label: 'Hot Springs' },
-    ],
-    budget: '$$$$',
-    bestTime: 'Sep-Mar',
-    duration: '5-10 days',
-    description: 'Witness otherworldly landscapes of glaciers, volcanoes, and geysers. Chase the Northern Lights and soak in geothermal hot springs.',
-  },
-  {
-    id: 'marrakech',
-    name: 'Marrakech, Morocco',
-    image: 'https://images.unsplash.com/photo-1597212618440-806262de4f6b?w=800',
-    thumbnails: [
-      'https://images.unsplash.com/photo-1539020140153-e479b8c22e70?w=200',
-      'https://images.unsplash.com/photo-1518976024611-28bf4b48222e?w=200',
-    ],
-    rating: 4.4,
-    trending: false,
-    tags: [
-      { icon: '🕌', label: 'Cultural' },
-      { icon: '🛍️', label: 'Shopping' },
-      { icon: '🍵', label: 'Local Cuisine' },
-    ],
-    budget: '$$',
-    bestTime: 'Mar-May',
-    duration: '4-7 days',
-    description: 'Lose yourself in vibrant souks, stunning palaces, and aromatic gardens. Marrakech is a sensory feast of colors, sounds, and flavors.',
-  },
-];
 
 export default function SwipeDiscoverScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const { preferences, userActions, recordUserAction, getLikedTags, getDislikedTags, isLoading: prefsLoading } = useUserPreferences();
+  
   const [currentCardIndex, setCurrentCardIndex] = useState(0);
   const [isAnimating, setIsAnimating] = useState(false);
   const [pendingReset, setPendingReset] = useState(false);
@@ -146,10 +40,63 @@ export default function SwipeDiscoverScreen() {
   const buttonScaleCenter = useRef(new Animated.Value(1)).current;
   const detailsOpacity = useRef(new Animated.Value(0)).current;
   const detailsTranslateY = useRef(new Animated.Value(15)).current;
+  const loadingRotation = useRef(new Animated.Value(0)).current;
 
-  const currentDestination = DEMO_DESTINATIONS[currentCardIndex];
-  const nextDestination = DEMO_DESTINATIONS[(currentCardIndex + 1) % DEMO_DESTINATIONS.length];
-  const hasMoreCards = currentCardIndex < DEMO_DESTINATIONS.length - 1;
+  const { 
+    data: recommendationsData, 
+    isLoading: recommendationsLoading, 
+    error: recommendationsError,
+    refetch: refetchRecommendations,
+    isRefetching,
+  } = useQuery({
+    queryKey: ['personalizedRecommendations', preferences, getLikedTags, getDislikedTags],
+    queryFn: () => fetchPersonalizedRecommendations(preferences, userActions, getLikedTags, getDislikedTags),
+    enabled: !prefsLoading,
+    staleTime: 5 * 60 * 1000,
+    retry: 2,
+  });
+
+  const refreshMutation = useMutation({
+    mutationFn: () => {
+      if (!recommendationsData?.destinations) {
+        return fetchPersonalizedRecommendations(preferences, userActions, getLikedTags, getDislikedTags);
+      }
+      return refreshRecommendations(recommendationsData.destinations, preferences, getLikedTags, getDislikedTags)
+        .then(destinations => ({ ...recommendationsData, destinations, refreshedAt: Date.now() }));
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(['personalizedRecommendations', preferences, getLikedTags, getDislikedTags], data);
+      setCurrentCardIndex(0);
+      console.log('[Discover] Recommendations refreshed with updated learning');
+    },
+  });
+
+  const destinations = useMemo(() => 
+    recommendationsData?.destinations || [], 
+    [recommendationsData]
+  );
+
+  const currentDestination = destinations[currentCardIndex];
+  const nextDestination = destinations[(currentCardIndex + 1) % Math.max(destinations.length, 1)];
+  const hasMoreCards = currentCardIndex < destinations.length - 1;
+
+  const isLoading = prefsLoading || recommendationsLoading;
+  const hasError = !!recommendationsError;
+
+  useEffect(() => {
+    if (isLoading) {
+      Animated.loop(
+        Animated.timing(loadingRotation, {
+          toValue: 1,
+          duration: 1500,
+          easing: Easing.linear,
+          useNativeDriver: true,
+        })
+      ).start();
+    } else {
+      loadingRotation.setValue(0);
+    }
+  }, [isLoading]);
 
   useEffect(() => {
     if (pendingReset) {
@@ -160,6 +107,8 @@ export default function SwipeDiscoverScreen() {
   }, [pendingReset, currentCardIndex]);
 
   useEffect(() => {
+    if (!currentDestination) return;
+    
     detailsOpacity.setValue(0);
     detailsTranslateY.setValue(15);
     
@@ -181,7 +130,7 @@ export default function SwipeDiscoverScreen() {
     }, 800);
 
     return () => clearTimeout(timer);
-  }, [currentCardIndex]);
+  }, [currentCardIndex, currentDestination]);
 
   const resetAnimations = useCallback(() => {
     swipeAnim.setValue(0);
@@ -195,14 +144,21 @@ export default function SwipeDiscoverScreen() {
   }, [swipeAnim, scaleAnim, opacityAnim, nextCardScale, nextCardOpacity, likeOpacity, nopeOpacity, superLikeOpacity]);
 
   const handleSwipe = useCallback((direction: string) => {
-    if (isAnimating) return;
+    if (isAnimating || !currentDestination) return;
     setIsAnimating(true);
     
-    console.log(`Swiped ${direction} on ${currentDestination.name}`);
+    console.log(`[Discover] Swiped ${direction} on ${currentDestination.name}`);
     
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
+
+    const actionType = direction === 'left' ? 'swipe_left' : direction === 'right' ? 'swipe_right' : 'save';
+    recordUserAction({
+      type: actionType,
+      destinationId: currentDestination.id,
+      destinationTags: currentDestination.tags.map(t => t.label),
+    });
 
     const isLeft = direction === 'left';
     const isRight = direction === 'right';
@@ -214,10 +170,6 @@ export default function SwipeDiscoverScreen() {
       duration: 250,
       useNativeDriver: true,
     }).start();
-
-    const exitX = isSuperLike ? 0 : (isLeft ? -SCREEN_WIDTH * 1.5 : SCREEN_WIDTH * 1.5);
-    const exitY = isSuperLike ? -600 : 0;
-    const rotation = isSuperLike ? 0 : (isLeft ? -25 : 25);
 
     Animated.parallel([
       Animated.timing(swipeAnim, {
@@ -252,8 +204,12 @@ export default function SwipeDiscoverScreen() {
       const nextIndex = hasMoreCards ? currentCardIndex + 1 : 0;
       setCurrentCardIndex(nextIndex);
       setPendingReset(true);
+      
+      if (!hasMoreCards) {
+        refreshMutation.mutate();
+      }
     });
-  }, [isAnimating, currentDestination.name, hasMoreCards, currentCardIndex, swipeAnim, scaleAnim, opacityAnim, nextCardScale, nextCardOpacity, likeOpacity, nopeOpacity, superLikeOpacity, resetAnimations]);
+  }, [isAnimating, currentDestination, hasMoreCards, currentCardIndex, swipeAnim, scaleAnim, opacityAnim, nextCardScale, nextCardOpacity, likeOpacity, nopeOpacity, superLikeOpacity, recordUserAction, refreshMutation]);
 
   const animateButtonPress = useCallback((buttonScale: Animated.Value, callback: () => void) => {
     Animated.sequence([
@@ -282,6 +238,58 @@ export default function SwipeDiscoverScreen() {
     outputRange: [-SCREEN_WIDTH * 1.5, 0, SCREEN_WIDTH * 1.5],
   });
 
+  const loadingRotationInterpolate = loadingRotation.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['0deg', '360deg'],
+  });
+
+  const renderLoadingState = () => (
+    <View style={styles.loadingContainer}>
+      <Animated.View style={[styles.loadingIcon, { transform: [{ rotate: loadingRotationInterpolate }] }]}>
+        <Sparkles size={48} color="#7C3AED" />
+      </Animated.View>
+      <Text style={styles.loadingTitle}>Finding Your Perfect Matches</Text>
+      <Text style={styles.loadingSubtitle}>
+        Our AI is analyzing your preferences to find destinations you'll love...
+      </Text>
+      <View style={styles.loadingDots}>
+        <View style={[styles.loadingDot, styles.loadingDotActive]} />
+        <View style={styles.loadingDot} />
+        <View style={styles.loadingDot} />
+      </View>
+    </View>
+  );
+
+  const renderErrorState = () => (
+    <View style={styles.errorContainer}>
+      <View style={styles.errorIconContainer}>
+        <AlertCircle size={48} color="#EF4444" />
+      </View>
+      <Text style={styles.errorTitle}>Oops! Something went wrong</Text>
+      <Text style={styles.errorSubtitle}>
+        {recommendationsError instanceof Error ? recommendationsError.message : 'Unable to load recommendations. Please try again.'}
+      </Text>
+      <TouchableOpacity 
+        style={styles.retryButton} 
+        onPress={() => refetchRecommendations()}
+        activeOpacity={0.8}
+      >
+        <RefreshCw size={18} color="#fff" />
+        <Text style={styles.retryButtonText}>Try Again</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const renderMatchScore = (destination: PersonalizedDestination) => {
+    const { label, color } = getMatchScoreLabel(destination.matchScore);
+    return (
+      <View style={[styles.matchScoreBadge, { backgroundColor: color }]}>
+        <Sparkles size={10} color="#fff" />
+        <Text style={styles.matchScoreText}>{Math.round(destination.matchScore)}% {label}</Text>
+      </View>
+    );
+  };
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -289,15 +297,13 @@ export default function SwipeDiscoverScreen() {
       <View style={styles.mainContent}>
         {isDesktop && (
           <View style={styles.sidebar}>
-  
-
             <View style={styles.sidebarNav}>
               <TouchableOpacity style={styles.navItemActive}>
                 <Compass size={20} color="#fff" />
                 <Text style={styles.navTextActive}>Discover</Text>
               </TouchableOpacity>
               
-              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/(social)/reels')}>
+              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/(reels)')}>
                 <Film size={20} color="#374151" />
                 <Text style={styles.navText}>Reels</Text>
               </TouchableOpacity>
@@ -361,9 +367,22 @@ export default function SwipeDiscoverScreen() {
             <View style={styles.headerTop}>
               <View style={styles.headerTitleSection}>
                 <Text style={styles.headerTitle}>Discover</Text>
-                <Text style={styles.headerSubtitle}>Swipe to explore</Text>
+                <Text style={styles.headerSubtitle}>
+                  {isLoading ? 'Loading...' : `${destinations.length} personalized matches`}
+                </Text>
               </View>
               <View style={styles.headerActions}>
+                <TouchableOpacity 
+                  style={styles.refreshButton} 
+                  onPress={() => refreshMutation.mutate()}
+                  disabled={refreshMutation.isPending || isRefetching}
+                >
+                  {(refreshMutation.isPending || isRefetching) ? (
+                    <ActivityIndicator size="small" color="#7C3AED" />
+                  ) : (
+                    <RefreshCw size={16} color="#374151" />
+                  )}
+                </TouchableOpacity>
                 <TouchableOpacity style={styles.headerButton} onPress={() => router.push('/(tabs)/(discover)/filters')}>
                   <SlidersHorizontal size={16} color="#374151" />
                   <View style={styles.filterBadge}>
@@ -372,6 +391,17 @@ export default function SwipeDiscoverScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+            
+            {recommendationsData?.basedOn && recommendationsData.basedOn.length > 0 && (
+              <View style={styles.personalizationBanner}>
+                <View style={styles.personalizationIcon}>
+                  <Sparkles size={14} color="#7C3AED" />
+                </View>
+                <Text style={styles.personalizationText} numberOfLines={1}>
+                  Based on: {recommendationsData.basedOn.slice(0, 2).join(' • ')}
+                </Text>
+              </View>
+            )}
             
             <TouchableOpacity 
               style={styles.premiumBanner} 
@@ -386,176 +416,201 @@ export default function SwipeDiscoverScreen() {
             </TouchableOpacity>
           </View>
 
-          <View style={styles.cardSection}>
-            <View style={styles.cardWrapper}>
-              {/* Next Card (Behind) */}
-              <Animated.View 
-                style={[
-                  styles.nextCardContainer,
-                  {
-                    transform: [{ scale: nextCardScale }],
-                    opacity: nextCardOpacity,
-                  }
-                ]}
-              >
-                <View style={styles.card}>
-                  <Image 
-                    source={{ uri: nextDestination.image }}
-                    style={styles.cardImage}
-                  />
-                  <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.7)']}
-                    style={styles.cardOverlayGradient}
-                  />
-                  <View style={styles.cardBottomInfo}>
-                    <Text style={styles.cardTitle}>{nextDestination.name}</Text>
-                  </View>
-                </View>
-              </Animated.View>
-
-              {/* Current Card (Front) */}
-              <Animated.View
-                style={[
-                  styles.currentCardContainer,
-                  {
-                    transform: [
-                      { translateX: cardTranslateX },
-                      { rotate: cardRotation },
-                      { scale: scaleAnim },
-                    ],
-                    opacity: opacityAnim,
-                  }
-                ]}
-              >
-                <TouchableOpacity 
-                  style={styles.card} 
-                  onPress={() => !isAnimating && router.push(`/(tabs)/(discover)/${currentDestination.id}`)} 
-                  activeOpacity={0.95}
-                >
-                  <Image 
-                    source={{ uri: currentDestination.image }}
-                    style={styles.cardImage}
-                  />
-                  
-                  {/* LIKE Stamp */}
-                  <Animated.View style={[styles.stampContainer, styles.likeStamp, { opacity: likeOpacity }]}>
-                    <View style={styles.stampInner}>
-                      <Heart size={24} color="#10B981" fill="#10B981" />
-                      <Text style={styles.likeStampText}>LIKE</Text>
-                    </View>
-                  </Animated.View>
-
-                  {/* NOPE Stamp */}
-                  <Animated.View style={[styles.stampContainer, styles.nopeStamp, { opacity: nopeOpacity }]}>
-                    <View style={styles.stampInnerNope}>
-                      <X size={24} color="#EF4444" />
-                      <Text style={styles.nopeStampText}>NOPE</Text>
-                    </View>
-                  </Animated.View>
-
-                  {/* SUPER LIKE Stamp */}
-                  <Animated.View style={[styles.stampContainer, styles.superLikeStamp, { opacity: superLikeOpacity }]}>
-                    <View style={styles.stampInnerSuper}>
-                      <Star size={24} color="#7C3AED" fill="#7C3AED" />
-                      <Text style={styles.superLikeStampText}>SUPER</Text>
-                    </View>
-                  </Animated.View>
-
-                  <View style={styles.cardImageOverlay}>
-                    <View style={styles.cardBadges}>
-                      {currentDestination.trending && (
-                        <View style={styles.trendingBadge}>
-                          <Zap size={10} color="#fff" />
-                          <Text style={styles.trendingText}>Trending</Text>
-                        </View>
-                      )}
-                      <View style={styles.ratingBadge}>
-                        <Text style={styles.ratingText}>⭐ {currentDestination.rating}</Text>
-                      </View>
-                    </View>
-                  </View>
-                  
-                  <LinearGradient
-                    colors={['transparent', 'rgba(0,0,0,0.7)']}
-                    style={styles.cardOverlayGradient}
-                  />
-                  
-                  <View style={styles.cardBottomInfo}>
-                    <Text style={styles.cardTitle}>{currentDestination.name}</Text>
+          {isLoading ? (
+            renderLoadingState()
+          ) : hasError ? (
+            renderErrorState()
+          ) : destinations.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Compass size={48} color="#9CA3AF" />
+              <Text style={styles.emptyTitle}>No destinations found</Text>
+              <Text style={styles.emptySubtitle}>Try adjusting your preferences</Text>
+            </View>
+          ) : (
+            <>
+              <View style={styles.cardSection}>
+                <View style={styles.cardWrapper}>
+                  {nextDestination && (
                     <Animated.View 
-                      style={{
-                        opacity: detailsOpacity,
-                        transform: [{ translateY: detailsTranslateY }],
-                      }}
+                      style={[
+                        styles.nextCardContainer,
+                        {
+                          transform: [{ scale: nextCardScale }],
+                          opacity: nextCardOpacity,
+                        }
+                      ]}
                     >
-                      <View style={styles.cardQuickStats}>
-                        <Text style={styles.quickStat}>💰 {currentDestination.budget}</Text>
-                        <Text style={styles.quickStatDivider}>•</Text>
-                        <Text style={styles.quickStat}>🌸 {currentDestination.bestTime}</Text>
-                        <Text style={styles.quickStatDivider}>•</Text>
-                        <Text style={styles.quickStat}>⏱️ {currentDestination.duration}</Text>
-                      </View>
-                      <View style={styles.cardTags}>
-                        {currentDestination.tags.slice(0, 3).map((tag, index) => (
-                          <View key={index} style={styles.cardTag}>
-                            <Text style={styles.cardTagText}>{tag.icon} {tag.label}</Text>
-                          </View>
-                        ))}
+                      <View style={styles.card}>
+                        <Image 
+                          source={{ uri: nextDestination.image }}
+                          style={styles.cardImage}
+                        />
+                        <LinearGradient
+                          colors={['transparent', 'rgba(0,0,0,0.7)'] as const}
+                          style={styles.cardOverlayGradient}
+                        />
+                        <View style={styles.cardBottomInfo}>
+                          <Text style={styles.cardTitle}>{nextDestination.name}, {nextDestination.country}</Text>
+                        </View>
                       </View>
                     </Animated.View>
-                  </View>
+                  )}
+
+                  {currentDestination && (
+                    <Animated.View
+                      style={[
+                        styles.currentCardContainer,
+                        {
+                          transform: [
+                            { translateX: cardTranslateX },
+                            { rotate: cardRotation },
+                            { scale: scaleAnim },
+                          ],
+                          opacity: opacityAnim,
+                        }
+                      ]}
+                    >
+                      <TouchableOpacity 
+                        style={styles.card} 
+                        onPress={() => !isAnimating && router.push(`/(tabs)/(discover)/${currentDestination.id}`)} 
+                        activeOpacity={0.95}
+                      >
+                        <Image 
+                          source={{ uri: currentDestination.image }}
+                          style={styles.cardImage}
+                        />
+                        
+                        <Animated.View style={[styles.stampContainer, styles.likeStamp, { opacity: likeOpacity }]}>
+                          <View style={styles.stampInner}>
+                            <Heart size={24} color="#10B981" fill="#10B981" />
+                            <Text style={styles.likeStampText}>LIKE</Text>
+                          </View>
+                        </Animated.View>
+
+                        <Animated.View style={[styles.stampContainer, styles.nopeStamp, { opacity: nopeOpacity }]}>
+                          <View style={styles.stampInnerNope}>
+                            <X size={24} color="#EF4444" />
+                            <Text style={styles.nopeStampText}>NOPE</Text>
+                          </View>
+                        </Animated.View>
+
+                        <Animated.View style={[styles.stampContainer, styles.superLikeStamp, { opacity: superLikeOpacity }]}>
+                          <View style={styles.stampInnerSuper}>
+                            <Star size={24} color="#7C3AED" fill="#7C3AED" />
+                            <Text style={styles.superLikeStampText}>SUPER</Text>
+                          </View>
+                        </Animated.View>
+
+                        <View style={styles.cardImageOverlay}>
+                          <View style={styles.cardBadges}>
+                            {renderMatchScore(currentDestination)}
+                            {currentDestination.trending && (
+                              <View style={styles.trendingBadge}>
+                                <Zap size={10} color="#fff" />
+                                <Text style={styles.trendingText}>Trending</Text>
+                              </View>
+                            )}
+                            <View style={styles.ratingBadge}>
+                              <Text style={styles.ratingText}>⭐ {currentDestination.rating}</Text>
+                            </View>
+                          </View>
+                        </View>
+                        
+                        <LinearGradient
+                          colors={['transparent', 'rgba(0,0,0,0.7)'] as const}
+                          style={styles.cardOverlayGradient}
+                        />
+                        
+                        <View style={styles.cardBottomInfo}>
+                          <Text style={styles.cardTitle}>{currentDestination.name}, {currentDestination.country}</Text>
+                          <Animated.View 
+                            style={{
+                              opacity: detailsOpacity,
+                              transform: [{ translateY: detailsTranslateY }],
+                            }}
+                          >
+                            {currentDestination.matchReasons.length > 0 && (
+                              <View style={styles.matchReasonsContainer}>
+                                <Sparkles size={12} color="#A78BFA" />
+                                <Text style={styles.matchReasonText} numberOfLines={1}>
+                                  {currentDestination.matchReasons[0]}
+                                </Text>
+                              </View>
+                            )}
+                            <View style={styles.cardQuickStats}>
+                              <Text style={styles.quickStat}>💰 {currentDestination.budget}</Text>
+                              <Text style={styles.quickStatDivider}>•</Text>
+                              <Text style={styles.quickStat}>🌸 {currentDestination.bestTime}</Text>
+                              <Text style={styles.quickStatDivider}>•</Text>
+                              <Text style={styles.quickStat}>⏱️ {currentDestination.duration}</Text>
+                            </View>
+                            <View style={styles.cardTags}>
+                              {currentDestination.tags.slice(0, 3).map((tag, index) => (
+                                <View key={index} style={styles.cardTag}>
+                                  <Text style={styles.cardTagText}>{tag.icon} {tag.label}</Text>
+                                </View>
+                              ))}
+                            </View>
+                          </Animated.View>
+                        </View>
+                      </TouchableOpacity>
+                    </Animated.View>
+                  )}
+                </View>
+
+                <View style={styles.cardIndicator}>
+                  {destinations.slice(0, Math.min(destinations.length, 8)).map((_, index) => (
+                    <View 
+                      key={index} 
+                      style={[
+                        styles.indicatorDot,
+                        index === currentCardIndex && styles.indicatorDotActive
+                      ]} 
+                    />
+                  ))}
+                  {destinations.length > 8 && (
+                    <Text style={styles.indicatorMore}>+{destinations.length - 8}</Text>
+                  )}
+                </View>
+              </View>
+
+              <View style={[styles.actionButtons, { paddingBottom: insets.bottom + 16 }]}>
+                <TouchableOpacity style={styles.secondaryButton} onPress={() => {}}>
+                  <RotateCcw size={18} color="#9CA3AF" />
                 </TouchableOpacity>
-              </Animated.View>
-            </View>
-
-            <View style={styles.cardIndicator}>
-              {DEMO_DESTINATIONS.map((_, index) => (
-                <View 
-                  key={index} 
-                  style={[
-                    styles.indicatorDot,
-                    index === currentCardIndex && styles.indicatorDotActive
-                  ]} 
-                />
-              ))}
-            </View>
-          </View>
-
-          <View style={[styles.actionButtons, { paddingBottom: insets.bottom + 16 }]}>
-            <TouchableOpacity style={styles.secondaryButton} onPress={() => {}}>
-              <RotateCcw size={18} color="#9CA3AF" />
-            </TouchableOpacity>
-            <Animated.View style={{ transform: [{ scale: buttonScaleLeft }] }}>
-              <TouchableOpacity 
-                style={styles.rejectButton} 
-                onPress={() => animateButtonPress(buttonScaleLeft, () => handleSwipe('left'))}
-                activeOpacity={0.8}
-              >
-                <X size={26} color="#9CA3AF" strokeWidth={2.5} />
-              </TouchableOpacity>
-            </Animated.View>
-            <Animated.View style={{ transform: [{ scale: buttonScaleCenter }] }}>
-              <TouchableOpacity 
-                style={styles.saveButton} 
-                onPress={() => animateButtonPress(buttonScaleCenter, () => handleSwipe('save'))}
-                activeOpacity={0.8}
-              >
-                <Star size={28} color="#fff" fill="#fff" />
-              </TouchableOpacity>
-            </Animated.View>
-            <Animated.View style={{ transform: [{ scale: buttonScaleRight }] }}>
-              <TouchableOpacity 
-                style={styles.likeButton} 
-                onPress={() => animateButtonPress(buttonScaleRight, () => handleSwipe('right'))}
-                activeOpacity={0.8}
-              >
-                <Heart size={26} color="#EC4899" fill="#EC4899" />
-              </TouchableOpacity>
-            </Animated.View>
-            <TouchableOpacity style={styles.secondaryButton} onPress={() => {}}>
-              <Share2 size={18} color="#9CA3AF" />
-            </TouchableOpacity>
-          </View>
+                <Animated.View style={{ transform: [{ scale: buttonScaleLeft }] }}>
+                  <TouchableOpacity 
+                    style={styles.rejectButton} 
+                    onPress={() => animateButtonPress(buttonScaleLeft, () => handleSwipe('left'))}
+                    activeOpacity={0.8}
+                  >
+                    <X size={26} color="#9CA3AF" strokeWidth={2.5} />
+                  </TouchableOpacity>
+                </Animated.View>
+                <Animated.View style={{ transform: [{ scale: buttonScaleCenter }] }}>
+                  <TouchableOpacity 
+                    style={styles.saveButton} 
+                    onPress={() => animateButtonPress(buttonScaleCenter, () => handleSwipe('save'))}
+                    activeOpacity={0.8}
+                  >
+                    <Star size={28} color="#fff" fill="#fff" />
+                  </TouchableOpacity>
+                </Animated.View>
+                <Animated.View style={{ transform: [{ scale: buttonScaleRight }] }}>
+                  <TouchableOpacity 
+                    style={styles.likeButton} 
+                    onPress={() => animateButtonPress(buttonScaleRight, () => handleSwipe('right'))}
+                    activeOpacity={0.8}
+                  >
+                    <Heart size={26} color="#EC4899" fill="#EC4899" />
+                  </TouchableOpacity>
+                </Animated.View>
+                <TouchableOpacity style={styles.secondaryButton} onPress={() => {}}>
+                  <Share2 size={18} color="#9CA3AF" />
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
         </View>
       </View>
     </View>
@@ -577,19 +632,6 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     borderRightColor: '#E5E7EB',
     padding: 16,
-  },
-  sidebarHeader: {
-    marginBottom: 24,
-  },
-  logo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  logoText: {
-    fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#111827',
   },
   sidebarNav: {
     gap: 4,
@@ -720,6 +762,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
+  refreshButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   headerButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -744,6 +796,30 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
     color: '#fff',
   },
+  personalizationBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F5F3FF',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginTop: 10,
+    gap: 6,
+  },
+  personalizationIcon: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    backgroundColor: '#EDE9FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  personalizationText: {
+    flex: 1,
+    fontSize: 12,
+    color: '#6B4EFF',
+    fontWeight: '500' as const,
+  },
   premiumBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -751,7 +827,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
-    marginTop: 12,
+    marginTop: 10,
     borderWidth: 1,
     borderColor: '#E9D5FF',
     gap: 8,
@@ -774,6 +850,105 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6B4EFF',
     fontWeight: '600' as const,
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  loadingIcon: {
+    marginBottom: 20,
+  },
+  loadingTitle: {
+    fontSize: 18,
+    fontWeight: '600' as const,
+    color: '#1F2937',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  loadingSubtitle: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+    lineHeight: 20,
+    paddingHorizontal: 20,
+  },
+  loadingDots: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 20,
+  },
+  loadingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E5E7EB',
+  },
+  loadingDotActive: {
+    backgroundColor: '#7C3AED',
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  errorIconContainer: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#FEE2E2',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  errorTitle: {
+    fontSize: 18,
+    fontWeight: '600' as const,
+    color: '#1F2937',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  errorSubtitle: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
+    lineHeight: 20,
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#7C3AED',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 12,
+    gap: 8,
+  },
+  retryButtonText: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#fff',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '600' as const,
+    color: '#1F2937',
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  emptySubtitle: {
+    fontSize: 14,
+    color: '#6B7280',
+    textAlign: 'center',
   },
   cardSection: {
     flex: 1,
@@ -901,10 +1076,26 @@ const styles = StyleSheet.create({
     right: 12,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   cardBadges: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
+  },
+  matchScoreBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 14,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 3,
+  },
+  matchScoreText: {
+    fontSize: 10,
+    fontWeight: '600' as const,
+    color: '#fff',
   },
   trendingBadge: {
     flexDirection: 'row',
@@ -946,6 +1137,22 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(0,0,0,0.3)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+  matchReasonsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+    backgroundColor: 'rgba(124, 58, 237, 0.3)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    alignSelf: 'flex-start',
+  },
+  matchReasonText: {
+    fontSize: 11,
+    color: '#fff',
+    fontWeight: '500' as const,
   },
   cardQuickStats: {
     flexDirection: 'row',
@@ -994,6 +1201,11 @@ const styles = StyleSheet.create({
   indicatorDotActive: {
     backgroundColor: '#7C3AED',
     width: 18,
+  },
+  indicatorMore: {
+    fontSize: 10,
+    color: '#9CA3AF',
+    marginLeft: 4,
   },
   actionButtons: {
     flexDirection: 'row',
