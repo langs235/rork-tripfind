@@ -1,9 +1,11 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, Image, Switch, Alert, ActivityIndicator } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, Image, Switch, Alert, ActivityIndicator, Modal } from "react-native";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router";
-import { ArrowLeft, User, Mail, Phone, MapPin, Lock, Plane, Download, UserX, Trash2, ChevronDown, Check, X, Eye, EyeOff } from "lucide-react-native";
+import { ArrowLeft, User, Mail, Phone, MapPin, Lock, Plane, Download, UserX, Trash2, ChevronDown, Check, X, Eye, EyeOff, AlertTriangle, FileDown, Clock } from "lucide-react-native";
 import { useState, useMemo, useCallback } from "react";
 import * as Haptics from "expo-haptics";
+import { useMutation } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
 
 const PREFERRED_ACTIVITIES = [
   { id: "hiking", label: "Hiking", selected: true },
@@ -21,8 +23,30 @@ interface PasswordValidation {
   passwordsMatch: boolean;
 }
 
+const simulateDataDownload = async (): Promise<{ success: boolean; downloadUrl?: string }> => {
+  console.log('[AccountSettings] Simulating data download request...');
+  await new Promise(resolve => setTimeout(resolve, 2500));
+  return { 
+    success: true, 
+    downloadUrl: 'https://tripfind.app/data-export/user_data_export.json' 
+  };
+};
+
+const simulateAccountDeactivation = async (): Promise<{ success: boolean }> => {
+  console.log('[AccountSettings] Simulating account deactivation...');
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  return { success: true };
+};
+
+const simulateAccountDeletion = async (): Promise<{ success: boolean }> => {
+  console.log('[AccountSettings] Simulating account deletion...');
+  await new Promise(resolve => setTimeout(resolve, 3000));
+  return { success: true };
+};
+
 export default function AccountSettingsScreen() {
   const router = useRouter();
+  const { logout } = useAuth();
   const [fullName, setFullName] = useState("Sarah Chen");
   const [username, setUsername] = useState("sarahchen");
   const [bio, setBio] = useState("Adventure seeker | Travel photographer | Exploring the world one city at a time ✈️");
@@ -41,6 +65,12 @@ export default function AccountSettingsScreen() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletionStep, setDeletionStep] = useState<'confirm' | 'processing' | 'complete'>('confirm');
+  
+  const [showDeactivateModal, setShowDeactivateModal] = useState(false);
 
   const passwordValidation = useMemo((): PasswordValidation => {
     return {
@@ -61,6 +91,97 @@ export default function AccountSettingsScreen() {
       currentPassword.length > 0
     );
   }, [passwordValidation, currentPassword]);
+
+  const dataDownloadMutation = useMutation({
+    mutationFn: simulateDataDownload,
+    onSuccess: (data) => {
+      console.log('[AccountSettings] Data download initiated:', data);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(
+        "Data Export Requested",
+        "Your data export is being prepared. You'll receive an email with a download link within 24-48 hours.\n\nThe export will include:\n• Profile information\n• Trip history\n• Saved destinations\n• Messages (last 90 days)\n• Activity logs",
+        [{ text: "OK" }]
+      );
+    },
+    onError: (error) => {
+      console.error('[AccountSettings] Data download failed:', error);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert("Error", "Failed to request data export. Please try again later.");
+    },
+  });
+
+  const deactivateMutation = useMutation({
+    mutationFn: simulateAccountDeactivation,
+    onSuccess: () => {
+      console.log('[AccountSettings] Account deactivated');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setShowDeactivateModal(false);
+      Alert.alert(
+        "Account Deactivated",
+        "Your account has been temporarily deactivated. You can reactivate it anytime by logging back in.",
+        [{ text: "OK", onPress: () => logout() }]
+      );
+    },
+    onError: (error) => {
+      console.error('[AccountSettings] Deactivation failed:', error);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert("Error", "Failed to deactivate account. Please try again.");
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: simulateAccountDeletion,
+    onMutate: () => {
+      setDeletionStep('processing');
+    },
+    onSuccess: () => {
+      console.log('[AccountSettings] Account deleted');
+      setDeletionStep('complete');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setTimeout(() => {
+        setShowDeleteModal(false);
+        setDeletionStep('confirm');
+        setDeleteConfirmText("");
+        logout();
+      }, 2000);
+    },
+    onError: (error) => {
+      console.error('[AccountSettings] Deletion failed:', error);
+      setDeletionStep('confirm');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert("Error", "Failed to delete account. Please try again or contact support.");
+    },
+  });
+
+  const handleDataDownload = useCallback(() => {
+    Alert.alert(
+      "Download Your Data",
+      "We'll prepare a complete export of your personal data. This includes your profile, trips, messages, and activity history.\n\nThe download link will be sent to your registered email.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Request Download", onPress: () => dataDownloadMutation.mutate() }
+      ]
+    );
+  }, [dataDownloadMutation]);
+
+  const handleDeactivateAccount = useCallback(() => {
+    setShowDeactivateModal(true);
+  }, []);
+
+  const handleDeleteAccount = useCallback(() => {
+    setShowDeleteModal(true);
+    setDeletionStep('confirm');
+    setDeleteConfirmText("");
+  }, []);
+
+  const confirmDeletion = useCallback(() => {
+    if (deleteConfirmText.toLowerCase() === 'delete my account') {
+      deleteMutation.mutate();
+    } else {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert("Confirmation Required", "Please type 'delete my account' exactly to confirm.");
+    }
+  }, [deleteConfirmText, deleteMutation]);
 
   const handleUpdatePassword = useCallback(async () => {
     if (!isPasswordValid) {
@@ -445,16 +566,27 @@ export default function AccountSettingsScreen() {
             <Text style={styles.sectionTitle}>Account Actions</Text>
           </View>
 
-          <TouchableOpacity style={styles.actionRow}>
-            <Download size={18} color="#333" />
+          <TouchableOpacity 
+            style={styles.actionRow}
+            onPress={handleDataDownload}
+            disabled={dataDownloadMutation.isPending}
+          >
+            {dataDownloadMutation.isPending ? (
+              <ActivityIndicator size={18} color="#333" />
+            ) : (
+              <Download size={18} color="#333" />
+            )}
             <View style={styles.actionInfo}>
               <Text style={styles.actionTitle}>Download My Data</Text>
-              <Text style={styles.actionDesc}>Export all your travel data</Text>
+              <Text style={styles.actionDesc}>Export all your travel data (GDPR)</Text>
             </View>
             <ChevronDown size={18} color="#666" style={{ transform: [{ rotate: "-90deg" }] }} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.actionRow}>
+          <TouchableOpacity 
+            style={styles.actionRow}
+            onPress={handleDeactivateAccount}
+          >
             <UserX size={18} color="#F59E0B" />
             <View style={styles.actionInfo}>
               <Text style={[styles.actionTitle, { color: "#F59E0B" }]}>Deactivate Account</Text>
@@ -463,7 +595,10 @@ export default function AccountSettingsScreen() {
             <ChevronDown size={18} color="#666" style={{ transform: [{ rotate: "-90deg" }] }} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.actionRow, styles.deleteRow]}>
+          <TouchableOpacity 
+            style={[styles.actionRow, styles.deleteRow]}
+            onPress={handleDeleteAccount}
+          >
             <Trash2 size={18} color="#EF4444" />
             <View style={styles.actionInfo}>
               <Text style={[styles.actionTitle, { color: "#EF4444" }]}>Delete Account</Text>
@@ -475,6 +610,125 @@ export default function AccountSettingsScreen() {
 
         <View style={styles.bottomPadding} />
       </ScrollView>
+
+      <Modal
+        visible={showDeactivateModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDeactivateModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalIconContainer}>
+              <UserX size={32} color="#F59E0B" />
+            </View>
+            <Text style={styles.modalTitle}>Deactivate Account?</Text>
+            <Text style={styles.modalDescription}>
+              Your account will be temporarily hidden. You can reactivate it anytime by logging back in.
+            </Text>
+            <View style={styles.modalInfo}>
+              <Text style={styles.modalInfoText}>• Your profile will be hidden from other users</Text>
+              <Text style={styles.modalInfoText}>• Your data will be preserved</Text>
+              <Text style={styles.modalInfoText}>• You can reactivate anytime</Text>
+            </View>
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.modalCancelButton}
+                onPress={() => setShowDeactivateModal(false)}
+                disabled={deactivateMutation.isPending}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalDeactivateButton, deactivateMutation.isPending && styles.modalButtonDisabled]}
+                onPress={() => deactivateMutation.mutate()}
+                disabled={deactivateMutation.isPending}
+              >
+                {deactivateMutation.isPending ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.modalDeactivateText}>Deactivate</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={showDeleteModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (deletionStep === 'confirm') {
+            setShowDeleteModal(false);
+          }
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            {deletionStep === 'confirm' && (
+              <>
+                <View style={[styles.modalIconContainer, { backgroundColor: "#FEE2E2" }]}>
+                  <AlertTriangle size={32} color="#EF4444" />
+                </View>
+                <Text style={styles.modalTitle}>Delete Account Forever?</Text>
+                <Text style={styles.modalDescription}>
+                  This action is permanent and cannot be undone. All your data will be permanently deleted.
+                </Text>
+                <View style={[styles.modalInfo, { backgroundColor: "#FEF2F2" }]}>
+                  <Text style={[styles.modalInfoText, { color: "#991B1B" }]}>⚠️ All trips and itineraries will be deleted</Text>
+                  <Text style={[styles.modalInfoText, { color: "#991B1B" }]}>⚠️ Your messages will be removed</Text>
+                  <Text style={[styles.modalInfoText, { color: "#991B1B" }]}>⚠️ This cannot be reversed</Text>
+                </View>
+                <Text style={styles.confirmLabel}>Type "delete my account" to confirm:</Text>
+                <TextInput
+                  style={styles.confirmInput}
+                  value={deleteConfirmText}
+                  onChangeText={setDeleteConfirmText}
+                  placeholder="delete my account"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <View style={styles.modalButtons}>
+                  <TouchableOpacity
+                    style={styles.modalCancelButton}
+                    onPress={() => setShowDeleteModal(false)}
+                  >
+                    <Text style={styles.modalCancelText}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.modalDeleteButton,
+                      deleteConfirmText.toLowerCase() !== 'delete my account' && styles.modalButtonDisabled
+                    ]}
+                    onPress={confirmDeletion}
+                    disabled={deleteConfirmText.toLowerCase() !== 'delete my account'}
+                  >
+                    <Text style={styles.modalDeleteText}>Delete Forever</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+            {deletionStep === 'processing' && (
+              <View style={styles.processingContainer}>
+                <ActivityIndicator size="large" color="#EF4444" />
+                <Text style={styles.processingTitle}>Deleting Account...</Text>
+                <Text style={styles.processingDesc}>Please wait while we process your request.</Text>
+              </View>
+            )}
+            {deletionStep === 'complete' && (
+              <View style={styles.processingContainer}>
+                <View style={[styles.modalIconContainer, { backgroundColor: "#ECFDF5" }]}>
+                  <Check size={32} color="#10B981" />
+                </View>
+                <Text style={styles.processingTitle}>Account Deleted</Text>
+                <Text style={styles.processingDesc}>Your account has been permanently deleted. Redirecting...</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     </>
   );
 }
@@ -864,5 +1118,133 @@ const styles = StyleSheet.create({
   },
   bottomPadding: {
     height: 40,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  modalContent: {
+    backgroundColor: "#fff",
+    borderRadius: 20,
+    padding: 24,
+    width: "100%",
+    maxWidth: 340,
+    alignItems: "center",
+  },
+  modalIconContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#FEF3C7",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: "700" as const,
+    color: "#1A1A1A",
+    textAlign: "center" as const,
+    marginBottom: 8,
+  },
+  modalDescription: {
+    fontSize: 14,
+    color: "#666",
+    textAlign: "center" as const,
+    lineHeight: 20,
+    marginBottom: 16,
+  },
+  modalInfo: {
+    backgroundColor: "#FFFBEB",
+    padding: 12,
+    borderRadius: 10,
+    width: "100%",
+    marginBottom: 16,
+  },
+  modalInfoText: {
+    fontSize: 13,
+    color: "#92400E",
+    marginBottom: 4,
+  },
+  modalButtons: {
+    flexDirection: "row" as const,
+    gap: 12,
+    width: "100%",
+  },
+  modalCancelButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E5E5E5",
+    alignItems: "center" as const,
+  },
+  modalCancelText: {
+    fontSize: 15,
+    color: "#666",
+    fontWeight: "600" as const,
+  },
+  modalDeactivateButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: "#F59E0B",
+    alignItems: "center" as const,
+  },
+  modalDeactivateText: {
+    fontSize: 15,
+    color: "#fff",
+    fontWeight: "600" as const,
+  },
+  modalDeleteButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: "#EF4444",
+    alignItems: "center" as const,
+  },
+  modalDeleteText: {
+    fontSize: 15,
+    color: "#fff",
+    fontWeight: "600" as const,
+  },
+  modalButtonDisabled: {
+    opacity: 0.5,
+  },
+  confirmLabel: {
+    fontSize: 13,
+    color: "#666",
+    marginBottom: 8,
+    alignSelf: "flex-start" as const,
+  },
+  confirmInput: {
+    width: "100%",
+    borderWidth: 1,
+    borderColor: "#E5E5E5",
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    marginBottom: 16,
+    backgroundColor: "#FAFAFA",
+  },
+  processingContainer: {
+    alignItems: "center" as const,
+    paddingVertical: 20,
+  },
+  processingTitle: {
+    fontSize: 18,
+    fontWeight: "600" as const,
+    color: "#1A1A1A",
+    marginTop: 16,
+    marginBottom: 8,
+  },
+  processingDesc: {
+    fontSize: 14,
+    color: "#666",
+    textAlign: "center" as const,
   },
 });

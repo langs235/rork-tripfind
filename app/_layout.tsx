@@ -1,19 +1,32 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
 import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { View, StyleSheet, Animated } from "react-native";
 import { Compass } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 
 SplashScreen.preventAutoHideAsync();
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 2,
+      retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
+      staleTime: 5 * 60 * 1000,
+      refetchOnWindowFocus: false,
+    },
+    mutations: {
+      retry: 1,
+    },
+  },
+});
 
 
 function AnimatedSplash({ onFinish }: { onFinish: () => void }) {
@@ -188,6 +201,7 @@ function RootLayoutNav() {
 
 export default function RootLayout() {
   const [showSplash, setShowSplash] = useState(true);
+  const [errorKey, setErrorKey] = useState(0);
 
   useEffect(() => {
     SplashScreen.hideAsync();
@@ -197,19 +211,34 @@ export default function RootLayout() {
     setShowSplash(false);
   };
 
+  const handleErrorReset = useCallback(() => {
+    setErrorKey(prev => prev + 1);
+    console.log('[RootLayout] Error boundary reset');
+  }, []);
+
+  const handleError = useCallback((error: Error) => {
+    console.error('[RootLayout] Uncaught error:', error.message);
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <AuthProvider>
-          <SubscriptionProvider>
-            <UserPreferencesProvider>
-              <AppSettingsProvider>
-                <RootLayoutNav />
-                {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
-              </AppSettingsProvider>
-            </UserPreferencesProvider>
-          </SubscriptionProvider>
-        </AuthProvider>
+        <ErrorBoundary
+          key={errorKey}
+          onError={handleError}
+          onReset={handleErrorReset}
+        >
+          <AuthProvider>
+            <SubscriptionProvider>
+              <UserPreferencesProvider>
+                <AppSettingsProvider>
+                  <RootLayoutNav />
+                  {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+                </AppSettingsProvider>
+              </UserPreferencesProvider>
+            </SubscriptionProvider>
+          </AuthProvider>
+        </ErrorBoundary>
       </GestureHandlerRootView>
     </QueryClientProvider>
   );

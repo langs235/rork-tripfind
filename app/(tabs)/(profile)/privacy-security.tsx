@@ -1,7 +1,7 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityIndicator } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityIndicator, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router";
-import { ArrowLeft, Eye, FileText, MessageSquare, Compass, Database, UserX, ChevronDown, AlertCircle, X, Check } from "lucide-react-native";
+import { ArrowLeft, Eye, FileText, MessageSquare, Compass, Database, UserX, ChevronDown, AlertCircle, X, Check, Shield, Sparkles } from "lucide-react-native";
 import { useState, useCallback, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
@@ -36,6 +36,10 @@ export default function PrivacySecurityScreen() {
   const [personalizedAds, setPersonalizedAds] = useState(true);
   const [analyticsInsights, setAnalyticsInsights] = useState(true);
   const [locationServices, setLocationServices] = useState(true);
+  
+  const [personalizedRecommendations, setPersonalizedRecommendations] = useState(true);
+  const [aiPersonalization, setAiPersonalization] = useState(true);
+  const [behavioralTracking, setBehavioralTracking] = useState(true);
 
   const [hasChanges, setHasChanges] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -99,6 +103,9 @@ export default function PrivacySecurityScreen() {
       personalizedAds,
       analyticsInsights,
       locationServices,
+      personalizedRecommendations,
+      aiPersonalization,
+      behavioralTracking,
     };
     saveMutation.mutate(settings);
   }, [
@@ -106,7 +113,7 @@ export default function PrivacySecurityScreen() {
     hideLikeCount, showActivityStatus, shareLocationInPosts, whoCanMessage,
     whoCanComment, whoCanTagYou, showInDiscover, shareTravelPreferences,
     showInSearchResults, personalizedAds, analyticsInsights, locationServices,
-    saveMutation
+    personalizedRecommendations, aiPersonalization, behavioralTracking, saveMutation
   ]);
 
   return (
@@ -351,6 +358,74 @@ export default function PrivacySecurityScreen() {
 
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
+            <View style={[styles.sectionIcon, { backgroundColor: "#FDF4FF" }]}>
+              <Sparkles size={18} color="#A855F7" />
+            </View>
+            <View style={styles.sectionTitleRow}>
+              <Text style={styles.sectionTitle}>Personalization</Text>
+              <Text style={styles.sectionSubtitle}>Control how we personalize your experience</Text>
+            </View>
+          </View>
+
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleInfo}>
+              <Text style={styles.toggleTitle}>Personalized Recommendations</Text>
+              <Text style={styles.toggleDesc}>Get trip suggestions based on your preferences</Text>
+            </View>
+            <Switch
+              value={personalizedRecommendations}
+              onValueChange={handleToggleChange(setPersonalizedRecommendations)}
+              trackColor={{ false: "#E5E5E5", true: "#A855F7" }}
+              thumbColor="#fff"
+            />
+          </View>
+
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleInfo}>
+              <Text style={styles.toggleTitle}>AI-Powered Features</Text>
+              <Text style={styles.toggleDesc}>Use AI to enhance your travel planning</Text>
+            </View>
+            <Switch
+              value={aiPersonalization}
+              onValueChange={handleToggleChange(setAiPersonalization)}
+              trackColor={{ false: "#E5E5E5", true: "#A855F7" }}
+              thumbColor="#fff"
+            />
+          </View>
+
+          <View style={[styles.toggleRow, { borderBottomWidth: 0 }]}>
+            <View style={styles.toggleInfo}>
+              <Text style={styles.toggleTitle}>Behavioral Tracking</Text>
+              <Text style={styles.toggleDesc}>Track browsing to improve recommendations</Text>
+            </View>
+            <Switch
+              value={behavioralTracking}
+              onValueChange={handleToggleChange(setBehavioralTracking)}
+              trackColor={{ false: "#E5E5E5", true: "#A855F7" }}
+              thumbColor="#fff"
+            />
+          </View>
+
+          <TouchableOpacity 
+            style={styles.optOutAllButton}
+            onPress={() => {
+              setPersonalizedRecommendations(false);
+              setAiPersonalization(false);
+              setBehavioralTracking(false);
+              setHasChanges(true);
+              Alert.alert(
+                "Personalization Disabled",
+                "All personalization features have been turned off. You will see generic recommendations.",
+                [{ text: "OK" }]
+              );
+            }}
+          >
+            <Text style={styles.optOutAllText}>Opt Out of All Personalization</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
             <View style={[styles.sectionIcon, { backgroundColor: "#DBEAFE" }]}>
               <Database size={18} color="#3B82F6" />
             </View>
@@ -397,6 +472,14 @@ export default function PrivacySecurityScreen() {
               thumbColor="#fff"
             />
           </View>
+
+          <TouchableOpacity 
+            style={styles.manageConsentButton}
+            onPress={() => router.push('/consent-privacy')}
+          >
+            <Shield size={16} color="#6B4EFF" />
+            <Text style={styles.manageConsentText}>Manage GDPR Consent</Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.section}>
@@ -603,6 +686,37 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#EF4444",
     fontWeight: "600",
+  },
+  optOutAllButton: {
+    marginTop: 12,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E5E5E5",
+    backgroundColor: "#FAFAFA",
+    alignItems: "center",
+  },
+  optOutAllText: {
+    fontSize: 14,
+    color: "#666",
+    fontWeight: "500" as const,
+  },
+  manageConsentButton: {
+    flexDirection: "row" as const,
+    marginTop: 12,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#6B4EFF",
+    backgroundColor: "#EEF2FF",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 8,
+  },
+  manageConsentText: {
+    fontSize: 14,
+    color: "#6B4EFF",
+    fontWeight: "600" as const,
   },
   bottomPadding: {
     height: 100,
