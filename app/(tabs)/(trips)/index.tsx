@@ -1,284 +1,304 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TextInput,
   TouchableOpacity,
   Image,
   Dimensions,
+  Animated,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Search,
-  Filter,
-  Grid3X3,
-  List,
+  Plus,
+  ChevronRight,
+  MapPin,
   Calendar,
   DollarSign,
-  Users,
-  Star,
-  ChevronDown,
-  Heart,
+  Clock,
+  CheckCircle2,
+  Circle,
+  Sparkles,
+  ArrowRight,
   MoreHorizontal,
-  Plus,
+  Eye,
+  Edit3,
+  ExternalLink,
+  AlertCircle,
 } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
 
 const { width } = Dimensions.get('window');
-const cardWidth = width > 700 ? (width - 80) / 3 : width > 500 ? (width - 60) / 2 : width - 40;
+
+type TripStatus = 'draft' | 'planned' | 'options_selected' | 'booked' | 'completed';
 
 interface Trip {
   id: string;
   title: string;
+  country: string;
   image: string;
-  status: 'Planning' | 'Confirmed' | 'Completed' | 'Exploring';
-  date: string;
-  budget: string;
+  status: TripStatus;
+  dates?: string;
+  duration: string;
+  budgetEstimate: string;
+  budgetBreakdown?: { flights: string; hotels: string; activities: string };
+  completionPercent: number;
+  nextAction: string;
+  nextActionLabel: string;
+  updatedAt: string;
   travelers?: number;
-  rating?: number;
-  reviewCount?: number;
-  description?: string;
-  tags?: string[];
-  savedTime?: string;
-  actionLabel: string;
-  actionVariant: 'primary' | 'secondary' | 'outline';
-  checklistProgress?: { done: number; total: number };
-  creator?: { name: string; avatar: string };
 }
-
-const FILTER_TABS = ['All Trips', 'Exploring', 'Planned', 'Booked', 'Past'];
 
 const TRIPS_DATA: Trip[] = [
   {
     id: '1',
     title: 'Tokyo Adventure',
+    country: 'Japan',
     image: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800',
-    status: 'Planning',
-    date: 'Jun 15-25, 2024',
-    budget: '$3,500',
+    status: 'draft',
+    duration: '7 days',
+    budgetEstimate: '$3,200 - $4,500',
+    budgetBreakdown: { flights: '$1,200', hotels: '$1,400', activities: '$600' },
+    completionPercent: 25,
+    nextAction: 'continue',
+    nextActionLabel: 'Continue Planning',
+    updatedAt: '2 hours ago',
     travelers: 2,
-    savedTime: 'Saved 3 days ago',
-    description: 'Explore ancient temples, modern tech hubs, and traditional food scene in Japan\'s vibrant capital.',
-    actionLabel: 'Plan Trip',
-    actionVariant: 'primary',
   },
   {
     id: '2',
     title: 'Santorini Getaway',
+    country: 'Greece',
     image: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800',
-    status: 'Planning',
-    date: 'Jul 1-10, 2024',
-    budget: '$4,200',
-    savedTime: 'Planned for...',
-    tags: ['Beach', 'Romantic'],
-    actionLabel: 'Continue Planning',
-    actionVariant: 'secondary',
+    status: 'planned',
+    dates: 'Jul 15-22, 2024',
+    duration: '7 days',
+    budgetEstimate: '$4,100',
+    budgetBreakdown: { flights: '$1,800', hotels: '$1,600', activities: '$700' },
+    completionPercent: 70,
+    nextAction: 'options',
+    nextActionLabel: 'View Options',
+    updatedAt: '1 day ago',
+    travelers: 2,
   },
   {
     id: '3',
     title: 'Bali Retreat',
+    country: 'Indonesia',
     image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800',
-    status: 'Confirmed',
-    date: 'Aug 5-15, 2024',
-    budget: '$3,000',
-    checklistProgress: { done: 8, total: 12 },
-    tags: ['Wellness', 'Nature', 'Spiritual'],
-    actionLabel: 'View Itinerary',
-    actionVariant: 'secondary',
-    creator: { name: 'Mia Rodriguez', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100' },
+    status: 'options_selected',
+    dates: 'Aug 5-15, 2024',
+    duration: '10 days',
+    budgetEstimate: '$2,850',
+    completionPercent: 90,
+    nextAction: 'book',
+    nextActionLabel: 'Book Now',
+    updatedAt: '3 days ago',
   },
   {
     id: '4',
     title: 'Paris Romance',
+    country: 'France',
     image: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=800',
-    status: 'Completed',
-    date: 'May 10-15, 2024',
-    budget: '$3,800',
-    rating: 4.8,
-    reviewCount: 12,
-    description: 'An unforgettable romantic getaway through the City of Light exploring famous landmarks.',
-    tags: ['City', 'Culture'],
-    actionLabel: 'View Memories',
-    actionVariant: 'primary',
-  },
-  {
-    id: '5',
-    title: 'NYC Weekend',
-    image: 'https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=800',
-    status: 'Exploring',
-    date: 'TBD',
-    budget: '$800',
-    savedTime: '1 hour ago',
-    description: 'Quick city break exploring Broadway shows, Central Park, and iconic NYC food scene.',
-    actionLabel: 'Plan Trip',
-    actionVariant: 'outline',
-  },
-  {
-    id: '6',
-    title: 'Iceland Northern Lights',
-    image: 'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=800',
-    status: 'Exploring',
-    date: 'TBD',
-    budget: '$4,500',
-    savedTime: 'Planned for Dec...',
-    tags: ['Adventure', 'Nature'],
-    actionLabel: 'Plan Trip',
-    actionVariant: 'outline',
+    status: 'booked',
+    dates: 'Sep 1-7, 2024',
+    duration: '6 days',
+    budgetEstimate: '$3,600',
+    completionPercent: 100,
+    nextAction: 'view',
+    nextActionLabel: 'View Itinerary',
+    updatedAt: '1 week ago',
+    travelers: 2,
   },
 ];
 
-const getStatusColor = (status: string) => {
+const getStatusConfig = (status: TripStatus) => {
   switch (status) {
-    case 'Planning':
-      return { bg: '#EEF2FF', text: '#4F46E5' };
-    case 'Confirmed':
-      return { bg: '#ECFDF5', text: '#059669' };
-    case 'Completed':
-      return { bg: '#F3F4F6', text: '#6B7280' };
-    case 'Exploring':
-      return { bg: '#FEF3C7', text: '#D97706' };
+    case 'draft':
+      return { label: 'Draft', color: '#F59E0B', bgColor: '#FEF3C7' };
+    case 'planned':
+      return { label: 'Planned', color: '#3B82F6', bgColor: '#DBEAFE' };
+    case 'options_selected':
+      return { label: 'Ready to Book', color: '#8B5CF6', bgColor: '#EDE9FE' };
+    case 'booked':
+      return { label: 'Booked', color: '#10B981', bgColor: '#D1FAE5' };
+    case 'completed':
+      return { label: 'Completed', color: '#6B7280', bgColor: '#F3F4F6' };
     default:
-      return { bg: '#F3F4F6', text: '#6B7280' };
+      return { label: 'Draft', color: '#F59E0B', bgColor: '#FEF3C7' };
   }
 };
 
-const getActionButtonStyle = (variant: string) => {
-  switch (variant) {
-    case 'primary':
-      return { bg: '#4F46E5', text: '#FFFFFF' };
-    case 'secondary':
-      return { bg: '#4F46E5', text: '#FFFFFF' };
-    case 'outline':
-      return { bg: 'transparent', text: '#4F46E5', border: '#4F46E5' };
+const getActionConfig = (status: TripStatus) => {
+  switch (status) {
+    case 'draft':
+      return { primary: true, icon: ArrowRight };
+    case 'planned':
+      return { primary: true, icon: Eye };
+    case 'options_selected':
+      return { primary: true, icon: ExternalLink, highlight: true };
+    case 'booked':
+      return { primary: false, icon: Eye };
     default:
-      return { bg: '#4F46E5', text: '#FFFFFF' };
+      return { primary: true, icon: ArrowRight };
   }
 };
 
 export default function TripsScreen() {
   const router = useRouter();
-  const [activeFilter, setActiveFilter] = useState('All Trips');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const params = useLocalSearchParams<{ newTrip?: string; destinationName?: string }>();
+  const [showNewTripBanner, setShowNewTripBanner] = useState(false);
+  const bannerAnim = React.useRef(new Animated.Value(0)).current;
 
-  const filteredTrips = TRIPS_DATA.filter((trip) => {
-    if (activeFilter === 'All Trips') return true;
-    if (activeFilter === 'Exploring') return trip.status === 'Exploring';
-    if (activeFilter === 'Planned') return trip.status === 'Planning';
-    if (activeFilter === 'Booked') return trip.status === 'Confirmed';
-    if (activeFilter === 'Past') return trip.status === 'Completed';
-    return true;
-  });
+  useEffect(() => {
+    if (params.newTrip === 'true') {
+      console.log('[Trips] New trip created:', params.destinationName);
+      setShowNewTripBanner(true);
+      
+      if (Platform.OS !== 'web') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
 
-  const handleTripPress = (tripId: string) => {
-    router.push(`/(tabs)/(trips)/${tripId}`);
+      Animated.spring(bannerAnim, {
+        toValue: 1,
+        friction: 8,
+        tension: 40,
+        useNativeDriver: true,
+      }).start();
+
+      const timer = setTimeout(() => {
+        Animated.timing(bannerAnim, {
+          toValue: 0,
+          duration: 300,
+          useNativeDriver: true,
+        }).start(() => setShowNewTripBanner(false));
+      }, 5000);
+
+      return () => clearTimeout(timer);
+    }
+  }, [params.newTrip]);
+
+  const nextBestAction = TRIPS_DATA.find(t => t.status === 'draft' || t.status === 'planned');
+
+  const handleTripAction = (trip: Trip) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+
+    switch (trip.nextAction) {
+      case 'continue':
+        router.push(`/(tabs)/(trips)/${trip.id}`);
+        break;
+      case 'options':
+        router.push({ pathname: '/(tabs)/(trips)/booking-options', params: { tripId: trip.id } });
+        break;
+      case 'book':
+        router.push({ pathname: '/(tabs)/(trips)/booking-redirect', params: { tripId: trip.id } });
+        break;
+      case 'view':
+        router.push(`/(tabs)/(trips)/${trip.id}`);
+        break;
+    }
   };
 
-  const renderTripCard = (trip: Trip) => {
-    const statusColor = getStatusColor(trip.status);
-    const actionStyle = getActionButtonStyle(trip.actionVariant);
+  const renderTripCard = (trip: Trip, isHighlighted: boolean = false) => {
+    const statusConfig = getStatusConfig(trip.status);
+    const actionConfig = getActionConfig(trip.status);
+    const ActionIcon = actionConfig.icon;
 
     return (
-      <TouchableOpacity 
-        key={trip.id} 
-        style={styles.tripCard}
-        onPress={() => handleTripPress(trip.id)}
-        activeOpacity={0.9}
+      <TouchableOpacity
+        key={trip.id}
+        style={[styles.tripCard, isHighlighted && styles.tripCardHighlighted]}
+        activeOpacity={0.95}
+        onPress={() => router.push(`/(tabs)/(trips)/${trip.id}`)}
       >
         <View style={styles.cardImageContainer}>
           <Image source={{ uri: trip.image }} style={styles.cardImage} />
-          <View style={[styles.statusBadge, { backgroundColor: statusColor.bg }]}>
-            <Text style={[styles.statusText, { color: statusColor.text }]}>{trip.status}</Text>
+          <LinearGradient
+            colors={['transparent', 'rgba(0,0,0,0.6)']}
+            style={styles.cardImageGradient}
+          />
+          <View style={[styles.statusBadge, { backgroundColor: statusConfig.bgColor }]}>
+            <Text style={[styles.statusText, { color: statusConfig.color }]}>
+              {statusConfig.label}
+            </Text>
           </View>
-          <TouchableOpacity style={styles.heartButton}>
-            <Heart size={18} color="#FFFFFF" fill="#FFFFFF" />
-          </TouchableOpacity>
-          {trip.creator && (
-            <View style={styles.creatorBadge}>
-              <Image source={{ uri: trip.creator.avatar }} style={styles.creatorAvatar} />
-              <Text style={styles.creatorName}>{trip.creator.name}</Text>
-            </View>
-          )}
         </View>
 
         <View style={styles.cardContent}>
           <View style={styles.cardHeader}>
-            <Text style={styles.tripTitle} numberOfLines={1}>{trip.title}</Text>
-            {trip.rating && (
-              <View style={styles.ratingContainer}>
-                <Star size={14} color="#FBBF24" fill="#FBBF24" />
-                <Text style={styles.ratingText}>{trip.rating}</Text>
-              </View>
-            )}
-            {trip.savedTime && (
-              <Text style={styles.savedTime}>{trip.savedTime}</Text>
+            <View style={styles.cardTitleRow}>
+              <Text style={styles.cardTitle}>{trip.title}</Text>
+              <TouchableOpacity style={styles.moreButton}>
+                <MoreHorizontal size={18} color="#9CA3AF" />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.locationRow}>
+              <MapPin size={12} color="#6B7280" />
+              <Text style={styles.locationText}>{trip.country}</Text>
+              {trip.dates && (
+                <>
+                  <View style={styles.dotSeparator} />
+                  <Calendar size={12} color="#6B7280" />
+                  <Text style={styles.locationText}>{trip.dates}</Text>
+                </>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.budgetRow}>
+            <View style={styles.budgetMain}>
+              <DollarSign size={14} color="#1A1A1A" />
+              <Text style={styles.budgetAmount}>{trip.budgetEstimate}</Text>
+              <Text style={styles.budgetLabel}>estimated total</Text>
+            </View>
+            {trip.budgetBreakdown && (
+              <TouchableOpacity style={styles.breakdownButton}>
+                <Text style={styles.breakdownText}>See breakdown</Text>
+              </TouchableOpacity>
             )}
           </View>
 
-          <View style={styles.tripMeta}>
-            <View style={styles.metaItem}>
-              <Calendar size={12} color="#6B7280" />
-              <Text style={styles.metaText}>{trip.date}</Text>
+          <View style={styles.progressSection}>
+            <View style={styles.progressHeader}>
+              <Text style={styles.progressLabel}>Trip completion</Text>
+              <Text style={styles.progressPercent}>{trip.completionPercent}%</Text>
             </View>
-            <View style={styles.metaItem}>
-              <DollarSign size={12} color="#6B7280" />
-              <Text style={styles.metaText}>{trip.budget}</Text>
+            <View style={styles.progressBar}>
+              <View 
+                style={[
+                  styles.progressFill, 
+                  { width: `${trip.completionPercent}%` },
+                  trip.completionPercent === 100 && styles.progressFillComplete
+                ]} 
+              />
             </View>
-            {trip.travelers && (
-              <View style={styles.metaItem}>
-                <Users size={12} color="#6B7280" />
-                <Text style={styles.metaText}>{trip.travelers} travelers</Text>
-              </View>
-            )}
           </View>
 
-          {trip.checklistProgress && (
-            <View style={styles.checklistContainer}>
-              <View style={styles.checklistHeader}>
-                <Text style={styles.checklistLabel}>Checklist progress</Text>
-                <Text style={styles.checklistCount}>{trip.checklistProgress.done}/{trip.checklistProgress.total}</Text>
-              </View>
-              <View style={styles.progressBarBg}>
-                <View
-                  style={[
-                    styles.progressBarFill,
-                    { width: `${(trip.checklistProgress.done / trip.checklistProgress.total) * 100}%` },
-                  ]}
-                />
-              </View>
-            </View>
-          )}
-
-          {trip.description && (
-            <Text style={styles.tripDescription} numberOfLines={2}>{trip.description}</Text>
-          )}
-
-          {trip.tags && (
-            <View style={styles.tagsContainer}>
-              {trip.tags.map((tag, idx) => (
-                <View key={idx} style={styles.tag}>
-                  <Text style={styles.tagText}>{tag}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          <View style={styles.cardActions}>
+          <View style={styles.cardFooter}>
+            <Text style={styles.updatedText}>Updated {trip.updatedAt}</Text>
             <TouchableOpacity
               style={[
                 styles.actionButton,
-                { backgroundColor: actionStyle.bg },
-                actionStyle.border ? { borderWidth: 1, borderColor: actionStyle.border } : null,
+                actionConfig.highlight && styles.actionButtonHighlight
               ]}
+              onPress={() => handleTripAction(trip)}
             >
-              <Text style={[styles.actionButtonText, { color: actionStyle.text }]}>
-                {trip.actionLabel}
+              <Text style={[
+                styles.actionButtonText,
+                actionConfig.highlight && styles.actionButtonTextHighlight
+              ]}>
+                {trip.nextActionLabel}
               </Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.moreButton}>
-              <MoreHorizontal size={20} color="#9CA3AF" />
+              <ActionIcon 
+                size={16} 
+                color={actionConfig.highlight ? '#fff' : '#6B4EFF'} 
+              />
             </TouchableOpacity>
           </View>
         </View>
@@ -287,91 +307,128 @@ export default function TripsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <View>
-            <Text style={styles.pageTitle}>My Trips</Text>
-            <Text style={styles.pageSubtitle}>Plan and manage your adventures</Text>
+            <Text style={styles.pageTitle}>Your Trips</Text>
+            <Text style={styles.pageSubtitle}>Plan, book, and travel</Text>
           </View>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.addButton}
-            onPress={() => router.push('/(tabs)/(trips)/planner')}
+            onPress={() => router.push('/(tabs)/(discover)')}
           >
-            <Plus size={22} color="#FFFFFF" />
+            <Plus size={22} color="#fff" />
           </TouchableOpacity>
         </View>
 
-        <View style={styles.searchContainer}>
-          <View style={styles.searchInputContainer}>
-            <Search size={18} color="#9CA3AF" />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search trips..."
-              placeholderTextColor="#9CA3AF"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-            />
-          </View>
-        </View>
-
-        <View style={styles.filtersRow}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterTabs}>
-            {FILTER_TABS.map((tab) => (
-              <TouchableOpacity
-                key={tab}
-                style={[styles.filterTab, activeFilter === tab && styles.filterTabActive]}
-                onPress={() => setActiveFilter(tab)}
-              >
-                <Text style={[styles.filterTabText, activeFilter === tab && styles.filterTabTextActive]}>
-                  {tab}
+        {showNewTripBanner && (
+          <Animated.View 
+            style={[
+              styles.newTripBanner,
+              {
+                opacity: bannerAnim,
+                transform: [{
+                  translateY: bannerAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-20, 0],
+                  })
+                }]
+              }
+            ]}
+          >
+            <LinearGradient
+              colors={['#10B981', '#059669']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.newTripBannerGradient}
+            >
+              <CheckCircle2 size={20} color="#fff" />
+              <View style={styles.newTripBannerContent}>
+                <Text style={styles.newTripBannerTitle}>Trip Created!</Text>
+                <Text style={styles.newTripBannerText}>
+                  Your {params.destinationName} trip is ready to plan
                 </Text>
-                {tab !== 'All Trips' && (
-                  <View style={[styles.filterCount, activeFilter === tab && styles.filterCountActive]}>
-                    <Text style={[styles.filterCountText, activeFilter === tab && styles.filterCountTextActive]}>
-                      {tab === 'Exploring' ? '2' : tab === 'Planned' ? '2' : tab === 'Booked' ? '1' : '1'}
-                    </Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
+              </View>
+            </LinearGradient>
+          </Animated.View>
+        )}
 
-        <View style={styles.sortRow}>
-          <TouchableOpacity style={styles.sortButton}>
-            <Text style={styles.sortLabel}>Sort by Date Added</Text>
-            <ChevronDown size={16} color="#6B7280" />
-          </TouchableOpacity>
-          <View style={styles.viewToggle}>
-            <TouchableOpacity style={styles.filterIconButton}>
-              <Filter size={18} color="#6B7280" />
-            </TouchableOpacity>
+        {nextBestAction && (
+          <View style={styles.nextActionSection}>
+            <View style={styles.nextActionHeader}>
+              <Sparkles size={18} color="#6B4EFF" />
+              <Text style={styles.nextActionTitle}>Next Best Action</Text>
+            </View>
             <TouchableOpacity
-              style={[styles.viewButton, viewMode === 'grid' && styles.viewButtonActive]}
-              onPress={() => setViewMode('grid')}
+              style={styles.nextActionCard}
+              onPress={() => handleTripAction(nextBestAction)}
+              activeOpacity={0.9}
             >
-              <Grid3X3 size={18} color={viewMode === 'grid' ? '#4F46E5' : '#9CA3AF'} />
+              <LinearGradient
+                colors={['#6B4EFF', '#8B5CF6']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.nextActionGradient}
+              >
+                <View style={styles.nextActionContent}>
+                  <Text style={styles.nextActionLabel}>
+                    Finish your {nextBestAction.title} in 2 minutes
+                  </Text>
+                  <Text style={styles.nextActionSubtext}>
+                    {nextBestAction.status === 'draft' 
+                      ? 'Pick your dates and finalize your itinerary'
+                      : 'Select hotels and activities to unlock booking'}
+                  </Text>
+                </View>
+                <View style={styles.nextActionButton}>
+                  <Text style={styles.nextActionButtonText}>
+                    {nextBestAction.nextActionLabel}
+                  </Text>
+                  <ArrowRight size={18} color="#6B4EFF" />
+                </View>
+              </LinearGradient>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.viewButton, viewMode === 'list' && styles.viewButtonActive]}
-              onPress={() => setViewMode('list')}
-            >
-              <List size={18} color={viewMode === 'list' ? '#4F46E5' : '#9CA3AF'} />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <View style={styles.tripsGrid}>
-          {filteredTrips.map(renderTripCard)}
-        </View>
-
-        {filteredTrips.length === 0 && (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>No trips found</Text>
-            <Text style={styles.emptySubtitle}>Try adjusting your filters or start planning a new adventure</Text>
           </View>
         )}
+
+        <View style={styles.tripsSection}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>All Trips</Text>
+            <Text style={styles.tripCount}>{TRIPS_DATA.length} trips</Text>
+          </View>
+
+          {TRIPS_DATA.map((trip) => renderTripCard(trip))}
+
+          {TRIPS_DATA.length === 0 && (
+            <View style={styles.emptyState}>
+              <View style={styles.emptyIcon}>
+                <MapPin size={32} color="#9CA3AF" />
+              </View>
+              <Text style={styles.emptyTitle}>No trips yet</Text>
+              <Text style={styles.emptySubtitle}>
+                Start planning your first adventure
+              </Text>
+              <TouchableOpacity
+                style={styles.emptyButton}
+                onPress={() => router.push('/(tabs)/(discover)')}
+              >
+                <Text style={styles.emptyButtonText}>Discover Destinations</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.trustFooter}>
+          <View style={styles.trustItem}>
+            <AlertCircle size={14} color="#9CA3AF" />
+            <Text style={styles.trustText}>
+              Price estimates updated daily from trusted partners
+            </Text>
+          </View>
+        </View>
+
+        <View style={{ height: 100 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -387,13 +444,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
+    paddingTop: 8,
+    paddingBottom: 16,
   },
   pageTitle: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: '700' as const,
-    color: '#1F2937',
+    color: '#1A1A1A',
+    letterSpacing: -0.5,
   },
   pageSubtitle: {
     fontSize: 14,
@@ -401,315 +459,328 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   addButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#4F46E5',
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#1A1A1A',
     justifyContent: 'center',
     alignItems: 'center',
   },
-  searchContainer: {
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+  newTripBanner: {
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 16,
+    overflow: 'hidden',
   },
-  searchInputContainer: {
+  newTripBannerGradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    gap: 10,
+    padding: 16,
+    gap: 12,
   },
-  searchInput: {
+  newTripBannerContent: {
     flex: 1,
-    fontSize: 15,
-    color: '#1F2937',
   },
-  filtersRow: {
-    paddingLeft: 20,
+  newTripBannerTitle: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: '#fff',
+  },
+  newTripBannerText: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.9)',
+    marginTop: 2,
+  },
+  nextActionSection: {
+    paddingHorizontal: 20,
+    marginBottom: 24,
+  },
+  nextActionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     marginBottom: 12,
   },
-  filterTabs: {
-    flexDirection: 'row',
+  nextActionTitle: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#6B4EFF',
   },
-  filterTab: {
+  nextActionCard: {
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  nextActionGradient: {
+    padding: 20,
+  },
+  nextActionContent: {
+    marginBottom: 16,
+  },
+  nextActionLabel: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: '#fff',
+    marginBottom: 6,
+  },
+  nextActionSubtext: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.8)',
+    lineHeight: 20,
+  },
+  nextActionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginRight: 8,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+    paddingVertical: 14,
+    borderRadius: 12,
+    gap: 8,
   },
-  filterTabActive: {
-    backgroundColor: '#4F46E5',
-    borderColor: '#4F46E5',
+  nextActionButtonText: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: '#6B4EFF',
   },
-  filterTabText: {
-    fontSize: 14,
-    color: '#6B7280',
-    fontWeight: '500' as const,
+  tripsSection: {
+    paddingHorizontal: 20,
   },
-  filterTabTextActive: {
-    color: '#FFFFFF',
-  },
-  filterCount: {
-    backgroundColor: '#F3F4F6',
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginLeft: 6,
-  },
-  filterCountActive: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
-  filterCountText: {
-    fontSize: 12,
-    color: '#6B7280',
-    fontWeight: '500' as const,
-  },
-  filterCountTextActive: {
-    color: '#FFFFFF',
-  },
-  sortRow: {
+  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
     marginBottom: 16,
   },
-  sortButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: '#1A1A1A',
   },
-  sortLabel: {
-    fontSize: 14,
+  tripCount: {
+    fontSize: 13,
     color: '#6B7280',
   },
-  viewToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  filterIconButton: {
-    padding: 8,
-    marginRight: 8,
-  },
-  viewButton: {
-    padding: 8,
-    borderRadius: 6,
-  },
-  viewButtonActive: {
-    backgroundColor: '#EEF2FF',
-  },
-  tripsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    gap: 16,
-    paddingBottom: 100,
-  },
   tripCard: {
-    width: cardWidth,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+    backgroundColor: '#fff',
+    borderRadius: 20,
     overflow: 'hidden',
+    marginBottom: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
-    shadowRadius: 8,
+    shadowRadius: 12,
     elevation: 3,
   },
+  tripCardHighlighted: {
+    borderWidth: 2,
+    borderColor: '#6B4EFF',
+  },
   cardImageContainer: {
-    position: 'relative',
     height: 140,
+    position: 'relative',
   },
   cardImage: {
     width: '100%',
     height: '100%',
   },
+  cardImageGradient: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: '50%',
+  },
   statusBadge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
+    top: 12,
+    left: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
   },
   statusText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600' as const,
   },
-  heartButton: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  creatorBadge: {
-    position: 'absolute',
-    bottom: 10,
-    left: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 12,
-    gap: 6,
-  },
-  creatorAvatar: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-  },
-  creatorName: {
-    fontSize: 11,
-    color: '#FFFFFF',
-    fontWeight: '500' as const,
-  },
   cardContent: {
-    padding: 14,
+    padding: 16,
   },
   cardHeader: {
+    marginBottom: 14,
+  },
+  cardTitleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
-  tripTitle: {
-    fontSize: 16,
+  cardTitle: {
+    fontSize: 18,
     fontWeight: '700' as const,
-    color: '#1F2937',
-    flex: 1,
+    color: '#1A1A1A',
   },
-  ratingContainer: {
+  moreButton: {
+    padding: 4,
+  },
+  locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
-  ratingText: {
+  locationText: {
     fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#1F2937',
+    color: '#6B7280',
   },
-  savedTime: {
+  dotSeparator: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#D1D5DB',
+    marginHorizontal: 8,
+  },
+  budgetRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#F9FAFB',
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 14,
+  },
+  budgetMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  budgetAmount: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: '#1A1A1A',
+  },
+  budgetLabel: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginLeft: 4,
+  },
+  breakdownButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  breakdownText: {
+    fontSize: 12,
+    fontWeight: '500' as const,
+    color: '#6B4EFF',
+  },
+  progressSection: {
+    marginBottom: 14,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  progressLabel: {
+    fontSize: 12,
+    color: '#6B7280',
+  },
+  progressPercent: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: '#6B4EFF',
+  },
+  progressBar: {
+    height: 6,
+    backgroundColor: '#E5E7EB',
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#6B4EFF',
+    borderRadius: 3,
+  },
+  progressFillComplete: {
+    backgroundColor: '#10B981',
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  updatedText: {
     fontSize: 12,
     color: '#9CA3AF',
   },
-  tripMeta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 10,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaText: {
-    fontSize: 12,
-    color: '#6B7280',
-  },
-  checklistContainer: {
-    marginBottom: 10,
-  },
-  checklistHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  checklistLabel: {
-    fontSize: 12,
-    color: '#6B7280',
-  },
-  checklistCount: {
-    fontSize: 12,
-    color: '#4F46E5',
-    fontWeight: '600' as const,
-  },
-  progressBarBg: {
-    height: 4,
-    backgroundColor: '#E5E7EB',
-    borderRadius: 2,
-  },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: '#4F46E5',
-    borderRadius: 2,
-  },
-  tripDescription: {
-    fontSize: 13,
-    color: '#6B7280',
-    lineHeight: 18,
-    marginBottom: 10,
-  },
-  tagsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 12,
-  },
-  tag: {
-    backgroundColor: '#F3F4F6',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  tagText: {
-    fontSize: 11,
-    color: '#6B7280',
-    fontWeight: '500' as const,
-  },
-  cardActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   actionButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#F5F3FF',
+  },
+  actionButtonHighlight: {
+    backgroundColor: '#6B4EFF',
   },
   actionButtonText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600' as const,
+    color: '#6B4EFF',
   },
-  moreButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: '#F3F4F6',
-    justifyContent: 'center',
-    alignItems: 'center',
+  actionButtonTextHighlight: {
+    color: '#fff',
   },
   emptyState: {
-    paddingHorizontal: 20,
-    paddingTop: 40,
     alignItems: 'center',
+    paddingVertical: 48,
+  },
+  emptyIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: '600' as const,
-    color: '#1F2937',
+    color: '#1A1A1A',
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
     color: '#6B7280',
-    textAlign: 'center',
+    marginBottom: 24,
+  },
+  emptyButton: {
+    backgroundColor: '#6B4EFF',
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+  },
+  emptyButtonText: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: '#fff',
+  },
+  trustFooter: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  trustItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  trustText: {
+    fontSize: 12,
+    color: '#9CA3AF',
   },
 });

@@ -1,18 +1,19 @@
 import { Tabs } from "expo-router";
-import { Compass, MessageCircle, User, Briefcase, Clapperboard } from "lucide-react-native";
+import { Compass, Map, User } from "lucide-react-native";
 import React from "react";
-import { Platform } from "react-native";
-
-import Colors from "@/constants/colors";
+import { Platform, StyleSheet, View } from "react-native";
 
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors.light.tint,
+        tabBarActiveTintColor: "#1A1A1A",
+        tabBarInactiveTintColor: "#9CA3AF",
         headerShown: false,
+        tabBarStyle: styles.tabBar,
+        tabBarLabelStyle: styles.tabBarLabel,
         ...(Platform.OS !== 'web' && {
-          swipeEnabled: true,
+          swipeEnabled: false,
           animationEnabled: true,
         }),
       }}
@@ -21,21 +22,39 @@ export default function TabLayout() {
         name="(discover)"
         options={{
           title: "Discover",
-          tabBarIcon: ({ color }) => <Compass color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <View style={focused ? styles.activeIconContainer : undefined}>
+              <Compass size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
+            </View>
+          ),
         }}
       />
       <Tabs.Screen
         name="(trips)"
         options={{
           title: "Trips",
-          tabBarIcon: ({ color }) => <Briefcase color={color} />,
+          tabBarIcon: ({ color, focused }) => (
+            <View style={focused ? styles.activeIconContainer : undefined}>
+              <Map size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="(profile)"
+        options={{
+          title: "Profile",
+          tabBarIcon: ({ color, focused }) => (
+            <View style={focused ? styles.activeIconContainer : undefined}>
+              <User size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
+            </View>
+          ),
         }}
       />
       <Tabs.Screen
         name="(reels)"
         options={{
-          title: "Reels",
-          tabBarIcon: ({ color }) => <Clapperboard color={color} />,
+          href: null,
         }}
       />
       <Tabs.Screen
@@ -47,17 +66,29 @@ export default function TabLayout() {
       <Tabs.Screen
         name="(social)"
         options={{
-          title: "Social",
-          tabBarIcon: ({ color }) => <MessageCircle color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="(profile)"
-        options={{
-          title: "Profile",
-          tabBarIcon: ({ color }) => <User color={color} />,
+          href: null,
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  tabBar: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#F3F4F6',
+    paddingTop: 8,
+    height: Platform.OS === 'ios' ? 88 : 64,
+  },
+  tabBarLabel: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+    marginTop: 2,
+  },
+  activeIconContainer: {
+    backgroundColor: '#F3F4F6',
+    borderRadius: 12,
+    padding: 6,
+  },
+});
