@@ -2,16 +2,16 @@ import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, 
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { Search, SlidersHorizontal, Play, Heart, Bookmark, MapPin, Calendar, DollarSign, Star, ChevronRight, Sparkles, TrendingUp, Users, ArrowRight, Layers, Map, X, Check } from "lucide-react-native";
+import { Search, SlidersHorizontal, Play, Heart, Bookmark, MapPin, Calendar, DollarSign, Star, ChevronRight, Sparkles, TrendingUp, Users, ArrowRight, Layers, Map, X, Info } from "lucide-react-native";
 import { useState, useRef, useCallback, useMemo } from "react";
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const CARD_WIDTH = SCREEN_WIDTH - 40;
+
 const REEL_WIDTH = (SCREEN_WIDTH - 52) / 2;
 const DECK_CARD_WIDTH = SCREEN_WIDTH - 48;
-const DECK_CARD_HEIGHT = SCREEN_HEIGHT * 0.55;
+const DECK_CARD_HEIGHT = SCREEN_HEIGHT * 0.52;
 
 type ViewMode = 'feed' | 'deck' | 'map';
 
@@ -134,10 +134,29 @@ export default function DiscoverScreen() {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [currentDeckIndex, setCurrentDeckIndex] = useState(0);
   
+  const [likeAnimating, setLikeAnimating] = useState(false);
+  
   const deckPosition = useRef(new Animated.ValueXY()).current;
+  const heartScale = useRef(new Animated.Value(1)).current;
+  const heartOpacity = useRef(new Animated.Value(0)).current;
+  const stampOpacity = useRef(new Animated.Value(0)).current;
+  const modeTransition = useRef(new Animated.Value(1)).current;
+  
   const deckRotation = deckPosition.x.interpolate({
     inputRange: [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
-    outputRange: ['-12deg', '0deg', '12deg'],
+    outputRange: ['-10deg', '0deg', '10deg'],
+  });
+
+  const swipeOpacitySaved = deckPosition.x.interpolate({
+    inputRange: [0, 80],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+
+  const swipeOpacityNope = deckPosition.x.interpolate({
+    inputRange: [-80, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
   });
 
   const panResponder = useRef(
@@ -146,7 +165,7 @@ export default function DiscoverScreen() {
       onMoveShouldSetPanResponder: (_, gesture) => 
         viewMode === 'deck' && Math.abs(gesture.dx) > 10,
       onPanResponderMove: (_, gesture) => {
-        deckPosition.setValue({ x: gesture.dx, y: gesture.dy });
+        deckPosition.setValue({ x: gesture.dx, y: gesture.dy * 0.3 });
       },
       onPanResponderRelease: (_, gesture) => {
         if (gesture.dx > 120) {
@@ -156,7 +175,8 @@ export default function DiscoverScreen() {
         } else {
           Animated.spring(deckPosition, {
             toValue: { x: 0, y: 0 },
-            friction: 5,
+            friction: 6,
+            tension: 80,
             useNativeDriver: false,
           }).start();
         }
@@ -168,35 +188,118 @@ export default function DiscoverScreen() {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
+    setShowSavedStamp(true);
+    Animated.timing(stampOpacity, {
+      toValue: 1,
+      duration: 150,
+      useNativeDriver: true,
+    }).start();
+    
     Animated.timing(deckPosition, {
       toValue: { x: SCREEN_WIDTH + 100, y: 0 },
-      duration: 300,
+      duration: 280,
       useNativeDriver: false,
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
+      stampOpacity.setValue(0);
+      setShowSavedStamp(false);
       setCurrentDeckIndex(prev => (prev + 1) % FEATURED_DESTINATIONS.length);
     });
     console.log('[Discover] Swiped right - saved destination');
-  }, [deckPosition]);
+  }, [deckPosition, stampOpacity]);
 
   const handleSwipeLeft = useCallback(() => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
+    setShowNopeStamp(true);
+    Animated.timing(stampOpacity, {
+      toValue: 1,
+      duration: 150,
+      useNativeDriver: true,
+    }).start();
+    
     Animated.timing(deckPosition, {
       toValue: { x: -SCREEN_WIDTH - 100, y: 0 },
-      duration: 300,
+      duration: 280,
       useNativeDriver: false,
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
+      stampOpacity.setValue(0);
+      setShowNopeStamp(false);
       setCurrentDeckIndex(prev => (prev + 1) % FEATURED_DESTINATIONS.length);
     });
     console.log('[Discover] Swiped left - passed destination');
-  }, [deckPosition]);
+  }, [deckPosition, stampOpacity]);
+
+  const handleDoubleTap = useCallback(() => {
+    if (likeAnimating) return;
+    setLikeAnimating(true);
+    
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    }
+    
+    heartOpacity.setValue(1);
+    Animated.sequence([
+      Animated.spring(heartScale, {
+        toValue: 1.3,
+        friction: 3,
+        tension: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(heartScale, {
+        toValue: 1,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      Animated.delay(400),
+      Animated.timing(heartOpacity, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setLikeAnimating(false);
+      handleSwipeRight();
+    });
+    
+    console.log('[Discover] Double-tapped to like');
+  }, [likeAnimating, heartScale, heartOpacity, handleSwipeRight]);
+
+  const lastTap = useRef<number>(0);
+  const handleCardTap = useCallback(() => {
+    const now = Date.now();
+    if (now - lastTap.current < 300) {
+      handleDoubleTap();
+    }
+    lastTap.current = now;
+  }, [handleDoubleTap]);
+
+  const handleHeartPress = useCallback(() => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    Animated.sequence([
+      Animated.spring(heartScale, {
+        toValue: 1.25,
+        friction: 3,
+        tension: 100,
+        useNativeDriver: true,
+      }),
+      Animated.spring(heartScale, {
+        toValue: 1,
+        friction: 5,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      handleSwipeRight();
+    });
+  }, [heartScale, handleSwipeRight]);
 
   const handlePlanTrip = useCallback((destination: typeof FEATURED_DESTINATIONS[0]) => {
     if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     }
     console.log('[Discover] Planning trip to:', destination.name);
     router.push({
@@ -234,19 +337,42 @@ export default function DiscoverScreen() {
   }, [router]);
 
   const handleViewModeChange = useCallback((mode: ViewMode) => {
+    if (mode === viewMode) return;
+    
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    setViewMode(mode);
+    
     if (mode === 'map') {
       router.push('/(tabs)/(map)');
+      return;
     }
+    
+    Animated.timing(modeTransition, {
+      toValue: 0,
+      duration: 150,
+      useNativeDriver: true,
+    }).start(() => {
+      setViewMode(mode);
+      Animated.timing(modeTransition, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+    });
+  }, [router, viewMode, modeTransition]);
+
+  const handleCardDetails = useCallback((destination: typeof FEATURED_DESTINATIONS[0]) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    router.push(`/(tabs)/(discover)/${destination.id}`);
   }, [router]);
 
   const currentDeckDestination = FEATURED_DESTINATIONS[currentDeckIndex];
   const nextDeckDestination = FEATURED_DESTINATIONS[(currentDeckIndex + 1) % FEATURED_DESTINATIONS.length];
 
-  const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
+  const styles = useMemo(() => createStyles(colors, isDarkMode, insets), [colors, isDarkMode, insets]);
 
   const renderDestinationCard = ({ item }: { item: typeof FEATURED_DESTINATIONS[0] }) => (
     <TouchableOpacity 
@@ -378,8 +504,83 @@ export default function DiscoverScreen() {
     </TouchableOpacity>
   );
 
+  const renderFeedMode = () => (
+    <ScrollView 
+      style={styles.content}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={styles.scrollContent}
+    >
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <View>
+            <Text style={styles.sectionTitle}>Trending Reels</Text>
+            <Text style={styles.sectionSubtitle}>Watch & plan in one tap</Text>
+          </View>
+          <TouchableOpacity 
+            style={styles.seeAllButton}
+            onPress={() => router.push('/(tabs)/(reels)')}
+          >
+            <Text style={styles.seeAllText}>See All</Text>
+            <ChevronRight size={16} color={colors.primary} />
+          </TouchableOpacity>
+        </View>
+        
+        <FlatList
+          data={REELS_DATA}
+          renderItem={renderReelCard}
+          keyExtractor={item => item.id}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.reelsList}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <View>
+            <Text style={styles.sectionTitle}>Recommended For You</Text>
+            <Text style={styles.sectionSubtitle}>Based on your travel style</Text>
+          </View>
+        </View>
+
+        {FEATURED_DESTINATIONS.map((destination) => (
+          <View key={destination.id} style={styles.cardWrapper}>
+            {renderDestinationCard({ item: destination })}
+          </View>
+        ))}
+      </View>
+
+      <View style={styles.trustSection}>
+        <View style={styles.trustCard}>
+          <Text style={styles.trustTitle}>Trusted by Travelers</Text>
+          <View style={styles.trustStats}>
+            <View style={styles.trustStat}>
+              <Text style={styles.trustStatNumber}>50K+</Text>
+              <Text style={styles.trustStatLabel}>Trips Planned</Text>
+            </View>
+            <View style={styles.trustDivider} />
+            <View style={styles.trustStat}>
+              <Text style={styles.trustStatNumber}>4.8★</Text>
+              <Text style={styles.trustStatLabel}>Avg Rating</Text>
+            </View>
+            <View style={styles.trustDivider} />
+            <View style={styles.trustStat}>
+              <Text style={styles.trustStatNumber}>98%</Text>
+              <Text style={styles.trustStatLabel}>Happy Travelers</Text>
+            </View>
+          </View>
+          <Text style={styles.trustDisclaimer}>
+            Price estimates are based on average costs and may vary. We partner with trusted booking providers.
+          </Text>
+        </View>
+      </View>
+
+      <View style={{ height: insets.bottom + 100 }} />
+    </ScrollView>
+  );
+
   const renderDeckMode = () => (
-    <View style={styles.deckContainer}>
+    <View style={styles.deckModeContainer}>
       <View style={styles.deckCardsContainer}>
         <View style={[styles.deckCard, styles.deckCardBack]}>
           <Image source={{ uri: nextDeckDestination.image }} style={styles.deckCardImage} />
@@ -402,51 +603,82 @@ export default function DiscoverScreen() {
           ]}
           {...panResponder.panHandlers}
         >
-          <Image source={{ uri: currentDeckDestination.image }} style={styles.deckCardImage} />
-          <LinearGradient
-            colors={['transparent', 'rgba(0,0,0,0.9)']}
-            style={styles.deckCardGradient}
-          />
-          
-          <View style={styles.deckBadges}>
-            <View style={styles.matchBadge}>
-              <Sparkles size={12} color="#fff" />
-              <Text style={styles.matchText}>{currentDeckDestination.matchScore}% Match</Text>
-            </View>
-            {currentDeckDestination.trending && (
-              <View style={styles.trendingBadge}>
-                <TrendingUp size={12} color="#fff" />
-                <Text style={styles.trendingText}>Trending</Text>
-              </View>
-            )}
-          </View>
-          
-          <View style={styles.deckCardContent}>
-            <Text style={styles.deckCardTitle}>{currentDeckDestination.name}</Text>
-            <View style={styles.deckLocationRow}>
-              <MapPin size={14} color="rgba(255,255,255,0.8)" />
-              <Text style={styles.deckCardCountry}>{currentDeckDestination.country}</Text>
-            </View>
+          <TouchableOpacity 
+            activeOpacity={1}
+            onPress={handleCardTap}
+            style={styles.deckCardTouchable}
+          >
+            <Image source={{ uri: currentDeckDestination.image }} style={styles.deckCardImage} />
+            <LinearGradient
+              colors={['transparent', 'rgba(0,0,0,0.9)']}
+              style={styles.deckCardGradient}
+            />
             
-            <View style={styles.deckMeta}>
-              <View style={styles.deckMetaItem}>
-                <Calendar size={14} color="rgba(255,255,255,0.7)" />
-                <Text style={styles.deckMetaText}>Best: {currentDeckDestination.bestSeason}</Text>
-              </View>
-              <View style={styles.deckMetaItem}>
-                <DollarSign size={14} color="rgba(255,255,255,0.7)" />
-                <Text style={styles.deckMetaText}>{currentDeckDestination.priceRange}</Text>
-              </View>
-            </View>
+            <Animated.View style={[styles.swipeStamp, styles.savedStamp, { opacity: swipeOpacitySaved }]}>
+              <Text style={styles.stampText}>SAVED</Text>
+            </Animated.View>
             
-            <View style={styles.deckTags}>
-              {currentDeckDestination.tags.map((tag, idx) => (
-                <View key={idx} style={styles.deckTag}>
-                  <Text style={styles.deckTagText}>{tag}</Text>
+            <Animated.View style={[styles.swipeStamp, styles.nopeStamp, { opacity: swipeOpacityNope }]}>
+              <Text style={[styles.stampText, styles.nopeStampText]}>NOPE</Text>
+            </Animated.View>
+            
+            <Animated.View style={[
+              styles.doubleTapHeart,
+              {
+                opacity: heartOpacity,
+                transform: [{ scale: heartScale }],
+              }
+            ]}>
+              <Heart size={80} color="#fff" fill="#fff" />
+            </Animated.View>
+            
+            <View style={styles.deckBadges}>
+              <View style={styles.matchBadge}>
+                <Sparkles size={12} color="#fff" />
+                <Text style={styles.matchText}>{currentDeckDestination.matchScore}% Match</Text>
+              </View>
+              {currentDeckDestination.trending && (
+                <View style={styles.trendingBadge}>
+                  <TrendingUp size={12} color="#fff" />
+                  <Text style={styles.trendingText}>Trending</Text>
                 </View>
-              ))}
+              )}
             </View>
-          </View>
+            
+            <TouchableOpacity 
+              style={styles.detailsButton}
+              onPress={() => handleCardDetails(currentDeckDestination)}
+            >
+              <Info size={18} color="#fff" />
+            </TouchableOpacity>
+            
+            <View style={styles.deckCardContent}>
+              <Text style={styles.deckCardTitle}>{currentDeckDestination.name}</Text>
+              <View style={styles.deckLocationRow}>
+                <MapPin size={14} color="rgba(255,255,255,0.8)" />
+                <Text style={styles.deckCardCountry}>{currentDeckDestination.country}</Text>
+              </View>
+              
+              <View style={styles.deckMeta}>
+                <View style={styles.deckMetaItem}>
+                  <Calendar size={14} color="rgba(255,255,255,0.7)" />
+                  <Text style={styles.deckMetaText}>Best: {currentDeckDestination.bestSeason}</Text>
+                </View>
+                <View style={styles.deckMetaItem}>
+                  <DollarSign size={14} color="rgba(255,255,255,0.7)" />
+                  <Text style={styles.deckMetaText}>{currentDeckDestination.priceRange}</Text>
+                </View>
+              </View>
+              
+              <View style={styles.deckTags}>
+                {currentDeckDestination.tags.map((tag, idx) => (
+                  <View key={idx} style={styles.deckTag}>
+                    <Text style={styles.deckTagText}>{tag}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </TouchableOpacity>
         </Animated.View>
       </View>
       
@@ -455,25 +687,27 @@ export default function DiscoverScreen() {
           style={[styles.deckActionButton, styles.deckPassButton]}
           onPress={handleSwipeLeft}
         >
-          <X size={28} color="#FF6B6B" strokeWidth={2.5} />
+          <X size={26} color="#FF6B6B" strokeWidth={2.5} />
         </TouchableOpacity>
         
         <TouchableOpacity 
-          style={[styles.deckActionButton, styles.deckPlanButton]}
+          style={[styles.deckActionButton, styles.deckPlanButtonMain]}
           onPress={() => handlePlanTrip(currentDeckDestination)}
         >
-          <ArrowRight size={28} color="#fff" strokeWidth={2.5} />
+          <Text style={styles.deckPlanButtonText}>PLAN</Text>
         </TouchableOpacity>
         
-        <TouchableOpacity 
-          style={[styles.deckActionButton, styles.deckSaveButton]}
-          onPress={handleSwipeRight}
-        >
-          <Heart size={28} color="#10B981" strokeWidth={2.5} />
-        </TouchableOpacity>
+        <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+          <TouchableOpacity 
+            style={[styles.deckActionButton, styles.deckSaveButton]}
+            onPress={handleHeartPress}
+          >
+            <Heart size={26} color="#10B981" strokeWidth={2.5} />
+          </TouchableOpacity>
+        </Animated.View>
       </View>
       
-      <Text style={styles.deckHint}>Swipe right to save • Swipe left to pass</Text>
+      <Text style={styles.deckHint}>Swipe right to save • Double-tap to like • Swipe left to pass</Text>
     </View>
   );
 
@@ -530,111 +764,40 @@ export default function DiscoverScreen() {
           </TouchableOpacity>
         </View>
 
-        <ScrollView 
-          horizontal 
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filtersContainer}
-        >
-          {QUICK_FILTERS.map((filter) => (
-            <TouchableOpacity
-              key={filter.id}
-              style={[
-                styles.filterChip,
-                activeFilter === filter.id && styles.filterChipActive
-              ]}
-              onPress={() => setActiveFilter(filter.id)}
-            >
-              <Text style={styles.filterIcon}>{filter.icon}</Text>
-              <Text style={[
-                styles.filterLabel,
-                activeFilter === filter.id && styles.filterLabelActive
-              ]}>{filter.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        {viewMode === 'feed' && (
+          <ScrollView 
+            horizontal 
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filtersContainer}
+          >
+            {QUICK_FILTERS.map((filter) => (
+              <TouchableOpacity
+                key={filter.id}
+                style={[
+                  styles.filterChip,
+                  activeFilter === filter.id && styles.filterChipActive
+                ]}
+                onPress={() => setActiveFilter(filter.id)}
+              >
+                <Text style={styles.filterIcon}>{filter.icon}</Text>
+                <Text style={[
+                  styles.filterLabel,
+                  activeFilter === filter.id && styles.filterLabelActive
+                ]}>{filter.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
       </View>
 
-      {viewMode === 'deck' ? (
-        renderDeckMode()
-      ) : (
-        <ScrollView 
-          style={styles.content}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-        >
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View>
-                <Text style={styles.sectionTitle}>Trending Reels</Text>
-                <Text style={styles.sectionSubtitle}>Watch & plan in one tap</Text>
-              </View>
-              <TouchableOpacity 
-                style={styles.seeAllButton}
-                onPress={() => router.push('/(tabs)/(reels)')}
-              >
-                <Text style={styles.seeAllText}>See All</Text>
-                <ChevronRight size={16} color={colors.primary} />
-              </TouchableOpacity>
-            </View>
-            
-            <FlatList
-              data={REELS_DATA}
-              renderItem={renderReelCard}
-              keyExtractor={item => item.id}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.reelsList}
-            />
-          </View>
-
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <View>
-                <Text style={styles.sectionTitle}>Recommended For You</Text>
-                <Text style={styles.sectionSubtitle}>Based on your travel style</Text>
-              </View>
-            </View>
-
-            {FEATURED_DESTINATIONS.map((destination) => (
-              <View key={destination.id} style={styles.cardWrapper}>
-                {renderDestinationCard({ item: destination })}
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.trustSection}>
-            <View style={styles.trustCard}>
-              <Text style={styles.trustTitle}>Trusted by Travelers</Text>
-              <View style={styles.trustStats}>
-                <View style={styles.trustStat}>
-                  <Text style={styles.trustStatNumber}>50K+</Text>
-                  <Text style={styles.trustStatLabel}>Trips Planned</Text>
-                </View>
-                <View style={styles.trustDivider} />
-                <View style={styles.trustStat}>
-                  <Text style={styles.trustStatNumber}>4.8★</Text>
-                  <Text style={styles.trustStatLabel}>Avg Rating</Text>
-                </View>
-                <View style={styles.trustDivider} />
-                <View style={styles.trustStat}>
-                  <Text style={styles.trustStatNumber}>98%</Text>
-                  <Text style={styles.trustStatLabel}>Happy Travelers</Text>
-                </View>
-              </View>
-              <Text style={styles.trustDisclaimer}>
-                Price estimates are based on average costs and may vary. We partner with trusted booking providers.
-              </Text>
-            </View>
-          </View>
-
-          <View style={{ height: insets.bottom + 100 }} />
-        </ScrollView>
-      )}
+      <Animated.View style={[styles.modeContent, { opacity: modeTransition }]}>
+        {viewMode === 'deck' ? renderDeckMode() : renderFeedMode()}
+      </Animated.View>
     </View>
   );
 }
 
-const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
+const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -645,6 +808,7 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     paddingBottom: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+    zIndex: 10,
   },
   headerTop: {
     flexDirection: 'row',
@@ -742,6 +906,9 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   },
   filterLabelActive: {
     color: colors.textInverse,
+  },
+  modeContent: {
+    flex: 1,
   },
   content: {
     flex: 1,
@@ -1068,11 +1235,12 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deckContainer: {
+  deckModeContainer: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
+    justifyContent: 'flex-start',
+    paddingTop: 16,
+    paddingBottom: insets.bottom + 80,
   },
   deckCardsContainer: {
     width: DECK_CARD_WIDTH,
@@ -1087,10 +1255,18 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     overflow: 'hidden',
     position: 'absolute',
     backgroundColor: colors.backgroundSecondary,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
   },
   deckCardBack: {
-    transform: [{ scale: 0.95 }],
-    opacity: 0.7,
+    transform: [{ scale: 0.95 }, { translateY: 10 }],
+    opacity: 0.6,
+  },
+  deckCardTouchable: {
+    flex: 1,
   },
   deckCardImage: {
     width: '100%',
@@ -1102,7 +1278,47 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: '60%',
+    height: '55%',
+  },
+  swipeStamp: {
+    position: 'absolute',
+    top: 40,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 3,
+    transform: [{ rotate: '-15deg' }],
+  },
+  savedStamp: {
+    left: 20,
+    borderColor: '#10B981',
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+  },
+  nopeStamp: {
+    right: 20,
+    borderColor: '#FF6B6B',
+    backgroundColor: 'rgba(255, 107, 107, 0.15)',
+    transform: [{ rotate: '15deg' }],
+  },
+  stampText: {
+    fontSize: 24,
+    fontWeight: '800' as const,
+    color: '#10B981',
+    letterSpacing: 2,
+  },
+  nopeStampText: {
+    color: '#FF6B6B',
+  },
+  doubleTapHeart: {
+    position: 'absolute',
+    top: '50%',
+    left: '50%',
+    marginTop: -40,
+    marginLeft: -40,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
   },
   deckBadges: {
     position: 'absolute',
@@ -1110,6 +1326,17 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     left: 16,
     flexDirection: 'row',
     gap: 8,
+  },
+  detailsButton: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   deckCardContent: {
     position: 'absolute',
@@ -1119,7 +1346,7 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     padding: 20,
   },
   deckCardTitle: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: '700' as const,
     color: '#fff',
     marginBottom: 4,
@@ -1128,7 +1355,7 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   deckCardCountry: {
     fontSize: 16,
@@ -1136,8 +1363,8 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   },
   deckMeta: {
     flexDirection: 'row',
-    gap: 20,
-    marginBottom: 16,
+    gap: 16,
+    marginBottom: 14,
   },
   deckMetaItem: {
     flexDirection: 'row',
@@ -1168,31 +1395,38 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 24,
-    marginTop: 32,
+    gap: 20,
+    marginTop: 28,
+    paddingHorizontal: 24,
   },
   deckActionButton: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 6,
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 5,
   },
   deckPassButton: {
     backgroundColor: colors.surface,
     borderWidth: 2,
     borderColor: '#FF6B6B',
   },
-  deckPlanButton: {
+  deckPlanButtonMain: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     backgroundColor: colors.primary,
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+  },
+  deckPlanButtonText: {
+    fontSize: 16,
+    fontWeight: '800' as const,
+    color: '#fff',
+    letterSpacing: 1,
   },
   deckSaveButton: {
     backgroundColor: colors.surface,
@@ -1200,10 +1434,11 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     borderColor: '#10B981',
   },
   deckHint: {
-    fontSize: 13,
+    fontSize: 12,
     color: colors.textTertiary,
     marginTop: 20,
     textAlign: 'center',
+    paddingHorizontal: 20,
   },
   trustSection: {
     paddingHorizontal: 20,
