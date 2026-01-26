@@ -1,13 +1,15 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { ArrowLeft, Sun, Moon, Battery, Eye, Clock, Sparkles, ChevronDown, Check } from "lucide-react-native";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useAppSettings, ThemeMode } from "@/contexts/AppSettingsContext";
 import * as Haptics from "expo-haptics";
 
 export default function AppearanceScreen() {
   const router = useRouter();
-  const { appSettings, updateAppSettings, isSaving, isLoading } = useAppSettings();
+  const { appSettings, updateAppSettings, isSaving, isLoading, colors, isDarkMode } = useAppSettings();
+
+  const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
   const handleThemeChange = useCallback(async (theme: ThemeMode) => {
     console.log(`[Appearance] Changing theme to ${theme}`);
@@ -24,7 +26,7 @@ export default function AppearanceScreen() {
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6B4EFF" />
+        <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Loading settings...</Text>
       </View>
     );
@@ -37,7 +39,7 @@ export default function AppearanceScreen() {
     <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-          <ArrowLeft size={18} color="#6B4EFF" />
+          <ArrowLeft size={18} color={colors.primary} />
           <Text style={styles.backText}>Back to Settings</Text>
         </TouchableOpacity>
         <Text style={styles.title}>Appearance</Text>
@@ -46,7 +48,7 @@ export default function AppearanceScreen() {
 
       {isSaving && (
         <View style={styles.savingBanner}>
-          <ActivityIndicator size="small" color="#6B4EFF" />
+          <ActivityIndicator size="small" color={colors.primary} />
           <Text style={styles.savingText}>Saving...</Text>
         </View>
       )}
@@ -60,7 +62,7 @@ export default function AppearanceScreen() {
           <Switch
             value={appSettings.theme === 'dark'}
             onValueChange={(value) => handleThemeChange(value ? 'dark' : 'light')}
-            trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
+            trackColor={{ false: colors.backgroundSecondary, true: colors.primary }}
             thumbColor="#fff"
           />
         </View>
@@ -131,14 +133,14 @@ export default function AppearanceScreen() {
           <Switch
             value={appSettings.automaticSchedule}
             onValueChange={(value) => handleToggle('automaticSchedule', value)}
-            trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
+            trackColor={{ false: colors.backgroundSecondary, true: colors.primary }}
             thumbColor="#fff"
           />
         </View>
 
         <View style={styles.scheduleRow}>
           <View style={styles.scheduleItem}>
-            <View style={[styles.scheduleIcon, { backgroundColor: "#FEF3C7" }]}>
+            <View style={[styles.scheduleIcon, { backgroundColor: isDarkMode ? 'rgba(245,158,11,0.2)' : '#FEF3C7' }]}>
               <Sun size={16} color="#F59E0B" />
             </View>
             <View style={styles.scheduleInfo}>
@@ -148,14 +150,14 @@ export default function AppearanceScreen() {
           </View>
           <TouchableOpacity style={styles.timeSelector}>
             <Text style={styles.timeText}>{appSettings.lightModeStartTime}</Text>
-            <ChevronDown size={16} color="#666" />
+            <ChevronDown size={16} color={colors.textTertiary} />
           </TouchableOpacity>
         </View>
 
         <View style={styles.scheduleRow}>
           <View style={styles.scheduleItem}>
-            <View style={[styles.scheduleIcon, { backgroundColor: "#EDE9FE" }]}>
-              <Moon size={16} color="#6B4EFF" />
+            <View style={[styles.scheduleIcon, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.2)' : '#EDE9FE' }]}>
+              <Moon size={16} color={colors.primary} />
             </View>
             <View style={styles.scheduleInfo}>
               <Text style={styles.scheduleLabel}>Dark Mode Starts</Text>
@@ -164,7 +166,7 @@ export default function AppearanceScreen() {
           </View>
           <TouchableOpacity style={styles.timeSelector}>
             <Text style={styles.timeText}>{appSettings.darkModeStartTime}</Text>
-            <ChevronDown size={16} color="#666" />
+            <ChevronDown size={16} color={colors.textTertiary} />
           </TouchableOpacity>
         </View>
       </View>
@@ -172,7 +174,7 @@ export default function AppearanceScreen() {
       <View style={styles.benefitsCard}>
         <View style={styles.benefitsHeader}>
           <View style={styles.benefitsIconContainer}>
-            <Moon size={18} color="#6B4EFF" />
+            <Moon size={18} color={colors.primary} />
           </View>
           <View style={styles.benefitsTextContainer}>
             <Text style={styles.benefitsTitle}>Benefits of Dark Mode</Text>
@@ -182,7 +184,7 @@ export default function AppearanceScreen() {
 
         <View style={styles.benefitsGrid}>
           <View style={styles.benefitItem}>
-            <View style={[styles.benefitIcon, { backgroundColor: "#FEE2E2" }]}>
+            <View style={[styles.benefitIcon, { backgroundColor: isDarkMode ? 'rgba(239,68,68,0.2)' : '#FEE2E2' }]}>
               <Battery size={14} color="#EF4444" />
             </View>
             <View>
@@ -192,7 +194,7 @@ export default function AppearanceScreen() {
           </View>
 
           <View style={styles.benefitItem}>
-            <View style={[styles.benefitIcon, { backgroundColor: "#DBEAFE" }]}>
+            <View style={[styles.benefitIcon, { backgroundColor: isDarkMode ? 'rgba(59,130,246,0.2)' : '#DBEAFE' }]}>
               <Eye size={14} color="#3B82F6" />
             </View>
             <View>
@@ -202,8 +204,8 @@ export default function AppearanceScreen() {
           </View>
 
           <View style={styles.benefitItem}>
-            <View style={[styles.benefitIcon, { backgroundColor: "#EDE9FE" }]}>
-              <Clock size={14} color="#6B4EFF" />
+            <View style={[styles.benefitIcon, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.2)' : '#EDE9FE' }]}>
+              <Clock size={14} color={colors.primary} />
             </View>
             <View>
               <Text style={styles.benefitLabel}>Better at Night</Text>
@@ -212,7 +214,7 @@ export default function AppearanceScreen() {
           </View>
 
           <View style={styles.benefitItem}>
-            <View style={[styles.benefitIcon, { backgroundColor: "#FCE7F3" }]}>
+            <View style={[styles.benefitIcon, { backgroundColor: isDarkMode ? 'rgba(236,72,153,0.2)' : '#FCE7F3' }]}>
               <Sparkles size={14} color="#EC4899" />
             </View>
             <View>
@@ -234,7 +236,7 @@ export default function AppearanceScreen() {
           <Switch
             value={appSettings.useSystemTheme}
             onValueChange={(value) => handleToggle('useSystemTheme', value)}
-            trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
+            trackColor={{ false: colors.backgroundSecondary, true: colors.primary }}
             thumbColor="#fff"
           />
         </View>
@@ -247,7 +249,7 @@ export default function AppearanceScreen() {
           <Switch
             value={appSettings.highContrast}
             onValueChange={(value) => handleToggle('highContrast', value)}
-            trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
+            trackColor={{ false: colors.backgroundSecondary, true: colors.primary }}
             thumbColor="#fff"
           />
         </View>
@@ -260,7 +262,7 @@ export default function AppearanceScreen() {
           <Switch
             value={appSettings.trueBlack}
             onValueChange={(value) => handleToggle('trueBlack', value)}
-            trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
+            trackColor={{ false: colors.backgroundSecondary, true: colors.primary }}
             thumbColor="#fff"
           />
         </View>
@@ -276,21 +278,21 @@ export default function AppearanceScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8F9FA",
+    backgroundColor: colors.background,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: "#F8F9FA",
+    backgroundColor: colors.background,
     justifyContent: "center",
     alignItems: "center",
     gap: 12,
   },
   loadingText: {
     fontSize: 14,
-    color: "#666",
+    color: colors.textTertiary,
   },
   header: {
     padding: 20,
@@ -304,24 +306,24 @@ const styles = StyleSheet.create({
   },
   backText: {
     fontSize: 14,
-    color: "#6B4EFF",
+    color: colors.primary,
     fontWeight: "500" as const,
   },
   title: {
     fontSize: 26,
     fontWeight: "700" as const,
-    color: "#1A1A1A",
+    color: colors.text,
     marginBottom: 4,
   },
   subtitle: {
     fontSize: 14,
-    color: "#666",
+    color: colors.textTertiary,
   },
   savingBanner: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    backgroundColor: "#EEF2FF",
+    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.15)' : '#EEF2FF',
     paddingVertical: 8,
     marginHorizontal: 16,
     marginBottom: 12,
@@ -330,20 +332,22 @@ const styles = StyleSheet.create({
   },
   savingText: {
     fontSize: 13,
-    color: "#6B4EFF",
+    color: colors.primary,
     fontWeight: "500" as const,
   },
   section: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
     marginHorizontal: 16,
     marginBottom: 16,
     borderRadius: 16,
     padding: 16,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
+    shadowOpacity: isDarkMode ? 0.3 : 0.04,
     shadowRadius: 8,
     elevation: 2,
+    borderWidth: isDarkMode ? 1 : 0,
+    borderColor: colors.border,
   },
   sectionHeader: {
     flexDirection: "row" as const,
@@ -354,12 +358,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: "600" as const,
-    color: "#1A1A1A",
+    color: colors.text,
     marginBottom: 2,
   },
   sectionSubtitle: {
     fontSize: 12,
-    color: "#888",
+    color: colors.textTertiary,
   },
   themePreviewRow: {
     flexDirection: "row" as const,
@@ -367,7 +371,7 @@ const styles = StyleSheet.create({
   },
   themePreview: {
     flex: 1,
-    backgroundColor: "#F8F9FA",
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: 12,
     padding: 12,
     borderWidth: 2,
@@ -375,7 +379,7 @@ const styles = StyleSheet.create({
     position: "relative" as const,
   },
   themePreviewSelected: {
-    borderColor: "#6B4EFF",
+    borderColor: colors.primary,
   },
   darkThemePreview: {
     backgroundColor: "#1F2937",
@@ -387,7 +391,7 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     borderRadius: 10,
-    backgroundColor: "#6B4EFF",
+    backgroundColor: colors.primary,
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
@@ -408,7 +412,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: "#6B4EFF",
+    backgroundColor: colors.primary,
   },
   lightPreviewLines: {
     flex: 1,
@@ -449,7 +453,7 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
     borderRadius: 8,
-    backgroundColor: "#6B4EFF",
+    backgroundColor: colors.primary,
   },
   darkPreviewLines: {
     flex: 1,
@@ -476,12 +480,12 @@ const styles = StyleSheet.create({
   themeLabel: {
     fontSize: 13,
     fontWeight: "600" as const,
-    color: "#1A1A1A",
+    color: colors.text,
     textAlign: "center" as const,
   },
   themeDescription: {
     fontSize: 11,
-    color: "#888",
+    color: colors.textTertiary,
     textAlign: "center" as const,
     marginTop: 2,
   },
@@ -503,7 +507,7 @@ const styles = StyleSheet.create({
     alignItems: "center" as const,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: "#F3F4F6",
+    borderTopColor: colors.border,
   },
   scheduleItem: {
     flexDirection: "row" as const,
@@ -523,17 +527,17 @@ const styles = StyleSheet.create({
   scheduleLabel: {
     fontSize: 14,
     fontWeight: "500" as const,
-    color: "#1A1A1A",
+    color: colors.text,
   },
   scheduleSubLabel: {
     fontSize: 11,
-    color: "#888",
+    color: colors.textTertiary,
   },
   timeSelector: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 4,
-    backgroundColor: "#F8F9FA",
+    backgroundColor: colors.backgroundSecondary,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
@@ -541,16 +545,16 @@ const styles = StyleSheet.create({
   timeText: {
     fontSize: 13,
     fontWeight: "500" as const,
-    color: "#1A1A1A",
+    color: colors.text,
   },
   benefitsCard: {
-    backgroundColor: "#FAF5FF",
+    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.1)' : '#FAF5FF',
     marginHorizontal: 16,
     marginBottom: 16,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: "#EDE9FE",
+    borderColor: isDarkMode ? 'rgba(107,78,255,0.3)' : '#EDE9FE',
   },
   benefitsHeader: {
     flexDirection: "row" as const,
@@ -561,7 +565,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#EDE9FE",
+    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.2)' : '#EDE9FE',
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
@@ -571,12 +575,12 @@ const styles = StyleSheet.create({
   benefitsTitle: {
     fontSize: 15,
     fontWeight: "600" as const,
-    color: "#1A1A1A",
+    color: colors.text,
     marginBottom: 2,
   },
   benefitsSubtitle: {
     fontSize: 12,
-    color: "#666",
+    color: colors.textTertiary,
     lineHeight: 16,
   },
   benefitsGrid: {
@@ -600,16 +604,16 @@ const styles = StyleSheet.create({
   benefitLabel: {
     fontSize: 12,
     fontWeight: "600" as const,
-    color: "#1A1A1A",
+    color: colors.text,
   },
   benefitDescription: {
     fontSize: 10,
-    color: "#888",
+    color: colors.textTertiary,
   },
   additionalTitle: {
     fontSize: 16,
     fontWeight: "600" as const,
-    color: "#1A1A1A",
+    color: colors.text,
     marginBottom: 12,
   },
   settingRow: {
@@ -618,7 +622,7 @@ const styles = StyleSheet.create({
     alignItems: "center" as const,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.border,
   },
   settingRowLast: {
     borderBottomWidth: 0,
@@ -626,12 +630,12 @@ const styles = StyleSheet.create({
   settingLabel: {
     fontSize: 14,
     fontWeight: "500" as const,
-    color: "#1A1A1A",
+    color: colors.text,
     marginBottom: 2,
   },
   settingDescription: {
     fontSize: 12,
-    color: "#888",
+    color: colors.textTertiary,
   },
   autoSaveContainer: {
     flexDirection: "row" as const,

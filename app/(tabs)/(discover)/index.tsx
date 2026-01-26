@@ -1,16 +1,19 @@
-import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, ScrollView, TextInput, FlatList, ActivityIndicator } from "react-native";
+import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, ScrollView, TextInput, FlatList, PanResponder } from "react-native";
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { Search, SlidersHorizontal, Play, Heart, Bookmark, MapPin, Calendar, DollarSign, Star, ChevronRight, Sparkles, TrendingUp, Users, Clock, ArrowRight } from "lucide-react-native";
-import { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { Search, SlidersHorizontal, Play, Heart, Bookmark, MapPin, Calendar, DollarSign, Star, ChevronRight, Sparkles, TrendingUp, Users, ArrowRight, Layers, Map, X, Check } from "lucide-react-native";
+import { useState, useRef, useCallback, useMemo } from "react";
 import * as Haptics from 'expo-haptics';
-import { useQuery } from '@tanstack/react-query';
-import { useUserPreferences } from '@/contexts/UserPreferencesContext';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH - 40;
 const REEL_WIDTH = (SCREEN_WIDTH - 52) / 2;
+const DECK_CARD_WIDTH = SCREEN_WIDTH - 48;
+const DECK_CARD_HEIGHT = SCREEN_HEIGHT * 0.55;
+
+type ViewMode = 'feed' | 'deck' | 'map';
 
 const QUICK_FILTERS = [
   { id: 'all', label: 'For You', icon: '✨' },
@@ -35,6 +38,7 @@ const FEATURED_DESTINATIONS = [
     tags: ['Romantic', 'Beach', 'Photography'],
     plannedCount: 2847,
     trending: true,
+    bestSeason: 'Apr - Oct',
   },
   {
     id: '2',
@@ -48,6 +52,7 @@ const FEATURED_DESTINATIONS = [
     tags: ['Culture', 'Food', 'Urban'],
     plannedCount: 4123,
     trending: true,
+    bestSeason: 'Mar - May',
   },
   {
     id: '3',
@@ -61,6 +66,21 @@ const FEATURED_DESTINATIONS = [
     tags: ['Nature', 'Wellness', 'Budget'],
     plannedCount: 3561,
     trending: false,
+    bestSeason: 'Apr - Oct',
+  },
+  {
+    id: '4',
+    name: 'Amalfi Coast',
+    country: 'Italy',
+    image: 'https://images.unsplash.com/photo-1534113414509-0eec2bfb493f?w=800',
+    rating: 4.9,
+    priceRange: '$3,500 - $6,000',
+    duration: '5-7 days',
+    matchScore: 86,
+    tags: ['Romantic', 'Food', 'Scenic'],
+    plannedCount: 2156,
+    trending: true,
+    bestSeason: 'May - Sep',
   },
 ];
 
@@ -72,6 +92,7 @@ const REELS_DATA = [
     creator: 'Sarah Chen',
     views: '124K',
     duration: '0:45',
+    matchScore: 92,
   },
   {
     id: 'r2',
@@ -80,6 +101,7 @@ const REELS_DATA = [
     creator: 'Travel Mike',
     views: '89K',
     duration: '0:32',
+    matchScore: 85,
   },
   {
     id: 'r3',
@@ -88,6 +110,7 @@ const REELS_DATA = [
     creator: 'Emma J',
     views: '156K',
     duration: '0:58',
+    matchScore: 96,
   },
   {
     id: 'r4',
@@ -96,18 +119,80 @@ const REELS_DATA = [
     creator: 'Luxury Travel',
     views: '201K',
     duration: '0:41',
+    matchScore: 89,
   },
 ];
 
 export default function DiscoverScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { preferences } = useUserPreferences();
+  const { colors, isDarkMode } = useAppSettings();
   
+  const [viewMode, setViewMode] = useState<ViewMode>('feed');
   const [activeFilter, setActiveFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const scrollY = useRef(new Animated.Value(0)).current;
+  const [currentDeckIndex, setCurrentDeckIndex] = useState(0);
+  
+  const deckPosition = useRef(new Animated.ValueXY()).current;
+  const deckRotation = deckPosition.x.interpolate({
+    inputRange: [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
+    outputRange: ['-12deg', '0deg', '12deg'],
+  });
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => viewMode === 'deck',
+      onMoveShouldSetPanResponder: (_, gesture) => 
+        viewMode === 'deck' && Math.abs(gesture.dx) > 10,
+      onPanResponderMove: (_, gesture) => {
+        deckPosition.setValue({ x: gesture.dx, y: gesture.dy });
+      },
+      onPanResponderRelease: (_, gesture) => {
+        if (gesture.dx > 120) {
+          handleSwipeRight();
+        } else if (gesture.dx < -120) {
+          handleSwipeLeft();
+        } else {
+          Animated.spring(deckPosition, {
+            toValue: { x: 0, y: 0 },
+            friction: 5,
+            useNativeDriver: false,
+          }).start();
+        }
+      },
+    })
+  ).current;
+
+  const handleSwipeRight = useCallback(() => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    Animated.timing(deckPosition, {
+      toValue: { x: SCREEN_WIDTH + 100, y: 0 },
+      duration: 300,
+      useNativeDriver: false,
+    }).start(() => {
+      deckPosition.setValue({ x: 0, y: 0 });
+      setCurrentDeckIndex(prev => (prev + 1) % FEATURED_DESTINATIONS.length);
+    });
+    console.log('[Discover] Swiped right - saved destination');
+  }, [deckPosition]);
+
+  const handleSwipeLeft = useCallback(() => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    Animated.timing(deckPosition, {
+      toValue: { x: -SCREEN_WIDTH - 100, y: 0 },
+      duration: 300,
+      useNativeDriver: false,
+    }).start(() => {
+      deckPosition.setValue({ x: 0, y: 0 });
+      setCurrentDeckIndex(prev => (prev + 1) % FEATURED_DESTINATIONS.length);
+    });
+    console.log('[Discover] Swiped left - passed destination');
+  }, [deckPosition]);
 
   const handlePlanTrip = useCallback((destination: typeof FEATURED_DESTINATIONS[0]) => {
     if (Platform.OS !== 'web') {
@@ -148,6 +233,21 @@ export default function DiscoverScreen() {
     });
   }, [router]);
 
+  const handleViewModeChange = useCallback((mode: ViewMode) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setViewMode(mode);
+    if (mode === 'map') {
+      router.push('/(tabs)/(map)');
+    }
+  }, [router]);
+
+  const currentDeckDestination = FEATURED_DESTINATIONS[currentDeckIndex];
+  const nextDeckDestination = FEATURED_DESTINATIONS[(currentDeckIndex + 1) % FEATURED_DESTINATIONS.length];
+
+  const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
+
   const renderDestinationCard = ({ item }: { item: typeof FEATURED_DESTINATIONS[0] }) => (
     <TouchableOpacity 
       style={styles.destinationCard}
@@ -156,7 +256,7 @@ export default function DiscoverScreen() {
     >
       <Image source={{ uri: item.image }} style={styles.cardImage} />
       <LinearGradient
-        colors={['transparent', 'rgba(0,0,0,0.8)']}
+        colors={['transparent', 'rgba(0,0,0,0.85)']}
         style={styles.cardGradient}
       />
       
@@ -175,7 +275,7 @@ export default function DiscoverScreen() {
 
       <View style={styles.cardContent}>
         <View style={styles.cardHeader}>
-          <View>
+          <View style={styles.cardTitleContainer}>
             <Text style={styles.cardTitle}>{item.name}</Text>
             <View style={styles.locationRow}>
               <MapPin size={12} color="rgba(255,255,255,0.8)" />
@@ -211,7 +311,7 @@ export default function DiscoverScreen() {
         <View style={styles.socialProof}>
           <Users size={12} color="rgba(255,255,255,0.6)" />
           <Text style={styles.socialProofText}>
-            {item.plannedCount.toLocaleString()} people planned this trip
+            {item.plannedCount.toLocaleString()} planned this trip
           </Text>
         </View>
 
@@ -244,12 +344,16 @@ export default function DiscoverScreen() {
     >
       <Image source={{ uri: item.thumbnail }} style={styles.reelImage} />
       <LinearGradient
-        colors={['transparent', 'rgba(0,0,0,0.7)']}
+        colors={['transparent', 'rgba(0,0,0,0.75)']}
         style={styles.reelGradient}
       />
       
       <View style={styles.reelPlayButton}>
         <Play size={16} color="#fff" fill="#fff" />
+      </View>
+      
+      <View style={styles.reelMatchBadge}>
+        <Text style={styles.reelMatchText}>{item.matchScore}%</Text>
       </View>
       
       <View style={styles.reelDuration}>
@@ -274,6 +378,105 @@ export default function DiscoverScreen() {
     </TouchableOpacity>
   );
 
+  const renderDeckMode = () => (
+    <View style={styles.deckContainer}>
+      <View style={styles.deckCardsContainer}>
+        <View style={[styles.deckCard, styles.deckCardBack]}>
+          <Image source={{ uri: nextDeckDestination.image }} style={styles.deckCardImage} />
+          <LinearGradient
+            colors={['transparent', 'rgba(0,0,0,0.85)']}
+            style={styles.deckCardGradient}
+          />
+        </View>
+        
+        <Animated.View
+          style={[
+            styles.deckCard,
+            {
+              transform: [
+                { translateX: deckPosition.x },
+                { translateY: deckPosition.y },
+                { rotate: deckRotation },
+              ],
+            },
+          ]}
+          {...panResponder.panHandlers}
+        >
+          <Image source={{ uri: currentDeckDestination.image }} style={styles.deckCardImage} />
+          <LinearGradient
+            colors={['transparent', 'rgba(0,0,0,0.9)']}
+            style={styles.deckCardGradient}
+          />
+          
+          <View style={styles.deckBadges}>
+            <View style={styles.matchBadge}>
+              <Sparkles size={12} color="#fff" />
+              <Text style={styles.matchText}>{currentDeckDestination.matchScore}% Match</Text>
+            </View>
+            {currentDeckDestination.trending && (
+              <View style={styles.trendingBadge}>
+                <TrendingUp size={12} color="#fff" />
+                <Text style={styles.trendingText}>Trending</Text>
+              </View>
+            )}
+          </View>
+          
+          <View style={styles.deckCardContent}>
+            <Text style={styles.deckCardTitle}>{currentDeckDestination.name}</Text>
+            <View style={styles.deckLocationRow}>
+              <MapPin size={14} color="rgba(255,255,255,0.8)" />
+              <Text style={styles.deckCardCountry}>{currentDeckDestination.country}</Text>
+            </View>
+            
+            <View style={styles.deckMeta}>
+              <View style={styles.deckMetaItem}>
+                <Calendar size={14} color="rgba(255,255,255,0.7)" />
+                <Text style={styles.deckMetaText}>Best: {currentDeckDestination.bestSeason}</Text>
+              </View>
+              <View style={styles.deckMetaItem}>
+                <DollarSign size={14} color="rgba(255,255,255,0.7)" />
+                <Text style={styles.deckMetaText}>{currentDeckDestination.priceRange}</Text>
+              </View>
+            </View>
+            
+            <View style={styles.deckTags}>
+              {currentDeckDestination.tags.map((tag, idx) => (
+                <View key={idx} style={styles.deckTag}>
+                  <Text style={styles.deckTagText}>{tag}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        </Animated.View>
+      </View>
+      
+      <View style={styles.deckActions}>
+        <TouchableOpacity 
+          style={[styles.deckActionButton, styles.deckPassButton]}
+          onPress={handleSwipeLeft}
+        >
+          <X size={28} color="#FF6B6B" strokeWidth={2.5} />
+        </TouchableOpacity>
+        
+        <TouchableOpacity 
+          style={[styles.deckActionButton, styles.deckPlanButton]}
+          onPress={() => handlePlanTrip(currentDeckDestination)}
+        >
+          <ArrowRight size={28} color="#fff" strokeWidth={2.5} />
+        </TouchableOpacity>
+        
+        <TouchableOpacity 
+          style={[styles.deckActionButton, styles.deckSaveButton]}
+          onPress={handleSwipeRight}
+        >
+          <Heart size={28} color="#10B981" strokeWidth={2.5} />
+        </TouchableOpacity>
+      </View>
+      
+      <Text style={styles.deckHint}>Swipe right to save • Swipe left to pass</Text>
+    </View>
+  );
+
   return (
     <View style={styles.container}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -284,15 +487,35 @@ export default function DiscoverScreen() {
             <Text style={styles.headerTitle}>Discover</Text>
             <Text style={styles.headerSubtitle}>Find your next adventure</Text>
           </View>
+          <View style={styles.viewModeToggle}>
+            <TouchableOpacity 
+              style={[styles.viewModeButton, viewMode === 'feed' && styles.viewModeButtonActive]}
+              onPress={() => handleViewModeChange('feed')}
+            >
+              <Layers size={18} color={viewMode === 'feed' ? '#fff' : colors.textTertiary} />
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.viewModeButton, viewMode === 'deck' && styles.viewModeButtonActive]}
+              onPress={() => handleViewModeChange('deck')}
+            >
+              <Heart size={18} color={viewMode === 'deck' ? '#fff' : colors.textTertiary} />
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.viewModeButton, viewMode === 'map' && styles.viewModeButtonActive]}
+              onPress={() => handleViewModeChange('map')}
+            >
+              <Map size={18} color={viewMode === 'map' ? '#fff' : colors.textTertiary} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.searchContainer}>
           <View style={[styles.searchBox, isSearchFocused && styles.searchBoxFocused]}>
-            <Search size={18} color="#9CA3AF" />
+            <Search size={18} color={colors.textTertiary} />
             <TextInput
               style={styles.searchInput}
               placeholder="Search destinations, vibes, budgets..."
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.textTertiary}
               value={searchQuery}
               onChangeText={setSearchQuery}
               onFocus={() => setIsSearchFocused(true)}
@@ -303,7 +526,7 @@ export default function DiscoverScreen() {
             style={styles.filterButton}
             onPress={() => router.push('/(tabs)/(discover)/filters')}
           >
-            <SlidersHorizontal size={18} color="#1A1A1A" />
+            <SlidersHorizontal size={18} color={colors.text} />
           </TouchableOpacity>
         </View>
 
@@ -331,93 +554,97 @@ export default function DiscoverScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView 
-        style={styles.content}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>Trending Reels</Text>
-              <Text style={styles.sectionSubtitle}>Watch & plan in one tap</Text>
+      {viewMode === 'deck' ? (
+        renderDeckMode()
+      ) : (
+        <ScrollView 
+          style={styles.content}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+        >
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View>
+                <Text style={styles.sectionTitle}>Trending Reels</Text>
+                <Text style={styles.sectionSubtitle}>Watch & plan in one tap</Text>
+              </View>
+              <TouchableOpacity 
+                style={styles.seeAllButton}
+                onPress={() => router.push('/(tabs)/(reels)')}
+              >
+                <Text style={styles.seeAllText}>See All</Text>
+                <ChevronRight size={16} color={colors.primary} />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity 
-              style={styles.seeAllButton}
-              onPress={() => router.push('/(tabs)/(reels)')}
-            >
-              <Text style={styles.seeAllText}>See All</Text>
-              <ChevronRight size={16} color="#6B4EFF" />
-            </TouchableOpacity>
-          </View>
-          
-          <FlatList
-            data={REELS_DATA}
-            renderItem={renderReelCard}
-            keyExtractor={item => item.id}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.reelsList}
-          />
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>Recommended For You</Text>
-              <Text style={styles.sectionSubtitle}>Based on your travel style</Text>
-            </View>
+            
+            <FlatList
+              data={REELS_DATA}
+              renderItem={renderReelCard}
+              keyExtractor={item => item.id}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.reelsList}
+            />
           </View>
 
-          {FEATURED_DESTINATIONS.map((destination) => (
-            <View key={destination.id} style={styles.cardWrapper}>
-              {renderDestinationCard({ item: destination })}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View>
+                <Text style={styles.sectionTitle}>Recommended For You</Text>
+                <Text style={styles.sectionSubtitle}>Based on your travel style</Text>
+              </View>
             </View>
-          ))}
-        </View>
 
-        <View style={styles.trustSection}>
-          <View style={styles.trustCard}>
-            <Text style={styles.trustTitle}>Trusted by Travelers</Text>
-            <View style={styles.trustStats}>
-              <View style={styles.trustStat}>
-                <Text style={styles.trustStatNumber}>50K+</Text>
-                <Text style={styles.trustStatLabel}>Trips Planned</Text>
+            {FEATURED_DESTINATIONS.map((destination) => (
+              <View key={destination.id} style={styles.cardWrapper}>
+                {renderDestinationCard({ item: destination })}
               </View>
-              <View style={styles.trustDivider} />
-              <View style={styles.trustStat}>
-                <Text style={styles.trustStatNumber}>4.8★</Text>
-                <Text style={styles.trustStatLabel}>Avg Rating</Text>
-              </View>
-              <View style={styles.trustDivider} />
-              <View style={styles.trustStat}>
-                <Text style={styles.trustStatNumber}>98%</Text>
-                <Text style={styles.trustStatLabel}>Happy Travelers</Text>
-              </View>
-            </View>
-            <Text style={styles.trustDisclaimer}>
-              Price estimates are based on average costs and may vary. We partner with trusted booking providers.
-            </Text>
+            ))}
           </View>
-        </View>
 
-        <View style={{ height: insets.bottom + 100 }} />
-      </ScrollView>
+          <View style={styles.trustSection}>
+            <View style={styles.trustCard}>
+              <Text style={styles.trustTitle}>Trusted by Travelers</Text>
+              <View style={styles.trustStats}>
+                <View style={styles.trustStat}>
+                  <Text style={styles.trustStatNumber}>50K+</Text>
+                  <Text style={styles.trustStatLabel}>Trips Planned</Text>
+                </View>
+                <View style={styles.trustDivider} />
+                <View style={styles.trustStat}>
+                  <Text style={styles.trustStatNumber}>4.8★</Text>
+                  <Text style={styles.trustStatLabel}>Avg Rating</Text>
+                </View>
+                <View style={styles.trustDivider} />
+                <View style={styles.trustStat}>
+                  <Text style={styles.trustStatNumber}>98%</Text>
+                  <Text style={styles.trustStatLabel}>Happy Travelers</Text>
+                </View>
+              </View>
+              <Text style={styles.trustDisclaimer}>
+                Price estimates are based on average costs and may vary. We partner with trusted booking providers.
+              </Text>
+            </View>
+          </View>
+
+          <View style={{ height: insets.bottom + 100 }} />
+        </ScrollView>
+      )}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: colors.background,
   },
   header: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     paddingHorizontal: 20,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: colors.border,
   },
   headerTop: {
     flexDirection: 'row',
@@ -428,13 +655,29 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 28,
     fontWeight: '700' as const,
-    color: '#1A1A1A',
+    color: colors.text,
     letterSpacing: -0.5,
   },
   headerSubtitle: {
     fontSize: 14,
-    color: '#6B7280',
+    color: colors.textTertiary,
     marginTop: 2,
+  },
+  viewModeToggle: {
+    flexDirection: 'row',
+    backgroundColor: colors.backgroundSecondary,
+    borderRadius: 12,
+    padding: 4,
+  },
+  viewModeButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewModeButtonActive: {
+    backgroundColor: colors.primary,
   },
   searchContainer: {
     flexDirection: 'row',
@@ -445,7 +688,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -454,19 +697,19 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   searchBoxFocused: {
-    borderColor: '#6B4EFF',
-    backgroundColor: '#fff',
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
   },
   searchInput: {
     flex: 1,
     fontSize: 15,
-    color: '#1A1A1A',
+    color: colors.text,
   },
   filterButton: {
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.backgroundSecondary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -480,14 +723,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
     gap: 6,
   },
   filterChipActive: {
-    backgroundColor: '#1A1A1A',
-    borderColor: '#1A1A1A',
+    backgroundColor: colors.text,
+    borderColor: colors.text,
   },
   filterIcon: {
     fontSize: 14,
@@ -495,10 +738,10 @@ const styles = StyleSheet.create({
   filterLabel: {
     fontSize: 13,
     fontWeight: '500' as const,
-    color: '#4B5563',
+    color: colors.textSecondary,
   },
   filterLabelActive: {
-    color: '#fff',
+    color: colors.textInverse,
   },
   content: {
     flex: 1,
@@ -519,11 +762,11 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700' as const,
-    color: '#1A1A1A',
+    color: colors.text,
   },
   sectionSubtitle: {
     fontSize: 13,
-    color: '#6B7280',
+    color: colors.textTertiary,
     marginTop: 2,
   },
   seeAllButton: {
@@ -534,7 +777,7 @@ const styles = StyleSheet.create({
   seeAllText: {
     fontSize: 14,
     fontWeight: '600' as const,
-    color: '#6B4EFF',
+    color: colors.primary,
   },
   reelsList: {
     paddingHorizontal: 20,
@@ -545,7 +788,7 @@ const styles = StyleSheet.create({
     height: REEL_WIDTH * 1.4,
     borderRadius: 16,
     overflow: 'hidden',
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.backgroundSecondary,
     marginRight: 12,
   },
   reelImage: {
@@ -572,6 +815,20 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  reelMatchBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  reelMatchText: {
+    fontSize: 11,
+    fontWeight: '700' as const,
+    color: '#fff',
   },
   reelDuration: {
     position: 'absolute',
@@ -618,7 +875,7 @@ const styles = StyleSheet.create({
     bottom: 12,
     left: 12,
     right: 12,
-    backgroundColor: '#6B4EFF',
+    backgroundColor: colors.primary,
     paddingVertical: 10,
     borderRadius: 10,
     alignItems: 'center',
@@ -634,10 +891,10 @@ const styles = StyleSheet.create({
   },
   destinationCard: {
     width: '100%',
-    height: 420,
+    height: 400,
     borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.backgroundSecondary,
   },
   cardImage: {
     width: '100%',
@@ -649,7 +906,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: '65%',
+    height: '70%',
   },
   cardBadges: {
     position: 'absolute',
@@ -698,6 +955,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 8,
+  },
+  cardTitleContainer: {
+    flex: 1,
   },
   cardTitle: {
     fontSize: 24,
@@ -785,7 +1045,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#6B4EFF',
+    backgroundColor: colors.primary,
     paddingVertical: 14,
     borderRadius: 14,
     gap: 8,
@@ -808,21 +1068,158 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  deckContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  deckCardsContainer: {
+    width: DECK_CARD_WIDTH,
+    height: DECK_CARD_HEIGHT,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deckCard: {
+    width: DECK_CARD_WIDTH,
+    height: DECK_CARD_HEIGHT,
+    borderRadius: 24,
+    overflow: 'hidden',
+    position: 'absolute',
+    backgroundColor: colors.backgroundSecondary,
+  },
+  deckCardBack: {
+    transform: [{ scale: 0.95 }],
+    opacity: 0.7,
+  },
+  deckCardImage: {
+    width: '100%',
+    height: '100%',
+    position: 'absolute',
+  },
+  deckCardGradient: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: '60%',
+  },
+  deckBadges: {
+    position: 'absolute',
+    top: 16,
+    left: 16,
+    flexDirection: 'row',
+    gap: 8,
+  },
+  deckCardContent: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: 20,
+  },
+  deckCardTitle: {
+    fontSize: 32,
+    fontWeight: '700' as const,
+    color: '#fff',
+    marginBottom: 4,
+  },
+  deckLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 16,
+  },
+  deckCardCountry: {
+    fontSize: 16,
+    color: 'rgba(255,255,255,0.85)',
+  },
+  deckMeta: {
+    flexDirection: 'row',
+    gap: 20,
+    marginBottom: 16,
+  },
+  deckMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  deckMetaText: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.8)',
+  },
+  deckTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  deckTag: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+  },
+  deckTagText: {
+    fontSize: 13,
+    fontWeight: '500' as const,
+    color: '#fff',
+  },
+  deckActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 24,
+    marginTop: 32,
+  },
+  deckActionButton: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  deckPassButton: {
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: '#FF6B6B',
+  },
+  deckPlanButton: {
+    backgroundColor: colors.primary,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+  },
+  deckSaveButton: {
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: '#10B981',
+  },
+  deckHint: {
+    fontSize: 13,
+    color: colors.textTertiary,
+    marginTop: 20,
+    textAlign: 'center',
+  },
   trustSection: {
     paddingHorizontal: 20,
     marginBottom: 20,
   },
   trustCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
   },
   trustTitle: {
     fontSize: 16,
     fontWeight: '700' as const,
-    color: '#1A1A1A',
+    color: colors.text,
     textAlign: 'center',
     marginBottom: 16,
   },
@@ -837,20 +1234,20 @@ const styles = StyleSheet.create({
   trustStatNumber: {
     fontSize: 20,
     fontWeight: '700' as const,
-    color: '#1A1A1A',
+    color: colors.text,
   },
   trustStatLabel: {
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.textTertiary,
     marginTop: 2,
   },
   trustDivider: {
     width: 1,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.border,
   },
   trustDisclaimer: {
     fontSize: 11,
-    color: '#9CA3AF',
+    color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 16,
   },

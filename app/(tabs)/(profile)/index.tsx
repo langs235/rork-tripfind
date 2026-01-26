@@ -1,11 +1,12 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, Award, CheckCircle, Camera, MessageCircle, HelpCircle, Shield, Star, Users, Compass } from "lucide-react-native";
-import { useState, useCallback } from "react";
+import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Users, Compass, Moon, Sun } from "lucide-react-native";
+import { useMemo, useCallback } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import { useAppSettings } from "@/contexts/AppSettingsContext";
 
 const { width } = Dimensions.get("window");
 
@@ -57,14 +58,16 @@ const MENU_ITEMS = [
   { id: 'reviews', label: 'My Reviews', icon: Star, count: 23, route: '/(tabs)/(profile)/reviews' },
   { id: 'preferences', label: 'Travel Preferences', icon: Globe, route: '/(tabs)/(profile)/travel-preferences' },
   { id: 'settings', label: 'Settings', icon: Settings, route: '/(tabs)/(profile)/settings' },
-  { id: 'help', label: 'Help & Support', icon: HelpCircle, route: null },
 ];
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { colors, isDarkMode, toggleTheme } = useAppSettings();
 
-  const { data: profileData, isLoading, isError, refetch } = useQuery({
+  const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
+
+  const { data: profileData, isLoading } = useQuery({
     queryKey: ['user-profile', user?.id],
     queryFn: () => fetchUserProfile(user?.id),
     staleTime: 60000,
@@ -72,25 +75,25 @@ export default function ProfileScreen() {
 
   const userData = profileData || DEFAULT_USER_DATA;
 
-  const handleEditProfile = () => {
+  const handleEditProfile = useCallback(() => {
     router.push("/(tabs)/(profile)/edit-profile");
-  };
+  }, [router]);
 
-  const handleShare = () => {
+  const handleShare = useCallback(() => {
     console.log('[Profile] Sharing profile');
-  };
+  }, []);
 
-  const handleMenuItem = (item: typeof MENU_ITEMS[0]) => {
+  const handleMenuItem = useCallback((item: typeof MENU_ITEMS[0]) => {
     if (item.route) {
       router.push(item.route as any);
     }
-  };
+  }, [router]);
 
   if (isLoading) {
     return (
       <SafeAreaView style={styles.container} edges={["top"]}>
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#6B4EFF" />
+          <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.loadingText}>Loading profile...</Text>
         </View>
       </SafeAreaView>
@@ -102,9 +105,18 @@ export default function ProfileScreen() {
       <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Profile</Text>
-          <TouchableOpacity style={styles.settingsButton} onPress={() => router.push('/(tabs)/(profile)/settings')}>
-            <Settings size={22} color="#1A1A1A" />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity style={styles.themeButton} onPress={toggleTheme}>
+              {isDarkMode ? (
+                <Sun size={20} color={colors.text} />
+              ) : (
+                <Moon size={20} color={colors.text} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.settingsButton} onPress={() => router.push('/(tabs)/(profile)/settings')}>
+              <Settings size={20} color={colors.text} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.profileSection}>
@@ -125,21 +137,21 @@ export default function ProfileScreen() {
             <Text style={styles.bio}>{userData.bio}</Text>
             
             <View style={styles.locationRow}>
-              <MapPin size={14} color="#6B7280" />
+              <MapPin size={14} color={colors.textTertiary} />
               <Text style={styles.locationText}>{userData.location}</Text>
               <View style={styles.dotSeparator} />
-              <Calendar size={14} color="#6B7280" />
+              <Calendar size={14} color={colors.textTertiary} />
               <Text style={styles.locationText}>Joined {userData.joinedDate}</Text>
             </View>
           </View>
 
           <View style={styles.actionButtons}>
             <TouchableOpacity style={styles.editButton} onPress={handleEditProfile}>
-              <Edit3 size={16} color="#1A1A1A" />
+              <Edit3 size={16} color={colors.text} />
               <Text style={styles.editButtonText}>Edit Profile</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.shareButton} onPress={handleShare}>
-              <Share2 size={18} color="#6B7280" />
+              <Share2 size={18} color={colors.textTertiary} />
             </TouchableOpacity>
           </View>
         </View>
@@ -148,21 +160,21 @@ export default function ProfileScreen() {
           <Text style={styles.sectionTitle}>Traveler Credibility</Text>
           <View style={styles.statsGrid}>
             <View style={styles.statCard}>
-              <View style={styles.statIconContainer}>
-                <Compass size={20} color="#6B4EFF" />
+              <View style={[styles.statIconContainer, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.2)' : '#F5F3FF' }]}>
+                <Compass size={20} color={colors.primary} />
               </View>
               <Text style={styles.statNumber}>{userData.stats.tripsCompleted}</Text>
               <Text style={styles.statLabel}>Trips Completed</Text>
             </View>
             <View style={styles.statCard}>
-              <View style={styles.statIconContainer}>
+              <View style={[styles.statIconContainer, { backgroundColor: isDarkMode ? 'rgba(245,158,11,0.2)' : '#FEF3C7' }]}>
                 <Star size={20} color="#F59E0B" />
               </View>
               <Text style={styles.statNumber}>{userData.stats.reviewsWritten}</Text>
               <Text style={styles.statLabel}>Reviews Written</Text>
             </View>
             <View style={styles.statCard}>
-              <View style={styles.statIconContainer}>
+              <View style={[styles.statIconContainer, { backgroundColor: isDarkMode ? 'rgba(16,185,129,0.2)' : '#D1FAE5' }]}>
                 <Globe size={20} color="#10B981" />
               </View>
               <Text style={styles.statNumber}>{userData.stats.countriesVisited}</Text>
@@ -183,7 +195,7 @@ export default function ProfileScreen() {
               style={styles.editPreferencesButton}
               onPress={() => router.push('/(tabs)/(profile)/travel-preferences')}
             >
-              <Edit3 size={14} color="#6B4EFF" />
+              <Edit3 size={14} color={colors.primary} />
             </TouchableOpacity>
           </View>
         </View>
@@ -196,7 +208,7 @@ export default function ProfileScreen() {
               onPress={() => router.push('/(tabs)/(profile)/my-trips')}
             >
               <Text style={styles.seeAllText}>See All</Text>
-              <ChevronRight size={16} color="#6B4EFF" />
+              <ChevronRight size={16} color={colors.primary} />
             </TouchableOpacity>
           </View>
           <ScrollView 
@@ -231,7 +243,7 @@ export default function ProfileScreen() {
               >
                 <View style={styles.menuItemLeft}>
                   <View style={styles.menuIconContainer}>
-                    <IconComponent size={20} color="#6B4EFF" />
+                    <IconComponent size={20} color={colors.primary} />
                   </View>
                   <Text style={styles.menuLabel}>{item.label}</Text>
                 </View>
@@ -241,7 +253,7 @@ export default function ProfileScreen() {
                       <Text style={styles.menuCountText}>{item.count}</Text>
                     </View>
                   )}
-                  <ChevronRight size={18} color="#D1D5DB" />
+                  <ChevronRight size={18} color={colors.border} />
                 </View>
               </TouchableOpacity>
             );
@@ -250,7 +262,7 @@ export default function ProfileScreen() {
 
         <View style={styles.referralSection}>
           <LinearGradient
-            colors={['#6B4EFF', '#8B5CF6']}
+            colors={[colors.primary, colors.primaryLight]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.referralCard}
@@ -268,23 +280,16 @@ export default function ProfileScreen() {
           </LinearGradient>
         </View>
 
-        <View style={styles.trustFooter}>
-          <Shield size={16} color="#9CA3AF" />
-          <Text style={styles.trustFooterText}>
-            Your data is secure and never shared without permission
-          </Text>
-        </View>
-
         <View style={{ height: 100 }} />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: colors.background,
   },
   scrollView: {
     flex: 1,
@@ -297,7 +302,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 15,
-    color: "#6B7280",
+    color: colors.textTertiary,
   },
   header: {
     flexDirection: "row",
@@ -309,33 +314,46 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 28,
     fontWeight: "700" as const,
-    color: "#1A1A1A",
+    color: colors.text,
     letterSpacing: -0.5,
+  },
+  headerActions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  themeButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   settingsButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   profileSection: {
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
     marginHorizontal: 20,
     borderRadius: 20,
     padding: 20,
     alignItems: "center",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
+    shadowOpacity: isDarkMode ? 0.3 : 0.06,
     shadowRadius: 12,
     elevation: 3,
+    borderWidth: isDarkMode ? 1 : 0,
+    borderColor: colors.border,
   },
   avatarContainer: {
     position: "relative",
@@ -346,13 +364,13 @@ const styles = StyleSheet.create({
     height: 100,
     borderRadius: 50,
     borderWidth: 3,
-    borderColor: "#fff",
+    borderColor: colors.surface,
   },
   verifiedBadge: {
     position: "absolute",
     bottom: 4,
     right: 4,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 2,
   },
@@ -369,16 +387,16 @@ const styles = StyleSheet.create({
   displayName: {
     fontSize: 22,
     fontWeight: "700" as const,
-    color: "#1A1A1A",
+    color: colors.text,
   },
   username: {
     fontSize: 14,
-    color: "#6B7280",
+    color: colors.textTertiary,
     marginBottom: 6,
   },
   bio: {
     fontSize: 14,
-    color: "#4B5563",
+    color: colors.textSecondary,
     marginBottom: 10,
   },
   locationRow: {
@@ -388,13 +406,13 @@ const styles = StyleSheet.create({
   },
   locationText: {
     fontSize: 13,
-    color: "#6B7280",
+    color: colors.textTertiary,
   },
   dotSeparator: {
     width: 3,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: "#D1D5DB",
+    backgroundColor: colors.border,
     marginHorizontal: 6,
   },
   actionButtons: {
@@ -407,7 +425,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.backgroundSecondary,
     paddingVertical: 12,
     borderRadius: 12,
     gap: 8,
@@ -415,11 +433,11 @@ const styles = StyleSheet.create({
   editButtonText: {
     fontSize: 14,
     fontWeight: "600" as const,
-    color: "#1A1A1A",
+    color: colors.text,
   },
   shareButton: {
     width: 48,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
@@ -431,7 +449,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: "700" as const,
-    color: "#1A1A1A",
+    color: colors.text,
     marginBottom: 14,
   },
   statsGrid: {
@@ -440,21 +458,22 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 16,
     alignItems: "center",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
+    shadowOpacity: isDarkMode ? 0.2 : 0.04,
     shadowRadius: 8,
     elevation: 2,
+    borderWidth: isDarkMode ? 1 : 0,
+    borderColor: colors.border,
   },
   statIconContainer: {
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: "#F5F3FF",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 10,
@@ -462,11 +481,11 @@ const styles = StyleSheet.create({
   statNumber: {
     fontSize: 22,
     fontWeight: "700" as const,
-    color: "#1A1A1A",
+    color: colors.text,
   },
   statLabel: {
     fontSize: 11,
-    color: "#6B7280",
+    color: colors.textTertiary,
     textAlign: "center",
     marginTop: 4,
   },
@@ -481,7 +500,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   preferenceTag: {
-    backgroundColor: "#F5F3FF",
+    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.15)' : '#F5F3FF',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
@@ -489,13 +508,13 @@ const styles = StyleSheet.create({
   preferenceTagText: {
     fontSize: 13,
     fontWeight: "500" as const,
-    color: "#6B4EFF",
+    color: colors.primary,
   },
   editPreferencesButton: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.backgroundSecondary,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -517,7 +536,7 @@ const styles = StyleSheet.create({
   seeAllText: {
     fontSize: 14,
     fontWeight: "600" as const,
-    color: "#6B4EFF",
+    color: colors.primary,
   },
   tripsScroll: {
     paddingHorizontal: 20,
@@ -561,9 +580,11 @@ const styles = StyleSheet.create({
   menuSection: {
     marginTop: 24,
     marginHorizontal: 20,
-    backgroundColor: "#fff",
+    backgroundColor: colors.surface,
     borderRadius: 16,
     overflow: "hidden",
+    borderWidth: isDarkMode ? 1 : 0,
+    borderColor: colors.border,
   },
   menuItem: {
     flexDirection: "row",
@@ -572,7 +593,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#F3F4F6",
+    borderBottomColor: colors.border,
   },
   menuItemLast: {
     borderBottomWidth: 0,
@@ -586,14 +607,14 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 10,
-    backgroundColor: "#F5F3FF",
+    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.15)' : '#F5F3FF',
     alignItems: "center",
     justifyContent: "center",
   },
   menuLabel: {
     fontSize: 15,
     fontWeight: "500" as const,
-    color: "#1A1A1A",
+    color: colors.text,
   },
   menuItemRight: {
     flexDirection: "row",
@@ -601,7 +622,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   menuCount: {
-    backgroundColor: "#F3F4F6",
+    backgroundColor: colors.backgroundSecondary,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -609,7 +630,7 @@ const styles = StyleSheet.create({
   menuCountText: {
     fontSize: 12,
     fontWeight: "600" as const,
-    color: "#6B7280",
+    color: colors.textTertiary,
   },
   referralSection: {
     marginTop: 24,
@@ -650,18 +671,6 @@ const styles = StyleSheet.create({
   referralButtonText: {
     fontSize: 13,
     fontWeight: "600" as const,
-    color: "#6B4EFF",
-  },
-  trustFooter: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 24,
-    paddingHorizontal: 20,
-  },
-  trustFooterText: {
-    fontSize: 12,
-    color: "#9CA3AF",
+    color: colors.primary,
   },
 });

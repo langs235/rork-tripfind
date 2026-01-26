@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
+import { Colors, ThemeColors, getColors } from '@/constants/colors';
 
 const APP_SETTINGS_KEY = 'tripfind_app_settings';
 const NOTIFICATION_SETTINGS_KEY = 'tripfind_notification_settings';
@@ -214,12 +216,37 @@ export const [AppSettingsProvider, useAppSettings] = createContextHook(() => {
     }
   }, [state.appSettings.textSize]);
 
-  const isDarkMode = useCallback((): boolean => {
+  const systemColorScheme = useColorScheme();
+
+  const isDarkMode = useMemo((): boolean => {
     if (state.appSettings.useSystemTheme) {
-      return false;
+      return systemColorScheme === 'dark';
     }
     return state.appSettings.theme === 'dark';
-  }, [state.appSettings.theme, state.appSettings.useSystemTheme]);
+  }, [state.appSettings.theme, state.appSettings.useSystemTheme, systemColorScheme]);
+
+  const colors = useMemo((): ThemeColors => {
+    const dark = state.appSettings.useSystemTheme 
+      ? systemColorScheme === 'dark' 
+      : state.appSettings.theme === 'dark';
+    
+    if (dark && state.appSettings.trueBlack) {
+      return {
+        ...Colors.dark,
+        background: '#000000',
+        backgroundSecondary: '#0A0A0B',
+        surface: '#0A0A0B',
+        tabBar: '#000000',
+      };
+    }
+    
+    return getColors(dark);
+  }, [state.appSettings.theme, state.appSettings.useSystemTheme, state.appSettings.trueBlack, systemColorScheme]);
+
+  const toggleTheme = useCallback(async () => {
+    const newTheme = state.appSettings.theme === 'light' ? 'dark' : 'light';
+    await updateAppSettings({ theme: newTheme, useSystemTheme: false });
+  }, [state.appSettings.theme, updateAppSettings]);
 
   return {
     ...state,
@@ -229,5 +256,7 @@ export const [AppSettingsProvider, useAppSettings] = createContextHook(() => {
     resetNotificationSettings,
     getTextSizeMultiplier,
     isDarkMode,
+    colors,
+    toggleTheme,
   };
 });

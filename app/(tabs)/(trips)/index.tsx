@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -19,22 +19,25 @@ import {
   MapPin,
   Calendar,
   DollarSign,
-  Clock,
   CheckCircle2,
-  Circle,
   Sparkles,
   ArrowRight,
   MoreHorizontal,
   Eye,
-  Edit3,
   ExternalLink,
   AlertCircle,
+  Users,
+  Clock,
+  Filter,
+  Search,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
 
 const { width } = Dimensions.get('window');
 
 type TripStatus = 'draft' | 'planned' | 'options_selected' | 'booked' | 'completed';
+type FilterTab = 'all' | 'exploring' | 'planned' | 'completed';
 
 interface Trip {
   id: string;
@@ -98,6 +101,7 @@ const TRIPS_DATA: Trip[] = [
     nextAction: 'book',
     nextActionLabel: 'Book Now',
     updatedAt: '3 days ago',
+    travelers: 1,
   },
   {
     id: '4',
@@ -116,43 +120,15 @@ const TRIPS_DATA: Trip[] = [
   },
 ];
 
-const getStatusConfig = (status: TripStatus) => {
-  switch (status) {
-    case 'draft':
-      return { label: 'Draft', color: '#F59E0B', bgColor: '#FEF3C7' };
-    case 'planned':
-      return { label: 'Planned', color: '#3B82F6', bgColor: '#DBEAFE' };
-    case 'options_selected':
-      return { label: 'Ready to Book', color: '#8B5CF6', bgColor: '#EDE9FE' };
-    case 'booked':
-      return { label: 'Booked', color: '#10B981', bgColor: '#D1FAE5' };
-    case 'completed':
-      return { label: 'Completed', color: '#6B7280', bgColor: '#F3F4F6' };
-    default:
-      return { label: 'Draft', color: '#F59E0B', bgColor: '#FEF3C7' };
-  }
-};
-
-const getActionConfig = (status: TripStatus) => {
-  switch (status) {
-    case 'draft':
-      return { primary: true, icon: ArrowRight };
-    case 'planned':
-      return { primary: true, icon: Eye };
-    case 'options_selected':
-      return { primary: true, icon: ExternalLink, highlight: true };
-    case 'booked':
-      return { primary: false, icon: Eye };
-    default:
-      return { primary: true, icon: ArrowRight };
-  }
-};
-
 export default function TripsScreen() {
   const router = useRouter();
+  const { colors, isDarkMode } = useAppSettings();
   const params = useLocalSearchParams<{ newTrip?: string; destinationName?: string }>();
   const [showNewTripBanner, setShowNewTripBanner] = useState(false);
+  const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const bannerAnim = React.useRef(new Animated.Value(0)).current;
+
+  const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
   useEffect(() => {
     if (params.newTrip === 'true') {
@@ -182,9 +158,54 @@ export default function TripsScreen() {
     }
   }, [params.newTrip]);
 
+  const getStatusConfig = useCallback((status: TripStatus) => {
+    switch (status) {
+      case 'draft':
+        return { label: 'Draft', color: '#F59E0B', bgColor: isDarkMode ? '#78350F' : '#FEF3C7' };
+      case 'planned':
+        return { label: 'Planned', color: '#3B82F6', bgColor: isDarkMode ? '#1E3A5F' : '#DBEAFE' };
+      case 'options_selected':
+        return { label: 'Ready to Book', color: colors.primary, bgColor: isDarkMode ? '#3B2A6E' : '#EDE9FE' };
+      case 'booked':
+        return { label: 'Booked', color: '#10B981', bgColor: isDarkMode ? '#064E3B' : '#D1FAE5' };
+      case 'completed':
+        return { label: 'Completed', color: colors.textTertiary, bgColor: colors.backgroundSecondary };
+      default:
+        return { label: 'Draft', color: '#F59E0B', bgColor: isDarkMode ? '#78350F' : '#FEF3C7' };
+    }
+  }, [colors, isDarkMode]);
+
+  const getActionConfig = useCallback((status: TripStatus) => {
+    switch (status) {
+      case 'draft':
+        return { primary: true, icon: ArrowRight };
+      case 'planned':
+        return { primary: true, icon: Eye };
+      case 'options_selected':
+        return { primary: true, icon: ExternalLink, highlight: true };
+      case 'booked':
+        return { primary: false, icon: Eye };
+      default:
+        return { primary: true, icon: ArrowRight };
+    }
+  }, []);
+
+  const filteredTrips = useMemo(() => {
+    switch (activeTab) {
+      case 'exploring':
+        return TRIPS_DATA.filter(t => t.status === 'draft');
+      case 'planned':
+        return TRIPS_DATA.filter(t => ['planned', 'options_selected', 'booked'].includes(t.status));
+      case 'completed':
+        return TRIPS_DATA.filter(t => t.status === 'completed');
+      default:
+        return TRIPS_DATA;
+    }
+  }, [activeTab]);
+
   const nextBestAction = TRIPS_DATA.find(t => t.status === 'draft' || t.status === 'planned');
 
-  const handleTripAction = (trip: Trip) => {
+  const handleTripAction = useCallback((trip: Trip) => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
@@ -203,9 +224,9 @@ export default function TripsScreen() {
         router.push(`/(tabs)/(trips)/${trip.id}`);
         break;
     }
-  };
+  }, [router]);
 
-  const renderTripCard = (trip: Trip, isHighlighted: boolean = false) => {
+  const renderTripCard = useCallback((trip: Trip) => {
     const statusConfig = getStatusConfig(trip.status);
     const actionConfig = getActionConfig(trip.status);
     const ActionIcon = actionConfig.icon;
@@ -213,14 +234,14 @@ export default function TripsScreen() {
     return (
       <TouchableOpacity
         key={trip.id}
-        style={[styles.tripCard, isHighlighted && styles.tripCardHighlighted]}
+        style={styles.tripCard}
         activeOpacity={0.95}
         onPress={() => router.push(`/(tabs)/(trips)/${trip.id}`)}
       >
         <View style={styles.cardImageContainer}>
           <Image source={{ uri: trip.image }} style={styles.cardImage} />
           <LinearGradient
-            colors={['transparent', 'rgba(0,0,0,0.6)']}
+            colors={['transparent', 'rgba(0,0,0,0.7)']}
             style={styles.cardImageGradient}
           />
           <View style={[styles.statusBadge, { backgroundColor: statusConfig.bgColor }]}>
@@ -228,6 +249,12 @@ export default function TripsScreen() {
               {statusConfig.label}
             </Text>
           </View>
+          {trip.travelers && (
+            <View style={styles.travelersBadge}>
+              <Users size={12} color="#fff" />
+              <Text style={styles.travelersText}>{trip.travelers}</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.cardContent}>
@@ -235,16 +262,16 @@ export default function TripsScreen() {
             <View style={styles.cardTitleRow}>
               <Text style={styles.cardTitle}>{trip.title}</Text>
               <TouchableOpacity style={styles.moreButton}>
-                <MoreHorizontal size={18} color="#9CA3AF" />
+                <MoreHorizontal size={18} color={colors.textTertiary} />
               </TouchableOpacity>
             </View>
             <View style={styles.locationRow}>
-              <MapPin size={12} color="#6B7280" />
+              <MapPin size={12} color={colors.textTertiary} />
               <Text style={styles.locationText}>{trip.country}</Text>
               {trip.dates && (
                 <>
                   <View style={styles.dotSeparator} />
-                  <Calendar size={12} color="#6B7280" />
+                  <Calendar size={12} color={colors.textTertiary} />
                   <Text style={styles.locationText}>{trip.dates}</Text>
                 </>
               )}
@@ -253,13 +280,14 @@ export default function TripsScreen() {
 
           <View style={styles.budgetRow}>
             <View style={styles.budgetMain}>
-              <DollarSign size={14} color="#1A1A1A" />
+              <DollarSign size={14} color={colors.text} />
               <Text style={styles.budgetAmount}>{trip.budgetEstimate}</Text>
-              <Text style={styles.budgetLabel}>estimated total</Text>
+              <Text style={styles.budgetLabel}>estimated</Text>
             </View>
             {trip.budgetBreakdown && (
               <TouchableOpacity style={styles.breakdownButton}>
-                <Text style={styles.breakdownText}>See breakdown</Text>
+                <Text style={styles.breakdownText}>Breakdown</Text>
+                <ChevronRight size={14} color={colors.primary} />
               </TouchableOpacity>
             )}
           </View>
@@ -281,7 +309,10 @@ export default function TripsScreen() {
           </View>
 
           <View style={styles.cardFooter}>
-            <Text style={styles.updatedText}>Updated {trip.updatedAt}</Text>
+            <View style={styles.updatedRow}>
+              <Clock size={12} color={colors.textMuted} />
+              <Text style={styles.updatedText}>{trip.updatedAt}</Text>
+            </View>
             <TouchableOpacity
               style={[
                 styles.actionButton,
@@ -297,14 +328,14 @@ export default function TripsScreen() {
               </Text>
               <ActionIcon 
                 size={16} 
-                color={actionConfig.highlight ? '#fff' : '#6B4EFF'} 
+                color={actionConfig.highlight ? '#fff' : colors.primary} 
               />
             </TouchableOpacity>
           </View>
         </View>
       </TouchableOpacity>
     );
-  };
+  }, [styles, colors, getStatusConfig, getActionConfig, handleTripAction, router]);
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -357,7 +388,7 @@ export default function TripsScreen() {
         {nextBestAction && (
           <View style={styles.nextActionSection}>
             <View style={styles.nextActionHeader}>
-              <Sparkles size={18} color="#6B4EFF" />
+              <Sparkles size={18} color={colors.primary} />
               <Text style={styles.nextActionTitle}>Next Best Action</Text>
             </View>
             <TouchableOpacity
@@ -366,7 +397,7 @@ export default function TripsScreen() {
               activeOpacity={0.9}
             >
               <LinearGradient
-                colors={['#6B4EFF', '#8B5CF6']}
+                colors={[colors.primary, colors.primaryLight]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.nextActionGradient}
@@ -385,25 +416,41 @@ export default function TripsScreen() {
                   <Text style={styles.nextActionButtonText}>
                     {nextBestAction.nextActionLabel}
                   </Text>
-                  <ArrowRight size={18} color="#6B4EFF" />
+                  <ArrowRight size={18} color={colors.primary} />
                 </View>
               </LinearGradient>
             </TouchableOpacity>
           </View>
         )}
 
+        <View style={styles.tabsContainer}>
+          {(['all', 'exploring', 'planned', 'completed'] as FilterTab[]).map((tab) => (
+            <TouchableOpacity
+              key={tab}
+              style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
+              onPress={() => setActiveTab(tab)}
+            >
+              <Text style={[styles.tabButtonText, activeTab === tab && styles.tabButtonTextActive]}>
+                {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
         <View style={styles.tripsSection}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>All Trips</Text>
-            <Text style={styles.tripCount}>{TRIPS_DATA.length} trips</Text>
+            <Text style={styles.sectionTitle}>
+              {activeTab === 'all' ? 'All Trips' : `${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Trips`}
+            </Text>
+            <Text style={styles.tripCount}>{filteredTrips.length} trips</Text>
           </View>
 
-          {TRIPS_DATA.map((trip) => renderTripCard(trip))}
+          {filteredTrips.map((trip) => renderTripCard(trip))}
 
-          {TRIPS_DATA.length === 0 && (
+          {filteredTrips.length === 0 && (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
-                <MapPin size={32} color="#9CA3AF" />
+                <MapPin size={32} color={colors.textTertiary} />
               </View>
               <Text style={styles.emptyTitle}>No trips yet</Text>
               <Text style={styles.emptySubtitle}>
@@ -421,7 +468,7 @@ export default function TripsScreen() {
 
         <View style={styles.trustFooter}>
           <View style={styles.trustItem}>
-            <AlertCircle size={14} color="#9CA3AF" />
+            <AlertCircle size={14} color={colors.textMuted} />
             <Text style={styles.trustText}>
               Price estimates updated daily from trusted partners
             </Text>
@@ -434,10 +481,10 @@ export default function TripsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -450,19 +497,19 @@ const styles = StyleSheet.create({
   pageTitle: {
     fontSize: 28,
     fontWeight: '700' as const,
-    color: '#1A1A1A',
+    color: colors.text,
     letterSpacing: -0.5,
   },
   pageSubtitle: {
     fontSize: 14,
-    color: '#6B7280',
+    color: colors.textTertiary,
     marginTop: 2,
   },
   addButton: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#1A1A1A',
+    backgroundColor: colors.text,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -504,7 +551,7 @@ const styles = StyleSheet.create({
   nextActionTitle: {
     fontSize: 14,
     fontWeight: '600' as const,
-    color: '#6B4EFF',
+    color: colors.primary,
   },
   nextActionCard: {
     borderRadius: 20,
@@ -539,7 +586,33 @@ const styles = StyleSheet.create({
   nextActionButtonText: {
     fontSize: 15,
     fontWeight: '700' as const,
-    color: '#6B4EFF',
+    color: colors.primary,
+  },
+  tabsContainer: {
+    flexDirection: 'row',
+    paddingHorizontal: 20,
+    marginBottom: 20,
+    gap: 8,
+  },
+  tabButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  tabButtonActive: {
+    backgroundColor: colors.text,
+    borderColor: colors.text,
+  },
+  tabButtonText: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: colors.textSecondary,
+  },
+  tabButtonTextActive: {
+    color: colors.textInverse,
   },
   tripsSection: {
     paddingHorizontal: 20,
@@ -553,26 +626,24 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700' as const,
-    color: '#1A1A1A',
+    color: colors.text,
   },
   tripCount: {
     fontSize: 13,
-    color: '#6B7280',
+    color: colors.textTertiary,
   },
   tripCard: {
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderRadius: 20,
     overflow: 'hidden',
     marginBottom: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
+    shadowOpacity: isDarkMode ? 0.3 : 0.06,
     shadowRadius: 12,
     elevation: 3,
-  },
-  tripCardHighlighted: {
-    borderWidth: 2,
-    borderColor: '#6B4EFF',
+    borderWidth: isDarkMode ? 1 : 0,
+    borderColor: colors.border,
   },
   cardImageContainer: {
     height: 140,
@@ -601,6 +672,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600' as const,
   },
+  travelersBadge: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  travelersText: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: '#fff',
+  },
   cardContent: {
     padding: 16,
   },
@@ -616,7 +704,7 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 18,
     fontWeight: '700' as const,
-    color: '#1A1A1A',
+    color: colors.text,
   },
   moreButton: {
     padding: 4,
@@ -628,20 +716,20 @@ const styles = StyleSheet.create({
   },
   locationText: {
     fontSize: 13,
-    color: '#6B7280',
+    color: colors.textTertiary,
   },
   dotSeparator: {
     width: 3,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: '#D1D5DB',
+    backgroundColor: colors.border,
     marginHorizontal: 8,
   },
   budgetRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.backgroundSecondary,
     padding: 12,
     borderRadius: 12,
     marginBottom: 14,
@@ -654,25 +742,27 @@ const styles = StyleSheet.create({
   budgetAmount: {
     fontSize: 16,
     fontWeight: '700' as const,
-    color: '#1A1A1A',
+    color: colors.text,
   },
   budgetLabel: {
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.textTertiary,
     marginLeft: 4,
   },
   breakdownButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.border,
   },
   breakdownText: {
     fontSize: 12,
     fontWeight: '500' as const,
-    color: '#6B4EFF',
+    color: colors.primary,
   },
   progressSection: {
     marginBottom: 14,
@@ -684,22 +774,22 @@ const styles = StyleSheet.create({
   },
   progressLabel: {
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.textTertiary,
   },
   progressPercent: {
     fontSize: 12,
     fontWeight: '600' as const,
-    color: '#6B4EFF',
+    color: colors.primary,
   },
   progressBar: {
     height: 6,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.backgroundSecondary,
     borderRadius: 3,
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#6B4EFF',
+    backgroundColor: colors.primary,
     borderRadius: 3,
   },
   progressFillComplete: {
@@ -710,9 +800,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  updatedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
   updatedText: {
     fontSize: 12,
-    color: '#9CA3AF',
+    color: colors.textMuted,
   },
   actionButton: {
     flexDirection: 'row',
@@ -721,15 +816,15 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 10,
-    backgroundColor: '#F5F3FF',
+    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.15)' : '#F5F3FF',
   },
   actionButtonHighlight: {
-    backgroundColor: '#6B4EFF',
+    backgroundColor: colors.primary,
   },
   actionButtonText: {
     fontSize: 14,
     fontWeight: '600' as const,
-    color: '#6B4EFF',
+    color: colors.primary,
   },
   actionButtonTextHighlight: {
     color: '#fff',
@@ -742,7 +837,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: colors.backgroundSecondary,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
@@ -750,16 +845,16 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '600' as const,
-    color: '#1A1A1A',
+    color: colors.text,
     marginBottom: 8,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: '#6B7280',
+    color: colors.textTertiary,
     marginBottom: 24,
   },
   emptyButton: {
-    backgroundColor: '#6B4EFF',
+    backgroundColor: colors.primary,
     paddingVertical: 14,
     paddingHorizontal: 24,
     borderRadius: 12,
@@ -781,6 +876,6 @@ const styles = StyleSheet.create({
   },
   trustText: {
     fontSize: 12,
-    color: '#9CA3AF',
+    color: colors.textMuted,
   },
 });
