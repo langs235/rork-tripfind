@@ -135,6 +135,8 @@ export default function DiscoverScreen() {
   const [currentDeckIndex, setCurrentDeckIndex] = useState(0);
   
   const [likeAnimating, setLikeAnimating] = useState(false);
+  const [showSavedStamp, setShowSavedStamp] = useState(false);
+  const [showNopeStamp, setShowNopeStamp] = useState(false);
   
   const deckPosition = useRef(new Animated.ValueXY()).current;
   const heartScale = useRef(new Animated.Value(1)).current;
@@ -184,16 +186,49 @@ export default function DiscoverScreen() {
     })
   ).current;
 
-  const handleSwipeRight = useCallback(() => {
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    }
+  const triggerSavedStamp = useCallback(() => {
     setShowSavedStamp(true);
     Animated.timing(stampOpacity, {
       toValue: 1,
       duration: 150,
       useNativeDriver: true,
-    }).start();
+    }).start(() => {
+      setTimeout(() => {
+        Animated.timing(stampOpacity, {
+          toValue: 0,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          setShowSavedStamp(false);
+        });
+      }, 350);
+    });
+  }, [stampOpacity]);
+
+  const triggerNopeStamp = useCallback(() => {
+    setShowNopeStamp(true);
+    Animated.timing(stampOpacity, {
+      toValue: 1,
+      duration: 150,
+      useNativeDriver: true,
+    }).start(() => {
+      setTimeout(() => {
+        Animated.timing(stampOpacity, {
+          toValue: 0,
+          duration: 200,
+          useNativeDriver: true,
+        }).start(() => {
+          setShowNopeStamp(false);
+        });
+      }, 350);
+    });
+  }, [stampOpacity]);
+
+  const handleSwipeRight = useCallback(() => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    triggerSavedStamp();
     
     Animated.timing(deckPosition, {
       toValue: { x: SCREEN_WIDTH + 100, y: 0 },
@@ -201,23 +236,16 @@ export default function DiscoverScreen() {
       useNativeDriver: false,
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
-      stampOpacity.setValue(0);
-      setShowSavedStamp(false);
       setCurrentDeckIndex(prev => (prev + 1) % FEATURED_DESTINATIONS.length);
     });
     console.log('[Discover] Swiped right - saved destination');
-  }, [deckPosition, stampOpacity]);
+  }, [deckPosition, triggerSavedStamp]);
 
   const handleSwipeLeft = useCallback(() => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    setShowNopeStamp(true);
-    Animated.timing(stampOpacity, {
-      toValue: 1,
-      duration: 150,
-      useNativeDriver: true,
-    }).start();
+    triggerNopeStamp();
     
     Animated.timing(deckPosition, {
       toValue: { x: -SCREEN_WIDTH - 100, y: 0 },
@@ -225,12 +253,10 @@ export default function DiscoverScreen() {
       useNativeDriver: false,
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
-      stampOpacity.setValue(0);
-      setShowNopeStamp(false);
       setCurrentDeckIndex(prev => (prev + 1) % FEATURED_DESTINATIONS.length);
     });
     console.log('[Discover] Swiped left - passed destination');
-  }, [deckPosition, stampOpacity]);
+  }, [deckPosition, triggerNopeStamp]);
 
   const handleDoubleTap = useCallback(() => {
     if (likeAnimating) return;
