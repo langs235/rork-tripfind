@@ -24,6 +24,7 @@ export interface DestinationReel {
   views: string;
   duration: string;
   verified: boolean;
+  matchScore: number;
 }
 
 export interface SavedDestination {

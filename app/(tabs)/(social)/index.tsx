@@ -94,7 +94,7 @@ export default function CommunityFeedScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [activeHeaderTab, setActiveHeaderTab] = useState("home");
-  const [activeFeedTab, setActiveFeedTab] = useState("forYou");
+  const [activeFeedTab, setActiveFeedTab] = useState<"forYou" | "following" | "trending" | "nearby">("forYou");
   const fabScale = useRef(new Animated.Value(1)).current;
   const [pendingLikes, setPendingLikes] = useState<Set<string>>(new Set());
   const [pendingSaves, setPendingSaves] = useState<Set<string>>(new Set());

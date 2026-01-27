@@ -184,6 +184,16 @@ export default function DiscoverScreen() {
     console.log('[Discover] Swiped left - passed destination');
   }, [deckPosition, triggerNopeStamp]);
 
+  const handleCardDetails = useCallback((destination: typeof destinations[0]) => {
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    router.push(`/(tabs)/(discover)/${destination.id}`);
+  }, [router]);
+
+  const currentDeckDestination = destinations[currentDeckIndex];
+  const nextDeckDestination = destinations[(currentDeckIndex + 1) % destinations.length] || destinations[0];
+
   const handleDoubleTap = useCallback(() => {
     if (likeAnimating) return;
     setLikeAnimating(true);
@@ -220,7 +230,7 @@ export default function DiscoverScreen() {
   }, [likeAnimating, heartScale, heartOpacity, handleSwipeRight]);
 
   const lastTap = useRef<number>(0);
-  const singleTapTimeout = useRef<NodeJS.Timeout | null>(null);
+  const singleTapTimeout = useRef<number | null>(null);
   
   const handleCardTap = useCallback(() => {
     const now = Date.now();
@@ -325,16 +335,6 @@ export default function DiscoverScreen() {
       }).start();
     });
   }, [router, viewMode, modeTransition]);
-
-  const handleCardDetails = useCallback((destination: typeof destinations[0]) => {
-    if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    router.push(`/(tabs)/(discover)/${destination.id}`);
-  }, [router]);
-
-  const currentDeckDestination = destinations[currentDeckIndex];
-  const nextDeckDestination = destinations[(currentDeckIndex + 1) % destinations.length] || destinations[0];
   
   const handleRetry = useCallback(() => {
     refetch();
