@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, Image, Switch, Alert, ActivityIndicator, Modal } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, TextInput, Image, Switch, Alert, ActivityIndicator, Modal, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router";
 import { ArrowLeft, User, Mail, Phone, MapPin, Lock, Plane, Download, UserX, Trash2, ChevronDown, Check, X, Eye, EyeOff, AlertTriangle, FileDown, Clock } from "lucide-react-native";
@@ -220,7 +220,16 @@ export default function AccountSettingsScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView 
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={0}
+      >
+        <ScrollView 
+          style={styles.container} 
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 100 }}
+        >
         <View style={styles.header}>
           <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
             <ArrowLeft size={20} color="#666" />
@@ -610,6 +619,7 @@ export default function AccountSettingsScreen() {
 
         <View style={styles.bottomPadding} />
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <Modal
         visible={showDeactivateModal}

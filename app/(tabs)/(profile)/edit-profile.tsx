@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Switch, ActivityIndicator } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Switch, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useState, useCallback, useRef } from "react";
 import { useRouter } from "expo-router";
 import { Camera, Upload, Check, ChevronLeft, ChevronRight, Plus, X, ChevronDown, AlertCircle } from "lucide-react-native";
@@ -162,7 +162,16 @@ export default function EditProfileScreen() {
         </View>
       )}
       
-      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView 
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
+      >
+        <ScrollView 
+          style={styles.container} 
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 100 }}
+        >
         <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
             <ChevronLeft size={24} color="#333" />
@@ -420,6 +429,7 @@ export default function EditProfileScreen() {
       </View>
 
       </ScrollView>
+      </KeyboardAvoidingView>
 
       <View style={styles.footer}>
         <TouchableOpacity 
