@@ -80,6 +80,7 @@ const MOCK_REELS: DestinationReel[] = [
     views: '124K',
     duration: '0:45',
     verified: true,
+    matchScore: 92,
   },
   {
     id: 'r2',
@@ -89,6 +90,7 @@ const MOCK_REELS: DestinationReel[] = [
     views: '289K',
     duration: '1:12',
     verified: true,
+    matchScore: 95,
   },
   {
     id: 'r3',
@@ -98,6 +100,7 @@ const MOCK_REELS: DestinationReel[] = [
     views: '156K',
     duration: '0:58',
     verified: false,
+    matchScore: 89,
   },
   {
     id: 'r4',
@@ -107,6 +110,7 @@ const MOCK_REELS: DestinationReel[] = [
     views: '201K',
     duration: '1:05',
     verified: true,
+    matchScore: 90,
   },
 ];
 
