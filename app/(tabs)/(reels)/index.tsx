@@ -28,6 +28,7 @@ import { useAppSettings } from "@/contexts/AppSettingsContext";
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
+import { Spacing, BorderRadius, IconSize } from '@/constants/spacing';
 
 const { width, height } = Dimensions.get("window");
 const TAB_BAR_BASE_HEIGHT = 50;
@@ -506,10 +507,10 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   },
   createButton: {
     position: "absolute",
-    right: 16,
+    right: Spacing.base,
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: BorderRadius.xxl,
     backgroundColor: "rgba(255,255,255,0.15)",
     alignItems: "center",
     justifyContent: "center",
@@ -519,24 +520,24 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   },
   userHeader: {
     position: "absolute",
-    left: 16,
+    left: Spacing.base,
     flexDirection: "row",
     alignItems: "center",
   },
   userAvatar: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: BorderRadius.xxl,
     borderWidth: 2,
     borderColor: "#fff",
   },
   userInfo: {
-    marginLeft: 12,
+    marginLeft: Spacing.md,
   },
   nameRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: Spacing.xs + 2,
   },
   userName: {
     fontSize: 15,
@@ -549,7 +550,7 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   verifiedBadge: {
     width: 16,
     height: 16,
-    borderRadius: 8,
+    borderRadius: BorderRadius.sm,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
@@ -561,9 +562,9 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   },
   actionsContainer: {
     position: "absolute",
-    right: 12,
+    right: Spacing.md,
     alignItems: "center",
-    gap: 18,
+    gap: Spacing.base + 2,
   },
   actionItem: {
     alignItems: "center",
@@ -571,7 +572,7 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   actionIconBg: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: BorderRadius.xxxl - 2,
     backgroundColor: "rgba(0,0,0,0.3)",
     alignItems: "center",
     justifyContent: "center",
@@ -595,13 +596,13 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   planButtonGradient: {
     width: 48,
     height: 48,
-    borderRadius: 24,
+    borderRadius: BorderRadius.xxxl,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: Spacing.xs },
     shadowOpacity: 0.5,
-    shadowRadius: 8,
+    shadowRadius: Spacing.sm,
     elevation: 6,
   },
   planButtonText: {
@@ -614,7 +615,7 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   },
   bottomContent: {
     position: "absolute",
-    left: 16,
+    left: Spacing.base,
     right: 70,
   },
   caption: {
@@ -633,14 +634,14 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   tagsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 12,
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   tagPill: {
     backgroundColor: "rgba(255,255,255,0.15)",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 14,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs + 2,
+    borderRadius: BorderRadius.lg,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.2)",
   },
@@ -650,11 +651,11 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
     fontWeight: "500" as const,
   },
   mentionedSpot: {
-    marginBottom: 12,
+    marginBottom: Spacing.md,
   },
   destinationRow: {
     flexDirection: "column",
-    gap: 6,
+    gap: Spacing.xs + 2,
   },
   destinationLabel: {
     fontSize: 12,
@@ -664,7 +665,7 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   destinationChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: Spacing.sm,
   },
   destinationName: {
     fontSize: 14,
@@ -673,9 +674,9 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   },
   ratingChip: {
     backgroundColor: "rgba(255,255,255,0.2)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
   },
   ratingText: {
     fontSize: 11,
@@ -686,7 +687,7 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
     height: 3,
     backgroundColor: "rgba(255,255,255,0.2)",
     borderRadius: 2,
-    marginBottom: 10,
+    marginBottom: Spacing.sm + 2,
     overflow: "hidden",
   },
   progressBar: {
@@ -697,7 +698,7 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   audioRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: Spacing.sm,
   },
   audioText: {
     fontSize: 12,

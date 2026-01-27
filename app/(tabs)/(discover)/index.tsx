@@ -11,6 +11,7 @@ import { useAppSettings } from '@/contexts/AppSettingsContext';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
+import { Spacing, BorderRadius, IconSize, FontSize } from '@/constants/spacing';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -788,8 +789,8 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
   },
   header: {
     backgroundColor: colors.surface,
-    paddingHorizontal: 20,
-    paddingBottom: 12,
+    paddingHorizontal: Spacing.lg,
+    paddingBottom: Spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     zIndex: 10,
@@ -798,7 +799,7 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: Spacing.base,
   },
   headerTitle: {
     fontSize: 28,
@@ -814,13 +815,13 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
   viewModeToggle: {
     flexDirection: 'row',
     backgroundColor: colors.backgroundSecondary,
-    borderRadius: 12,
-    padding: 4,
+    borderRadius: BorderRadius.base,
+    padding: Spacing.xs,
   },
   viewModeButton: {
     width: 36,
     height: 36,
-    borderRadius: 8,
+    borderRadius: BorderRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -829,18 +830,18 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
   },
   searchContainer: {
     flexDirection: 'row',
-    gap: 10,
-    marginBottom: 14,
+    gap: Spacing.sm + 2,
+    marginBottom: Spacing.lg - 6,
   },
   searchBox: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.backgroundSecondary,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 10,
+    borderRadius: BorderRadius.base,
+    paddingHorizontal: Spacing.lg - 6,
+    paddingVertical: Spacing.md,
+    gap: Spacing.sm + 2,
     borderWidth: 2,
     borderColor: 'transparent',
   },
@@ -856,25 +857,25 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
   filterButton: {
     width: 48,
     height: 48,
-    borderRadius: 12,
+    borderRadius: BorderRadius.base,
     backgroundColor: colors.backgroundSecondary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filtersContainer: {
-    paddingRight: 20,
-    gap: 8,
+    paddingRight: Spacing.lg,
+    gap: Spacing.sm,
   },
   filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingHorizontal: Spacing.lg - 6,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.xxl,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    gap: 6,
+    gap: Spacing.xs + 2,
   },
   filterChipActive: {
     backgroundColor: colors.text,
@@ -898,7 +899,7 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
     flex: 1,
   },
   scrollContent: {
-    paddingTop: 20,
+    paddingTop: Spacing.lg,
   },
   section: {
     marginBottom: 28,
@@ -907,8 +908,8 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 14,
+    paddingHorizontal: Spacing.lg,
+    marginBottom: Spacing.lg - 6,
   },
   sectionTitle: {
     fontSize: 18,
@@ -931,16 +932,16 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
     color: colors.primary,
   },
   reelsList: {
-    paddingHorizontal: 20,
-    gap: 12,
+    paddingHorizontal: Spacing.lg,
+    gap: Spacing.md,
   },
   reelCard: {
     width: REEL_WIDTH,
     height: REEL_WIDTH * 1.4,
-    borderRadius: 16,
+    borderRadius: BorderRadius.xl,
     overflow: 'hidden',
     backgroundColor: colors.backgroundSecondary,
-    marginRight: 12,
+    marginRight: Spacing.md,
   },
   reelImage: {
     width: '100%',
@@ -1037,13 +1038,13 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
     color: '#fff',
   },
   cardWrapper: {
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    paddingHorizontal: Spacing.lg,
+    marginBottom: Spacing.base,
   },
   destinationCard: {
     width: '100%',
     height: 400,
-    borderRadius: 20,
+    borderRadius: BorderRadius.xxl,
     overflow: 'hidden',
     backgroundColor: colors.backgroundSecondary,
   },

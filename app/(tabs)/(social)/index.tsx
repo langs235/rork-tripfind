@@ -27,6 +27,7 @@ const triggerHaptic = (style: 'light' | 'medium' | 'heavy' | 'error') => {
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
+import { Spacing, BorderRadius, IconSize } from '@/constants/spacing';
 
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = (width - 48) / 2;
@@ -520,8 +521,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.md,
     backgroundColor: "#fff",
     borderBottomWidth: 1,
     borderBottomColor: "#EFEFEF",
@@ -536,11 +537,11 @@ const styles = StyleSheet.create({
   headerIcons: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
+    gap: Spacing.base,
   },
   headerIcon: {
     position: "relative",
-    padding: 4,
+    padding: Spacing.xs,
   },
   headerIconActive: {
     opacity: 1,
@@ -549,9 +550,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 2,
     right: 2,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: Spacing.sm,
+    height: Spacing.sm,
+    borderRadius: Spacing.xs,
     backgroundColor: "#FF6B6B",
     borderWidth: 1.5,
     borderColor: "#fff",
@@ -561,7 +562,7 @@ const styles = StyleSheet.create({
     top: 0,
     right: 0,
     backgroundColor: "#FF6B6B",
-    borderRadius: 10,
+    borderRadius: BorderRadius.md,
     minWidth: 18,
     height: 18,
     alignItems: "center",
@@ -576,7 +577,7 @@ const styles = StyleSheet.create({
     fontWeight: "700" as const,
   },
   scrollContent: {
-    paddingBottom: 24,
+    paddingBottom: Spacing.xl,
   },
   storiesContainer: {
     backgroundColor: "#fff",
@@ -584,9 +585,9 @@ const styles = StyleSheet.create({
     borderBottomColor: "#EFEFEF",
   },
   storiesScroll: {
-    paddingHorizontal: 12,
-    paddingVertical: 16,
-    gap: 12,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.base,
+    gap: Spacing.md,
   },
   storyItem: {
     alignItems: "center",
@@ -646,24 +647,24 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: "#EFEFEF",
-    marginVertical: 8,
+    marginVertical: Spacing.sm,
   },
   errorToast: {
     position: "absolute",
     top: 100,
-    left: 16,
-    right: 16,
+    left: Spacing.base,
+    right: Spacing.base,
     backgroundColor: "#FF6B6B",
-    borderRadius: 12,
-    padding: 14,
+    borderRadius: BorderRadius.base,
+    padding: Spacing.lg - 6,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: Spacing.sm + 2,
     zIndex: 100,
     shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
+    shadowOffset: { width: 0, height: Spacing.xs },
     shadowOpacity: 0.2,
-    shadowRadius: 8,
+    shadowRadius: Spacing.sm,
     elevation: 6,
   },
   errorToastText: {
@@ -711,13 +712,13 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    padding: 12,
+    padding: Spacing.md,
   },
   locationRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    marginBottom: 10,
+    gap: Spacing.xs,
+    marginBottom: Spacing.sm + 2,
   },
   locationText: {
     fontSize: 13,
@@ -743,12 +744,12 @@ const styles = StyleSheet.create({
   cardActions: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: Spacing.md,
   },
   cardAction: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: Spacing.xs,
   },
   cardActionPending: {
     opacity: 0.6,
@@ -764,17 +765,17 @@ const styles = StyleSheet.create({
     borderBottomColor: "#EFEFEF",
   },
   feedTabsScroll: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 8,
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.md,
+    gap: Spacing.sm,
   },
   feedTab: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
+    gap: Spacing.xs + 2,
+    paddingHorizontal: Spacing.base,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.xxl,
     backgroundColor: "#F5F5F5",
   },
   feedTabActive: {
