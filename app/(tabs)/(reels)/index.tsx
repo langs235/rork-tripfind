@@ -7,6 +7,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { socialApi, triggerHaptic, Reel } from "@/services/socialService";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
+import LoadingState from '@/components/LoadingState';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
 
 const { width, height } = Dimensions.get("window");
 const TAB_BAR_BASE_HEIGHT = 50;
@@ -362,8 +365,7 @@ export default function ReelsScreen() {
     return (
       <View style={styles.loadingContainer}>
         <Stack.Screen options={{ headerShown: false }} />
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Loading reels...</Text>
+        <LoadingState message="Loading reels..." size="large" />
       </View>
     );
   }
@@ -372,13 +374,24 @@ export default function ReelsScreen() {
     return (
       <View style={styles.errorContainer}>
         <Stack.Screen options={{ headerShown: false }} />
-        <AlertCircle size={48} color="#FF6B6B" />
-        <Text style={styles.errorTitle}>Failed to load reels</Text>
-        <Text style={styles.errorText}>{error?.message || 'Something went wrong'}</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
-          <RefreshCw size={18} color="#fff" />
-          <Text style={styles.retryButtonText}>Try Again</Text>
-        </TouchableOpacity>
+        <ErrorState 
+          title="Failed to load reels"
+          message={error?.message || 'Something went wrong'}
+          onRetry={refetch}
+        />
+      </View>
+    );
+  }
+
+  if (reels.length === 0) {
+    return (
+      <View style={styles.emptyContainer}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <EmptyState 
+          title="No reels yet"
+          message="Check back later for new content from creators"
+          icon="search"
+        />
       </View>
     );
   }
@@ -423,47 +436,14 @@ const createStyles = (colors: any, insets: any, bottomOffset: number) => StyleSh
   loadingContainer: {
     flex: 1,
     backgroundColor: "#000",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loadingText: {
-    color: "#fff",
-    fontSize: 15,
-    marginTop: 16,
   },
   errorContainer: {
     flex: 1,
     backgroundColor: "#000",
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
   },
-  errorTitle: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "700" as const,
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  errorText: {
-    color: "rgba(255,255,255,0.7)",
-    fontSize: 14,
-    textAlign: "center",
-    marginBottom: 24,
-  },
-  retryButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 24,
-  },
-  retryButtonText: {
-    color: "#fff",
-    fontSize: 15,
-    fontWeight: "600" as const,
+  emptyContainer: {
+    flex: 1,
+    backgroundColor: "#000",
   },
   errorToast: {
     position: "absolute",

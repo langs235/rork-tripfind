@@ -6,6 +6,9 @@ import { Search, SlidersHorizontal, Play, Heart, Bookmark, MapPin, Calendar, Dol
 import { useState, useRef, useCallback, useMemo } from "react";
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import LoadingState from '@/components/LoadingState';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -140,6 +143,10 @@ export default function DiscoverScreen() {
   const [likeAnimating, setLikeAnimating] = useState(false);
   const [showSavedStamp, setShowSavedStamp] = useState(false);
   const [showNopeStamp, setShowNopeStamp] = useState(false);
+  
+  const [isLoading, setIsLoading] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [isEmpty, setIsEmpty] = useState(false);
   
   const deckPosition = useRef(new Animated.ValueXY()).current;
   const heartScale = useRef(new Animated.Value(1)).current;
@@ -412,6 +419,15 @@ export default function DiscoverScreen() {
 
   const currentDeckDestination = FEATURED_DESTINATIONS[currentDeckIndex];
   const nextDeckDestination = FEATURED_DESTINATIONS[(currentDeckIndex + 1) % FEATURED_DESTINATIONS.length];
+  
+  const handleRetry = useCallback(() => {
+    setHasError(false);
+    setIsLoading(true);
+    setTimeout(() => {
+      setIsLoading(false);
+    }, 1500);
+    console.log('[Discover] Retrying data fetch');
+  }, []);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode, insets), [colors, isDarkMode, insets]);
 
@@ -832,7 +848,19 @@ export default function DiscoverScreen() {
       </View>
 
       <Animated.View style={[styles.modeContent, { opacity: modeTransition }]}>
-        {viewMode === 'deck' ? renderDeckMode() : renderFeedMode()}
+        {isLoading ? (
+          <LoadingState message="Finding your perfect destinations..." />
+        ) : hasError ? (
+          <ErrorState onRetry={handleRetry} />
+        ) : isEmpty ? (
+          <EmptyState 
+            title="No destinations found" 
+            message="Try adjusting your filters or search criteria"
+            icon="search"
+          />
+        ) : (
+          viewMode === 'deck' ? renderDeckMode() : renderFeedMode()
+        )}
       </Animated.View>
     </View>
   );

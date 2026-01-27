@@ -6,6 +6,9 @@ import { useState, useCallback, useRef, useEffect, memo } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { socialApi, triggerHaptic, Post } from "@/services/socialService";
+import LoadingState from '@/components/LoadingState';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
 
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = (width - 48) / 2;
@@ -285,58 +288,38 @@ export default function CommunityFeedScreen() {
     <MasonryCard item={item} />
   ), [pendingLikes, pendingSaves, toggleLike, toggleSave, router, formatNumber]);
 
-  const renderLoadingState = () => (
-    <View style={styles.loadingContainer}>
-      <ActivityIndicator size="large" color="#1A1A1A" />
-      <Text style={styles.loadingText}>Loading your feed...</Text>
-    </View>
-  );
-
-  const renderErrorState = () => (
-    <View style={styles.errorContainer}>
-      <AlertCircle size={48} color="#FF6B6B" />
-      <Text style={styles.errorTitle}>Oops! Something went wrong</Text>
-      <Text style={styles.errorText}>{error?.message || 'Failed to load feed'}</Text>
-      <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
-        <RefreshCw size={18} color="#fff" />
-        <Text style={styles.retryButtonText}>Try Again</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
   const renderEmptyState = () => {
     const emptyStateConfig = {
       forYou: {
-        icon: Sparkles,
+        icon: 'users' as const,
         title: 'No posts yet',
         description: 'Follow some travelers to see their posts here',
       },
       following: {
-        icon: Users,
+        icon: 'users' as const,
         title: 'No posts from people you follow',
         description: 'Start following creators to see their latest posts',
       },
       trending: {
-        icon: Flame,
+        icon: 'search' as const,
         title: 'No trending posts',
         description: 'Check back later for trending content',
       },
       nearby: {
-        icon: Navigation,
+        icon: 'map' as const,
         title: 'No posts nearby',
         description: 'No posts found near your location',
       },
     };
 
     const config = emptyStateConfig[activeFeedTab as keyof typeof emptyStateConfig] || emptyStateConfig.forYou;
-    const IconComponent = config.icon;
 
     return (
-      <View style={styles.emptyContainer}>
-        <IconComponent size={64} color="#CCCCCC" strokeWidth={1.5} />
-        <Text style={styles.emptyTitle}>{config.title}</Text>
-        <Text style={styles.emptyText}>{config.description}</Text>
-      </View>
+      <EmptyState 
+        title={config.title}
+        message={config.description}
+        icon={config.icon}
+      />
     );
   };
 
@@ -389,9 +372,13 @@ export default function CommunityFeedScreen() {
       </View>
 
       {isLoading ? (
-        renderLoadingState()
+        <LoadingState message="Loading your feed..." />
       ) : isError ? (
-        renderErrorState()
+        <ErrorState 
+          title="Oops! Something went wrong"
+          message={error?.message || 'Failed to load feed'}
+          onRetry={refetch}
+        />
       ) : (
         <FlatList
           data={posts}
@@ -643,51 +630,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#EFEFEF",
     marginVertical: 8,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingTop: 100,
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 15,
-    color: "#666",
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-    paddingTop: 80,
-  },
-  errorTitle: {
-    fontSize: 18,
-    fontWeight: "700" as const,
-    color: "#1A1A1A",
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  errorText: {
-    fontSize: 14,
-    color: "#666",
-    textAlign: "center",
-    marginBottom: 24,
-  },
-  retryButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "#1A1A1A",
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 24,
-  },
-  retryButtonText: {
-    fontSize: 15,
-    fontWeight: "600" as const,
-    color: "#fff",
-  },
   errorToast: {
     position: "absolute",
     top: 100,
@@ -827,26 +769,5 @@ const styles = StyleSheet.create({
   },
   feedTabTextActive: {
     color: "#fff",
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 32,
-    paddingTop: 80,
-    paddingBottom: 120,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: "700" as const,
-    color: "#1A1A1A",
-    marginTop: 20,
-    marginBottom: 8,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: "#666",
-    textAlign: "center" as const,
-    lineHeight: 20,
   },
 });

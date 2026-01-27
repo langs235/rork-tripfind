@@ -33,6 +33,9 @@ import {
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import LoadingState from '@/components/LoadingState';
+import EmptyState from '@/components/EmptyState';
+import ErrorState from '@/components/ErrorState';
 
 const { width } = Dimensions.get('window');
 
@@ -126,6 +129,8 @@ export default function TripsScreen() {
   const params = useLocalSearchParams<{ newTrip?: string; destinationName?: string }>();
   const [showNewTripBanner, setShowNewTripBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
+  const [isLoading, setIsLoading] = useState(false);
+  const [hasError, setHasError] = useState(false);
   const bannerAnim = React.useRef(new Animated.Value(0)).current;
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
@@ -202,6 +207,15 @@ export default function TripsScreen() {
         return TRIPS_DATA;
     }
   }, [activeTab]);
+
+  const handleRetry = useCallback(() => {
+    setHasError(false);
+    setIsLoading(true);
+    setTimeout(() => {
+      setIsLoading(false);
+    }, 1500);
+    console.log('[Trips] Retrying data fetch');
+  }, []);
 
   const nextBestAction = TRIPS_DATA.find(t => t.status === 'draft' || t.status === 'planned');
 
@@ -337,6 +351,26 @@ export default function TripsScreen() {
     );
   }, [styles, colors, getStatusConfig, getActionConfig, handleTripAction, router]);
 
+  if (isLoading) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <LoadingState message="Loading your trips..." />
+      </SafeAreaView>
+    );
+  }
+
+  if (hasError) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <ErrorState 
+          title="Failed to load trips"
+          message="We couldn't load your trips. Please try again."
+          onRetry={handleRetry}
+        />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <ScrollView showsVerticalScrollIndicator={false}>
@@ -445,24 +479,14 @@ export default function TripsScreen() {
             <Text style={styles.tripCount}>{filteredTrips.length} trips</Text>
           </View>
 
-          {filteredTrips.map((trip) => renderTripCard(trip))}
-
-          {filteredTrips.length === 0 && (
-            <View style={styles.emptyState}>
-              <View style={styles.emptyIcon}>
-                <MapPin size={32} color={colors.textTertiary} />
-              </View>
-              <Text style={styles.emptyTitle}>No trips yet</Text>
-              <Text style={styles.emptySubtitle}>
-                Start planning your first adventure
-              </Text>
-              <TouchableOpacity
-                style={styles.emptyButton}
-                onPress={() => router.push('/(tabs)/(discover)')}
-              >
-                <Text style={styles.emptyButtonText}>Discover Destinations</Text>
-              </TouchableOpacity>
-            </View>
+          {filteredTrips.length === 0 ? (
+            <EmptyState 
+              title="No trips yet"
+              message="Start planning your first adventure"
+              icon="map"
+            />
+          ) : (
+            filteredTrips.map((trip) => renderTripCard(trip))
           )}
         </View>
 
@@ -827,41 +851,6 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     color: colors.primary,
   },
   actionButtonTextHighlight: {
-    color: '#fff',
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 48,
-  },
-  emptyIcon: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.backgroundSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '600' as const,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    color: colors.textTertiary,
-    marginBottom: 24,
-  },
-  emptyButton: {
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    borderRadius: 12,
-  },
-  emptyButtonText: {
-    fontSize: 15,
-    fontWeight: '600' as const,
     color: '#fff',
   },
   trustFooter: {
