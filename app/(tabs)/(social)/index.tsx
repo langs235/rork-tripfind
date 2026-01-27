@@ -1,8 +1,8 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, Animated, Pressable, ActivityIndicator, RefreshControl, Platform } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, Animated, Pressable, ActivityIndicator, RefreshControl, Platform, FlatList } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Heart, MessageCircle, MapPin, Bookmark, Play, Compass, Plus, Mail, Sparkles, TrendingUp, AlertCircle, RefreshCw, Home, Search, Bell, Send, Users, Flame, Navigation } from "lucide-react-native";
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useState, useCallback, useRef, useEffect, memo } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { socialApi, triggerHaptic, Post } from "@/services/socialService";
@@ -204,90 +204,86 @@ export default function CommunityFeedScreen() {
     return num.toString();
   };
 
-  const renderMasonryColumn = (columnPosts: Post[], columnIndex: number) => (
-    <View key={columnIndex} style={styles.masonryColumn}>
-      {columnPosts.map((item) => {
-        const cardHeight = item.isLarge ? 280 : 200;
-        const isLikePending = pendingLikes.has(item.id);
-        const isSavePending = pendingSaves.has(item.id);
+  const MasonryCard = memo(({ item }: { item: Post }) => {
+    const cardHeight = item.isLarge ? 280 : 200;
+    const isLikePending = pendingLikes.has(item.id);
+    const isSavePending = pendingSaves.has(item.id);
+    
+    return (
+      <Pressable
+        style={[styles.card, { height: cardHeight }]}
+        onPress={() => router.push(`/(tabs)/(social)/post/${item.id}`)}
+      >
+        <Image source={{ uri: item.image }} style={styles.cardImage} />
+        <LinearGradient
+          colors={['transparent', 'rgba(0,0,0,0.8)']}
+          style={styles.cardGradient}
+        />
         
-        return (
-          <Pressable
-            key={item.id}
-            style={[styles.card, { height: cardHeight }]}
-            onPress={() => router.push(`/(tabs)/(social)/post/${item.id}`)}
-          >
-            <Image source={{ uri: item.image }} style={styles.cardImage} />
-            <LinearGradient
-              colors={['transparent', 'rgba(0,0,0,0.8)']}
-              style={styles.cardGradient}
-            />
+        {item.isVideo && (
+          <View style={styles.videoBadge}>
+            <Play size={12} color="#fff" fill="#fff" />
+          </View>
+        )}
+
+        <View style={styles.cardContent}>
+          <View style={styles.locationRow}>
+            <MapPin size={12} color="#fff" />
+            <Text style={styles.locationText} numberOfLines={1}>{item.location}</Text>
+          </View>
+          
+          <View style={styles.cardFooter}>
+            <TouchableOpacity 
+              style={styles.avatarButton}
+              onPress={(e) => {
+                e.stopPropagation();
+                router.push(`/(tabs)/(social)/${item.user.id}`);
+              }}
+            >
+              <Image source={{ uri: item.user.avatar }} style={styles.cardAvatar} />
+            </TouchableOpacity>
             
-            {item.isVideo && (
-              <View style={styles.videoBadge}>
-                <Play size={12} color="#fff" fill="#fff" />
-              </View>
-            )}
-
-            <View style={styles.cardContent}>
-              <View style={styles.locationRow}>
-                <MapPin size={12} color="#fff" />
-                <Text style={styles.locationText} numberOfLines={1}>{item.location}</Text>
-              </View>
+            <View style={styles.cardActions}>
+              <TouchableOpacity 
+                style={[styles.cardAction, isLikePending && styles.cardActionPending]}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  toggleLike(item.id);
+                }}
+                disabled={isLikePending}
+              >
+                <Heart 
+                  size={16} 
+                  color="#fff" 
+                  fill={item.isLiked ? "#FF6B6B" : "transparent"}
+                />
+                <Text style={styles.actionCount}>{formatNumber(item.likes)}</Text>
+              </TouchableOpacity>
               
-              <View style={styles.cardFooter}>
-                <TouchableOpacity 
-                  style={styles.avatarButton}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    router.push(`/(tabs)/(social)/${item.user.id}`);
-                  }}
-                >
-                  <Image source={{ uri: item.user.avatar }} style={styles.cardAvatar} />
-                </TouchableOpacity>
-                
-                <View style={styles.cardActions}>
-                  <TouchableOpacity 
-                    style={[styles.cardAction, isLikePending && styles.cardActionPending]}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      toggleLike(item.id);
-                    }}
-                    disabled={isLikePending}
-                  >
-                    <Heart 
-                      size={16} 
-                      color="#fff" 
-                      fill={item.isLiked ? "#FF6B6B" : "transparent"}
-                    />
-                    <Text style={styles.actionCount}>{formatNumber(item.likes)}</Text>
-                  </TouchableOpacity>
-                  
-                  <TouchableOpacity 
-                    style={[styles.cardAction, isSavePending && styles.cardActionPending]}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      toggleSave(item.id);
-                    }}
-                    disabled={isSavePending}
-                  >
-                    <Bookmark 
-                      size={16} 
-                      color="#fff" 
-                      fill={item.isSaved ? "#fff" : "transparent"}
-                    />
-                  </TouchableOpacity>
-                </View>
-              </View>
+              <TouchableOpacity 
+                style={[styles.cardAction, isSavePending && styles.cardActionPending]}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  toggleSave(item.id);
+                }}
+                disabled={isSavePending}
+              >
+                <Bookmark 
+                  size={16} 
+                  color="#fff" 
+                  fill={item.isSaved ? "#fff" : "transparent"}
+                />
+              </TouchableOpacity>
             </View>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+          </View>
+        </View>
+      </Pressable>
+    );
+  });
 
-  const leftColumn = posts.filter((_, i) => i % 2 === 0);
-  const rightColumn = posts.filter((_, i) => i % 2 === 1);
+  const renderMasonryItem = useCallback(({ item, index }: { item: Post; index: number }) => (
+    <MasonryCard item={item} />
+  ), [pendingLikes, pendingSaves, toggleLike, toggleSave, router, formatNumber]);
 
   const renderLoadingState = () => (
     <View style={styles.loadingContainer}>
@@ -397,9 +393,105 @@ export default function CommunityFeedScreen() {
       ) : isError ? (
         renderErrorState()
       ) : (
-        <ScrollView 
+        <FlatList
+          data={posts}
+          renderItem={renderMasonryItem}
+          keyExtractor={(item) => item.id}
+          numColumns={2}
           showsVerticalScrollIndicator={false}
+          columnWrapperStyle={styles.masonryGrid}
           contentContainerStyle={styles.scrollContent}
+          ListHeaderComponent={
+            <>
+              <View style={styles.feedTabsContainer}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.feedTabsScroll}
+                >
+                  <TouchableOpacity
+                    style={[styles.feedTab, activeFeedTab === "forYou" && styles.feedTabActive]}
+                    onPress={() => {
+                      setActiveFeedTab("forYou");
+                      triggerHaptic('light');
+                    }}
+                  >
+                    <Sparkles size={18} color={activeFeedTab === "forYou" ? "#1A1A1A" : "#999"} />
+                    <Text style={[styles.feedTabText, activeFeedTab === "forYou" && styles.feedTabTextActive]}>
+                      For You
+                    </Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity
+                    style={[styles.feedTab, activeFeedTab === "following" && styles.feedTabActive]}
+                    onPress={() => {
+                      setActiveFeedTab("following");
+                      triggerHaptic('light');
+                    }}
+                  >
+                    <Users size={18} color={activeFeedTab === "following" ? "#1A1A1A" : "#999"} />
+                    <Text style={[styles.feedTabText, activeFeedTab === "following" && styles.feedTabTextActive]}>
+                      Following
+                    </Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity
+                    style={[styles.feedTab, activeFeedTab === "trending" && styles.feedTabActive]}
+                    onPress={() => {
+                      setActiveFeedTab("trending");
+                      triggerHaptic('light');
+                    }}
+                  >
+                    <Flame size={18} color={activeFeedTab === "trending" ? "#1A1A1A" : "#999"} />
+                    <Text style={[styles.feedTabText, activeFeedTab === "trending" && styles.feedTabTextActive]}>
+                      Trending
+                    </Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity
+                    style={[styles.feedTab, activeFeedTab === "nearby" && styles.feedTabActive]}
+                    onPress={() => {
+                      setActiveFeedTab("nearby");
+                      triggerHaptic('light');
+                    }}
+                  >
+                    <Navigation size={18} color={activeFeedTab === "nearby" ? "#1A1A1A" : "#999"} />
+                    <Text style={[styles.feedTabText, activeFeedTab === "nearby" && styles.feedTabTextActive]}>
+                      Nearby
+                    </Text>
+                  </TouchableOpacity>
+                </ScrollView>
+              </View>
+
+              <ScrollView 
+                horizontal 
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.storiesScroll}
+                style={styles.storiesContainer}
+              >
+                {STORIES_DATA.map((story) => (
+                  <TouchableOpacity key={story.id} style={styles.storyItem}>
+                    {story.type === "add" ? (
+                      <View style={styles.addStoryContainer}>
+                        <Image source={{ uri: story.avatar }} style={styles.addStoryAvatar} />
+                        <View style={styles.addStoryButton}>
+                          <Plus size={14} color="#fff" strokeWidth={3} />
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={[styles.storyRing, story.hasStory && styles.storyRingActive]}>
+                        <Image source={{ uri: story.avatar }} style={styles.storyAvatar} />
+                      </View>
+                    )}
+                    <Text style={styles.storyName} numberOfLines={1}>{story.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <View style={styles.divider} />
+            </>
+          }
+          ListEmptyComponent={renderEmptyState()}
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}
@@ -408,103 +500,7 @@ export default function CommunityFeedScreen() {
               tintColor="#1A1A1A"
             />
           }
-        >
-          <View style={styles.feedTabsContainer}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.feedTabsScroll}
-            >
-              <TouchableOpacity
-                style={[styles.feedTab, activeFeedTab === "forYou" && styles.feedTabActive]}
-                onPress={() => {
-                  setActiveFeedTab("forYou");
-                  triggerHaptic('light');
-                }}
-              >
-                <Sparkles size={18} color={activeFeedTab === "forYou" ? "#1A1A1A" : "#999"} />
-                <Text style={[styles.feedTabText, activeFeedTab === "forYou" && styles.feedTabTextActive]}>
-                  For You
-                </Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={[styles.feedTab, activeFeedTab === "following" && styles.feedTabActive]}
-                onPress={() => {
-                  setActiveFeedTab("following");
-                  triggerHaptic('light');
-                }}
-              >
-                <Users size={18} color={activeFeedTab === "following" ? "#1A1A1A" : "#999"} />
-                <Text style={[styles.feedTabText, activeFeedTab === "following" && styles.feedTabTextActive]}>
-                  Following
-                </Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={[styles.feedTab, activeFeedTab === "trending" && styles.feedTabActive]}
-                onPress={() => {
-                  setActiveFeedTab("trending");
-                  triggerHaptic('light');
-                }}
-              >
-                <Flame size={18} color={activeFeedTab === "trending" ? "#1A1A1A" : "#999"} />
-                <Text style={[styles.feedTabText, activeFeedTab === "trending" && styles.feedTabTextActive]}>
-                  Trending
-                </Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={[styles.feedTab, activeFeedTab === "nearby" && styles.feedTabActive]}
-                onPress={() => {
-                  setActiveFeedTab("nearby");
-                  triggerHaptic('light');
-                }}
-              >
-                <Navigation size={18} color={activeFeedTab === "nearby" ? "#1A1A1A" : "#999"} />
-                <Text style={[styles.feedTabText, activeFeedTab === "nearby" && styles.feedTabTextActive]}>
-                  Nearby
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.storiesScroll}
-            style={styles.storiesContainer}
-          >
-            {STORIES_DATA.map((story) => (
-              <TouchableOpacity key={story.id} style={styles.storyItem}>
-                {story.type === "add" ? (
-                  <View style={styles.addStoryContainer}>
-                    <Image source={{ uri: story.avatar }} style={styles.addStoryAvatar} />
-                    <View style={styles.addStoryButton}>
-                      <Plus size={14} color="#fff" strokeWidth={3} />
-                    </View>
-                  </View>
-                ) : (
-                  <View style={[styles.storyRing, story.hasStory && styles.storyRingActive]}>
-                    <Image source={{ uri: story.avatar }} style={styles.storyAvatar} />
-                  </View>
-                )}
-                <Text style={styles.storyName} numberOfLines={1}>{story.name}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          <View style={styles.divider} />
-
-          {posts.length === 0 ? (
-            renderEmptyState()
-          ) : (
-            <View style={styles.masonryGrid}>
-              {renderMasonryColumn(leftColumn, 0)}
-              {renderMasonryColumn(rightColumn, 1)}
-            </View>
-          )}
-        </ScrollView>
+        />
       )}
     </SafeAreaView>
   );
@@ -717,19 +713,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   masonryGrid: {
-    flexDirection: "row",
     gap: 2,
     paddingHorizontal: 1,
     backgroundColor: "#fff",
   },
-  masonryColumn: {
-    flex: 1,
-    gap: 2,
-  },
   card: {
+    flex: 1,
     borderRadius: 0,
     overflow: "hidden",
     backgroundColor: "#E0E0E0",
+    marginHorizontal: 1,
   },
   cardImage: {
     width: "100%",

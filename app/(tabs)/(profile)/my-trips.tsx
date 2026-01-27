@@ -1,6 +1,6 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Dimensions, ActivityIndicator, RefreshControl, Modal, Animated } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Dimensions, ActivityIndicator, RefreshControl, Modal, Animated, FlatList } from "react-native";
 import { useRouter } from "expo-router";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, memo } from "react";
 import { 
   Search, Plus, Calendar, MapPin, DollarSign, ChevronDown, 
   Grid3X3, List, Filter, ArrowUpDown, X, Check, 
@@ -352,7 +352,7 @@ export default function MyTripsScreen() {
     );
   };
 
-  const renderTripCard = (trip: SavedTrip) => {
+  const TripCard = memo(({ trip }: { trip: SavedTrip }) => {
     const config = STATUS_CONFIG[trip.status];
     const StatusIcon = config.icon;
 
@@ -470,7 +470,11 @@ export default function MyTripsScreen() {
         )}
       </TouchableOpacity>
     );
-  };
+  });
+
+  const renderTripItem = useCallback(({ item }: { item: SavedTrip }) => (
+    <TripCard trip={item} />
+  ), [viewMode, router]);
 
   const renderFilterModal = () => (
     <Modal
@@ -747,7 +751,13 @@ export default function MyTripsScreen() {
         </View>
       </View>
 
-      <ScrollView
+      <FlatList
+        data={displayedTrips}
+        renderItem={renderTripItem}
+        keyExtractor={(item) => item.id}
+        key={viewMode}
+        numColumns={viewMode === 'grid' ? 2 : 1}
+        columnWrapperStyle={viewMode === 'grid' ? styles.gridWrapper : undefined}
         style={styles.content}
         contentContainerStyle={[
           styles.contentContainer,
@@ -761,8 +771,7 @@ export default function MyTripsScreen() {
             tintColor="#6B4EFF"
           />
         }
-      >
-        {displayedTrips.length === 0 ? (
+        ListEmptyComponent={
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>🗺️</Text>
             <Text style={styles.emptyTitle}>No trips found</Text>
@@ -779,18 +788,8 @@ export default function MyTripsScreen() {
               <Text style={styles.exploreButtonText}>Discover Trips</Text>
             </TouchableOpacity>
           </View>
-        ) : (
-          <Animated.View style={{ opacity: fadeAnim }}>
-            {viewMode === 'grid' ? (
-              <View style={styles.gridWrapper}>
-                {displayedTrips.map(trip => renderTripCard(trip))}
-              </View>
-            ) : (
-              displayedTrips.map(trip => renderTripCard(trip))
-            )}
-          </Animated.View>
-        )}
-      </ScrollView>
+        }
+      />
 
       {renderFilterModal()}
       {renderSortModal()}

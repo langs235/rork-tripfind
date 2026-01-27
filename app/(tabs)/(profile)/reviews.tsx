@@ -1,5 +1,5 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image } from "react-native";
-import { useState } from "react";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, FlatList } from "react-native";
+import { useState, useCallback, memo } from "react";
 import { Star, ThumbsUp, MessageSquare, MapPin, ChevronDown, Check, Edit2 } from "lucide-react-native";
 
 const USER_DATA = {
@@ -130,8 +130,78 @@ export default function ReviewsScreen() {
     );
   };
 
-  return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+  const ReviewCard = memo(({ review }: { review: typeof REVIEWS[0] }) => (
+    <View style={styles.reviewCard}>
+      <View style={styles.reviewHeader}>
+        <View style={styles.reviewMeta}>
+          <View style={styles.typeBadge}>
+            <Text style={styles.typeBadgeText}>{review.type}</Text>
+          </View>
+          <Text style={styles.reviewTitle}>{review.title}</Text>
+          {review.badge && (
+            <View style={[styles.badge, { backgroundColor: review.badge.color + "20" }]}>
+              <Text style={[styles.badgeText, { color: review.badge.color }]}>{review.badge.text}</Text>
+            </View>
+          )}
+        </View>
+        {review.location && (
+          <View style={styles.locationRow}>
+            <MapPin size={12} color="#666" />
+            <Text style={styles.locationText}>{review.location}</Text>
+          </View>
+        )}
+        <View style={styles.ratingDateRow}>
+          {renderStars(review.rating)}
+          <Text style={styles.dateText}>{review.date}</Text>
+        </View>
+      </View>
+
+      <Text style={styles.headline}>{review.headline}</Text>
+      <Text style={styles.content} numberOfLines={4}>{review.content}</Text>
+
+      <View style={styles.tagsRow}>
+        {review.tags.map((tag, index) => (
+          <View key={index} style={[styles.tag, { backgroundColor: tag.color + "15" }]}>
+            <Check size={10} color={tag.color} />
+            <Text style={[styles.tagText, { color: tag.color }]}>{tag.text}</Text>
+          </View>
+        ))}
+      </View>
+
+      {review.images.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.imagesScroll}>
+          {review.images.map((image, index) => (
+            <Image key={index} source={{ uri: image }} style={styles.reviewImage} />
+          ))}
+        </ScrollView>
+      )}
+
+      <View style={styles.reviewFooter}>
+        <TouchableOpacity style={styles.helpfulButton}>
+          <ThumbsUp size={14} color="#6B4EFF" />
+          <Text style={styles.helpfulText}>Helpful ({review.helpful})</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.commentsButton}>
+          <MessageSquare size={14} color="#666" />
+          <Text style={styles.commentsText}>{review.comments} Comments</Text>
+        </TouchableOpacity>
+        <View style={styles.footerSpacer} />
+        <TouchableOpacity style={styles.visitButton}>
+          <Text style={styles.visitButtonText}>Visit</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.mapButton}>
+          <Text style={styles.mapButtonText}>On Map</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  ));
+
+  const renderReviewItem = useCallback(({ item }: { item: typeof REVIEWS[0] }) => (
+    <ReviewCard review={item} />
+  ), []);
+
+  const ListHeaderComponent = useCallback(() => (
+    <>
       <View style={styles.header}>
         <Image source={{ uri: USER_DATA.avatar }} style={styles.avatar} />
         <View style={styles.headerInfo}>
@@ -178,75 +248,18 @@ export default function ReviewsScreen() {
           <ChevronDown size={16} color="#666" />
         </TouchableOpacity>
       </View>
+    </>
+  ), [activeTab, activeFilter, sortBy]);
 
-      <View style={styles.reviewsList}>
-        {REVIEWS.map((review) => (
-          <View key={review.id} style={styles.reviewCard}>
-            <View style={styles.reviewHeader}>
-              <View style={styles.reviewMeta}>
-                <View style={styles.typeBadge}>
-                  <Text style={styles.typeBadgeText}>{review.type}</Text>
-                </View>
-                <Text style={styles.reviewTitle}>{review.title}</Text>
-                {review.badge && (
-                  <View style={[styles.badge, { backgroundColor: review.badge.color + "20" }]}>
-                    <Text style={[styles.badgeText, { color: review.badge.color }]}>{review.badge.text}</Text>
-                  </View>
-                )}
-              </View>
-              {review.location && (
-                <View style={styles.locationRow}>
-                  <MapPin size={12} color="#666" />
-                  <Text style={styles.locationText}>{review.location}</Text>
-                </View>
-              )}
-              <View style={styles.ratingDateRow}>
-                {renderStars(review.rating)}
-                <Text style={styles.dateText}>{review.date}</Text>
-              </View>
-            </View>
-
-            <Text style={styles.headline}>{review.headline}</Text>
-            <Text style={styles.content} numberOfLines={4}>{review.content}</Text>
-
-            <View style={styles.tagsRow}>
-              {review.tags.map((tag, index) => (
-                <View key={index} style={[styles.tag, { backgroundColor: tag.color + "15" }]}>
-                  <Check size={10} color={tag.color} />
-                  <Text style={[styles.tagText, { color: tag.color }]}>{tag.text}</Text>
-                </View>
-              ))}
-            </View>
-
-            {review.images.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.imagesScroll}>
-                {review.images.map((image, index) => (
-                  <Image key={index} source={{ uri: image }} style={styles.reviewImage} />
-                ))}
-              </ScrollView>
-            )}
-
-            <View style={styles.reviewFooter}>
-              <TouchableOpacity style={styles.helpfulButton}>
-                <ThumbsUp size={14} color="#6B4EFF" />
-                <Text style={styles.helpfulText}>Helpful ({review.helpful})</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.commentsButton}>
-                <MessageSquare size={14} color="#666" />
-                <Text style={styles.commentsText}>{review.comments} Comments</Text>
-              </TouchableOpacity>
-              <View style={styles.footerSpacer} />
-              <TouchableOpacity style={styles.visitButton}>
-                <Text style={styles.visitButtonText}>Visit</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.mapButton}>
-                <Text style={styles.mapButtonText}>On Map</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        ))}
-      </View>
-    </ScrollView>
+  return (
+    <FlatList
+      data={REVIEWS}
+      renderItem={renderReviewItem}
+      keyExtractor={(item) => item.id}
+      style={styles.container}
+      contentContainerStyle={styles.reviewsList}
+      showsVerticalScrollIndicator={false}
+      ListHeaderComponent={ListHeaderComponent}
   );
 }
 
@@ -366,12 +379,12 @@ const styles = StyleSheet.create({
   },
   reviewsList: {
     padding: 16,
-    gap: 16,
   },
   reviewCard: {
     backgroundColor: "#fff",
     borderRadius: 16,
     padding: 16,
+    marginBottom: 16,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
