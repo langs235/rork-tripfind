@@ -9,7 +9,7 @@ import { socialApi, triggerHaptic, Reel } from "@/services/socialService";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 
 const { width, height } = Dimensions.get("window");
-const TAB_BAR_HEIGHT = Platform.OS === 'ios' ? 88 : 64;
+const TAB_BAR_BASE_HEIGHT = 50;
 
 export default function ReelsScreen() {
   const router = useRouter();
@@ -26,8 +26,9 @@ export default function ReelsScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const TAB_BAR_HEIGHT = TAB_BAR_BASE_HEIGHT + insets.bottom;
   const REEL_HEIGHT = height - TAB_BAR_HEIGHT;
-  const BOTTOM_CONTENT_OFFSET = insets.bottom + 24;
+  const BOTTOM_CONTENT_OFFSET = 24;
 
   const showError = useCallback((message: string) => {
     setErrorMessage(message);
@@ -241,7 +242,7 @@ export default function ReelsScreen() {
           </View>
         </TouchableOpacity>
 
-        <View style={[styles.actionsContainer, { bottom: BOTTOM_CONTENT_OFFSET + 100 }]}>
+        <View style={[styles.actionsContainer, { bottom: insets.bottom + BOTTOM_CONTENT_OFFSET + 100 }]}>
           <TouchableOpacity 
             style={[styles.actionItem, isLikePending && styles.actionPending]} 
             onPress={() => toggleLike(item.id)}
@@ -313,7 +314,7 @@ export default function ReelsScreen() {
           </TouchableOpacity>
         </View>
 
-        <View style={[styles.bottomContent, { bottom: BOTTOM_CONTENT_OFFSET }]}>
+        <View style={[styles.bottomContent, { bottom: insets.bottom + BOTTOM_CONTENT_OFFSET }]}>
           <Text style={styles.caption} numberOfLines={2}>
             {item.caption}{" "}
             {item.hashtags.slice(0, 3).map((tag, i) => (
