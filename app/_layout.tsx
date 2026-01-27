@@ -187,8 +187,6 @@ function RootLayoutNav() {
       <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="auth" options={{ headerShown: false }} />
-      <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       <Stack.Screen name="consent-privacy" options={{ headerShown: false }} />
       <Stack.Screen name="subscription" options={{ presentation: "modal", title: "Subscription" }} />
       <Stack.Screen name="plan-comparison" options={{ presentation: "modal", title: "Plans", headerShown: false }} />
