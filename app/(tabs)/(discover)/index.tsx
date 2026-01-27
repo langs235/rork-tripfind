@@ -11,7 +11,10 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 const REEL_WIDTH = (SCREEN_WIDTH - 52) / 2;
 const DECK_CARD_WIDTH = SCREEN_WIDTH - 48;
-const DECK_CARD_HEIGHT = SCREEN_HEIGHT * 0.52;
+const HEADER_APPROX_HEIGHT = 180;
+const ACTIONS_HEIGHT = 100;
+const DECK_SPACING = 60;
+const DECK_CARD_HEIGHT = SCREEN_HEIGHT - HEADER_APPROX_HEIGHT - ACTIONS_HEIGHT - DECK_SPACING;
 
 type ViewMode = 'feed' | 'deck' | 'map';
 
@@ -1276,15 +1279,16 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
   deckModeContainer: {
     flex: 1,
     alignItems: 'center',
-    justifyContent: 'flex-start',
+    justifyContent: 'space-between',
     paddingTop: 16,
-    paddingBottom: insets.bottom + 80,
+    paddingBottom: insets.bottom + 16,
   },
   deckCardsContainer: {
     width: DECK_CARD_WIDTH,
     height: DECK_CARD_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   deckCard: {
     width: DECK_CARD_WIDTH,
@@ -1434,8 +1438,9 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
     alignItems: 'center',
     justifyContent: 'center',
     gap: 20,
-    marginTop: 28,
     paddingHorizontal: 24,
+    paddingVertical: 12,
+    flexShrink: 0,
   },
   deckActionButton: {
     width: 60,
@@ -1474,9 +1479,10 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
   deckHint: {
     fontSize: 12,
     color: colors.textTertiary,
-    marginTop: 20,
+    marginTop: 8,
     textAlign: 'center',
     paddingHorizontal: 20,
+    flexShrink: 0,
   },
   trustSection: {
     paddingHorizontal: 20,
