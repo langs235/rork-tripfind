@@ -6,9 +6,8 @@ import { useState, useCallback, useRef, useEffect, memo } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { socialApi } from '@/api/social';
-import type { Post } from '@/api/social';
+import type { Post } from '@/types';
 import * as Haptics from 'expo-haptics';
-import { Platform } from 'react-native';
 
 const triggerHaptic = (style: 'light' | 'medium' | 'heavy' | 'error') => {
   if (Platform.OS !== 'web') {

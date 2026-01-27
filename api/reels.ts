@@ -1,27 +1,4 @@
-export interface Reel {
-  id: string;
-  user: {
-    id: string;
-    name: string;
-    username: string;
-    avatar: string;
-    verified: boolean;
-    followers: string;
-  };
-  image: string;
-  caption: string;
-  hashtags: string[];
-  location: string;
-  destination: string;
-  audio: string;
-  likes: number;
-  comments: number;
-  shares: number;
-  isLiked: boolean;
-  isSaved: boolean;
-  isFollowing: boolean;
-  progress: number;
-}
+import type { Reel } from '@/types';
 
 const MOCK_REELS: Reel[] = [
   {

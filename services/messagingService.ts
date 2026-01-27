@@ -1,54 +1,15 @@
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import type {
+  Message,
+  MessageStatus,
+  MessageAttachment,
+  AttachmentType,
+  ChatParticipant,
+  ChatInfo,
+} from '@/types';
 
-export type MessageStatus = 'sending' | 'sent' | 'failed';
-
-export type AttachmentType = 'image' | 'trip' | 'location' | 'planner' | 'document' | 'link';
-
-export interface MessageAttachment {
-  type: AttachmentType;
-  id: string;
-  title?: string;
-  subtitle?: string;
-  imageUrl?: string;
-  data?: Record<string, unknown>;
-}
-
-export interface Message {
-  id: string;
-  tempId?: string;
-  senderId: string;
-  senderName: string;
-  senderAvatar: string;
-  text: string;
-  time: string;
-  isMe: boolean;
-  status?: MessageStatus;
-  image?: string;
-  attachment?: MessageAttachment;
-  retryCount?: number;
-}
-
-export interface ChatParticipant {
-  id: string;
-  name: string;
-  avatar: string;
-  isOnline: boolean;
-  lastSeen?: string;
-  isTyping?: boolean;
-}
-
-export interface ChatInfo {
-  id: string;
-  name: string;
-  avatar: string;
-  isGroup: boolean;
-  isOnline?: boolean;
-  memberCount?: number;
-  onlineCount?: number;
-  participants?: ChatParticipant[];
-  lastActivity?: string;
-}
+export type { Message, MessageStatus, MessageAttachment, AttachmentType, ChatParticipant, ChatInfo };
 
 const simulateNetworkDelay = (ms: number = 300) =>
   new Promise(resolve => setTimeout(resolve, ms));

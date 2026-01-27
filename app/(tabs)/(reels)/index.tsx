@@ -6,7 +6,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { reelsApi } from '@/api/reels';
-import type { Reel } from '@/api/reels';
+import type { Reel } from '@/types';
 import * as Haptics from 'expo-haptics';
 
 const triggerHaptic = (style: 'light' | 'medium' | 'heavy' | 'error') => {

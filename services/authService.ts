@@ -1,18 +1,4 @@
-export interface User {
-  id: string;
-  email: string;
-  fullName: string;
-  avatarUrl?: string;
-  createdAt: string;
-}
-
-export interface AuthResponse {
-  success: boolean;
-  user?: User;
-  token?: string;
-  error?: string;
-  errorCode?: 'INVALID_CREDENTIALS' | 'USER_EXISTS' | 'USER_NOT_FOUND' | 'WEAK_PASSWORD' | 'INVALID_EMAIL' | 'NETWORK_ERROR' | 'UNKNOWN';
-}
+import type { User, AuthResponse } from '@/types';
 
 export interface PasswordResetResponse {
   success: boolean;

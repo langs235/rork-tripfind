@@ -1,42 +1,4 @@
-export interface Post {
-  id: string;
-  user: {
-    id: string;
-    name: string;
-    avatar: string;
-    verified: boolean;
-  };
-  image: string;
-  location: string;
-  likes: number;
-  comments: number;
-  isLiked: boolean;
-  isSaved: boolean;
-  isVideo?: boolean;
-  isLarge?: boolean;
-  category?: string;
-}
-
-export interface Comment {
-  id: string;
-  user: {
-    name: string;
-    avatar: string;
-    isOP?: boolean;
-  };
-  text: string;
-  time: string;
-  likes: number;
-  isLiked: boolean;
-  tags?: string[];
-  replies: {
-    id: string;
-    user: { name: string; avatar: string; isOP?: boolean };
-    text: string;
-    time: string;
-    likes: number;
-  }[];
-}
+import type { Post, Comment } from '@/types';
 
 const ALL_POSTS: Post[] = [
   {

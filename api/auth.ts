@@ -1,24 +1,4 @@
-import { apiClient } from './client';
-
-export interface User {
-  id: string;
-  email: string;
-  fullName: string;
-  avatarUrl?: string;
-  bio?: string;
-  location?: string;
-  createdAt: string;
-}
-
-export interface LoginResponse {
-  user: User;
-  token: string;
-}
-
-export interface RegisterResponse {
-  user: User;
-  token: string;
-}
+import type { User, LoginResponse, RegisterResponse } from '@/types';
 
 const MOCK_USER: User = {
   id: 'user_1',

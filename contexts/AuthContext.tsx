@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
-import { authService, User, AuthResponse } from '@/services/authService';
+import { authService } from '@/services/authService';
+import type { User, AuthResponse } from '@/types';
 
 const AUTH_STORAGE_KEY = 'tripfind_auth';
 const USER_STORAGE_KEY = 'tripfind_user';

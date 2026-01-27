@@ -260,6 +260,7 @@ export default function ReviewsScreen() {
       contentContainerStyle={styles.reviewsList}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={ListHeaderComponent}
+    />
   );
 }
 
