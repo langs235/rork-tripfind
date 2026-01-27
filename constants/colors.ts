@@ -12,7 +12,7 @@ export const Colors = {
     error: '#EF4444',
     errorLight: '#FCA5A5',
     
-    background: '#FAFAFA',
+    backgroundColor: '#FAFAFA',
     backgroundSecondary: '#F3F4F6',
     surface: '#FFFFFF',
     surfaceSecondary: '#F9FAFB',
@@ -60,7 +60,7 @@ export const Colors = {
     error: '#F87171',
     errorLight: '#FCA5A5',
     
-    background: '#0A0A0B',
+    backgroundColor: '#0A0A0B',
     backgroundSecondary: '#141416',
     surface: '#1A1A1E',
     surfaceSecondary: '#222226',

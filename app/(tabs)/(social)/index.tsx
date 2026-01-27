@@ -628,7 +628,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   storyRingActive: {
-    background: "linear-gradient(45deg, #F58529, #DD2A7B, #8134AF, #515BD4)" as any,
     backgroundColor: "#DD2A7B",
   },
   storyAvatar: {

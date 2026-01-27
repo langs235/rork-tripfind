@@ -233,7 +233,7 @@ export const [AppSettingsProvider, useAppSettings] = createContextHook(() => {
     if (dark && state.appSettings.trueBlack) {
       return {
         ...Colors.dark,
-        background: '#000000',
+        backgroundColor: '#000000',
         backgroundSecondary: '#0A0A0B',
         surface: '#0A0A0B',
         tabBar: '#000000',
