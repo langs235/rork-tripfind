@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, Animated, Pressable, ActivityIndicator, RefreshControl, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Heart, MessageCircle, MapPin, Bookmark, Play, Compass, Plus, Mail, Sparkles, TrendingUp, AlertCircle, RefreshCw, Home, Search, Bell, Send } from "lucide-react-native";
+import { Heart, MessageCircle, MapPin, Bookmark, Play, Compass, Plus, Mail, Sparkles, TrendingUp, AlertCircle, RefreshCw, Home, Search, Bell, Send, Users, Flame, Navigation } from "lucide-react-native";
 import { useState, useCallback, useRef, useEffect } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -72,6 +72,7 @@ export default function CommunityFeedScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [activeHeaderTab, setActiveHeaderTab] = useState("home");
+  const [activeFeedTab, setActiveFeedTab] = useState("forYou");
   const fabScale = useRef(new Animated.Value(1)).current;
   const [pendingLikes, setPendingLikes] = useState<Set<string>>(new Set());
   const [pendingSaves, setPendingSaves] = useState<Set<string>>(new Set());
@@ -90,8 +91,8 @@ export default function CommunityFeedScreen() {
   }, []);
 
   const { data: posts = [], isLoading, isError, error, refetch, isRefetching } = useQuery({
-    queryKey: ['social-feed', activeHeaderTab],
-    queryFn: () => socialApi.fetchFeed(activeHeaderTab),
+    queryKey: ['social-feed', activeFeedTab],
+    queryFn: () => socialApi.fetchFeed(activeFeedTab),
     staleTime: 30000,
   });
 
@@ -102,10 +103,10 @@ export default function CommunityFeedScreen() {
       setPendingLikes(prev => new Set(prev).add(postId));
       triggerHaptic('light');
       
-      await queryClient.cancelQueries({ queryKey: ['social-feed', activeHeaderTab] });
-      const previousPosts = queryClient.getQueryData<Post[]>(['social-feed', activeHeaderTab]);
+      await queryClient.cancelQueries({ queryKey: ['social-feed', activeFeedTab] });
+      const previousPosts = queryClient.getQueryData<Post[]>(['social-feed', activeFeedTab]);
       
-      queryClient.setQueryData<Post[]>(['social-feed', activeHeaderTab], (old) => 
+      queryClient.setQueryData<Post[]>(['social-feed', activeFeedTab], (old) => 
         old?.map(post => 
           post.id === postId 
             ? { ...post, isLiked: !isLiked, likes: isLiked ? post.likes - 1 : post.likes + 1 }
@@ -118,7 +119,7 @@ export default function CommunityFeedScreen() {
     onError: (err, { postId }, context) => {
       console.log('[SocialFeed] Like error:', err);
       if (context?.previousPosts) {
-        queryClient.setQueryData(['social-feed', activeHeaderTab], context.previousPosts);
+        queryClient.setQueryData(['social-feed', activeFeedTab], context.previousPosts);
       }
       showError('Failed to like post. Please try again.');
     },
@@ -138,10 +139,10 @@ export default function CommunityFeedScreen() {
       setPendingSaves(prev => new Set(prev).add(postId));
       triggerHaptic('light');
       
-      await queryClient.cancelQueries({ queryKey: ['social-feed', activeHeaderTab] });
-      const previousPosts = queryClient.getQueryData<Post[]>(['social-feed', activeHeaderTab]);
+      await queryClient.cancelQueries({ queryKey: ['social-feed', activeFeedTab] });
+      const previousPosts = queryClient.getQueryData<Post[]>(['social-feed', activeFeedTab]);
       
-      queryClient.setQueryData<Post[]>(['social-feed', activeHeaderTab], (old) => 
+      queryClient.setQueryData<Post[]>(['social-feed', activeFeedTab], (old) => 
         old?.map(post => 
           post.id === postId 
             ? { ...post, isSaved: !isSaved }
@@ -154,7 +155,7 @@ export default function CommunityFeedScreen() {
     onError: (err, { postId }, context) => {
       console.log('[SocialFeed] Save error:', err);
       if (context?.previousPosts) {
-        queryClient.setQueryData(['social-feed', activeHeaderTab], context.previousPosts);
+        queryClient.setQueryData(['social-feed', activeFeedTab], context.previousPosts);
       }
       showError('Failed to save post. Please try again.');
     },
@@ -307,6 +308,42 @@ export default function CommunityFeedScreen() {
     </View>
   );
 
+  const renderEmptyState = () => {
+    const emptyStateConfig = {
+      forYou: {
+        icon: Sparkles,
+        title: 'No posts yet',
+        description: 'Follow some travelers to see their posts here',
+      },
+      following: {
+        icon: Users,
+        title: 'No posts from people you follow',
+        description: 'Start following creators to see their latest posts',
+      },
+      trending: {
+        icon: Flame,
+        title: 'No trending posts',
+        description: 'Check back later for trending content',
+      },
+      nearby: {
+        icon: Navigation,
+        title: 'No posts nearby',
+        description: 'No posts found near your location',
+      },
+    };
+
+    const config = emptyStateConfig[activeFeedTab as keyof typeof emptyStateConfig] || emptyStateConfig.forYou;
+    const IconComponent = config.icon;
+
+    return (
+      <View style={styles.emptyContainer}>
+        <IconComponent size={64} color="#CCCCCC" strokeWidth={1.5} />
+        <Text style={styles.emptyTitle}>{config.title}</Text>
+        <Text style={styles.emptyText}>{config.description}</Text>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       {errorMessage && (
@@ -372,6 +409,66 @@ export default function CommunityFeedScreen() {
             />
           }
         >
+          <View style={styles.feedTabsContainer}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.feedTabsScroll}
+            >
+              <TouchableOpacity
+                style={[styles.feedTab, activeFeedTab === "forYou" && styles.feedTabActive]}
+                onPress={() => {
+                  setActiveFeedTab("forYou");
+                  triggerHaptic('light');
+                }}
+              >
+                <Sparkles size={18} color={activeFeedTab === "forYou" ? "#1A1A1A" : "#999"} />
+                <Text style={[styles.feedTabText, activeFeedTab === "forYou" && styles.feedTabTextActive]}>
+                  For You
+                </Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity
+                style={[styles.feedTab, activeFeedTab === "following" && styles.feedTabActive]}
+                onPress={() => {
+                  setActiveFeedTab("following");
+                  triggerHaptic('light');
+                }}
+              >
+                <Users size={18} color={activeFeedTab === "following" ? "#1A1A1A" : "#999"} />
+                <Text style={[styles.feedTabText, activeFeedTab === "following" && styles.feedTabTextActive]}>
+                  Following
+                </Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity
+                style={[styles.feedTab, activeFeedTab === "trending" && styles.feedTabActive]}
+                onPress={() => {
+                  setActiveFeedTab("trending");
+                  triggerHaptic('light');
+                }}
+              >
+                <Flame size={18} color={activeFeedTab === "trending" ? "#1A1A1A" : "#999"} />
+                <Text style={[styles.feedTabText, activeFeedTab === "trending" && styles.feedTabTextActive]}>
+                  Trending
+                </Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity
+                style={[styles.feedTab, activeFeedTab === "nearby" && styles.feedTabActive]}
+                onPress={() => {
+                  setActiveFeedTab("nearby");
+                  triggerHaptic('light');
+                }}
+              >
+                <Navigation size={18} color={activeFeedTab === "nearby" ? "#1A1A1A" : "#999"} />
+                <Text style={[styles.feedTabText, activeFeedTab === "nearby" && styles.feedTabTextActive]}>
+                  Nearby
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+
           <ScrollView 
             horizontal 
             showsHorizontalScrollIndicator={false}
@@ -399,10 +496,14 @@ export default function CommunityFeedScreen() {
 
           <View style={styles.divider} />
 
-          <View style={styles.masonryGrid}>
-            {renderMasonryColumn(leftColumn, 0)}
-            {renderMasonryColumn(rightColumn, 1)}
-          </View>
+          {posts.length === 0 ? (
+            renderEmptyState()
+          ) : (
+            <View style={styles.masonryGrid}>
+              {renderMasonryColumn(leftColumn, 0)}
+              {renderMasonryColumn(rightColumn, 1)}
+            </View>
+          )}
         </ScrollView>
       )}
     </SafeAreaView>
@@ -703,5 +804,56 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600" as const,
     color: "#fff",
+  },
+  feedTabsContainer: {
+    backgroundColor: "#fff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#EFEFEF",
+  },
+  feedTabsScroll: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 8,
+  },
+  feedTab: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: "#F5F5F5",
+  },
+  feedTabActive: {
+    backgroundColor: "#1A1A1A",
+  },
+  feedTabText: {
+    fontSize: 14,
+    fontWeight: "600" as const,
+    color: "#999",
+  },
+  feedTabTextActive: {
+    color: "#fff",
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 32,
+    paddingTop: 80,
+    paddingBottom: 120,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "700" as const,
+    color: "#1A1A1A",
+    marginTop: 20,
+    marginBottom: 8,
+  },
+  emptyText: {
+    fontSize: 14,
+    color: "#666",
+    textAlign: "center" as const,
+    lineHeight: 20,
   },
 });
