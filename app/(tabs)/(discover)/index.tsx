@@ -4,6 +4,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
 import { Search, SlidersHorizontal, Play, Heart, Bookmark, MapPin, Calendar, DollarSign, Star, ChevronRight, Sparkles, TrendingUp, Users, ArrowRight, Layers, Map, X, Info } from "lucide-react-native";
 import { useState, useRef, useCallback, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { discoverApi } from '@/api/discover';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import LoadingState from '@/components/LoadingState';
@@ -31,107 +33,12 @@ const QUICK_FILTERS = [
   { id: 'nature', label: 'Nature', icon: '🌿' },
 ];
 
-const FEATURED_DESTINATIONS = [
-  {
-    id: '1',
-    name: 'Santorini',
-    country: 'Greece',
-    image: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800',
-    rating: 4.9,
-    priceRange: '$2,500 - $4,000',
-    duration: '5-7 days',
-    matchScore: 94,
-    tags: ['Romantic', 'Beach', 'Photography'],
-    plannedCount: 2847,
-    trending: true,
-    bestSeason: 'Apr - Oct',
-  },
-  {
-    id: '2',
-    name: 'Tokyo',
-    country: 'Japan',
-    image: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800',
-    rating: 4.8,
-    priceRange: '$3,000 - $5,000',
-    duration: '7-10 days',
-    matchScore: 91,
-    tags: ['Culture', 'Food', 'Urban'],
-    plannedCount: 4123,
-    trending: true,
-    bestSeason: 'Mar - May',
-  },
-  {
-    id: '3',
-    name: 'Bali',
-    country: 'Indonesia',
-    image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800',
-    rating: 4.7,
-    priceRange: '$1,800 - $3,000',
-    duration: '7-14 days',
-    matchScore: 88,
-    tags: ['Nature', 'Wellness', 'Budget'],
-    plannedCount: 3561,
-    trending: false,
-    bestSeason: 'Apr - Oct',
-  },
-  {
-    id: '4',
-    name: 'Amalfi Coast',
-    country: 'Italy',
-    image: 'https://images.unsplash.com/photo-1534113414509-0eec2bfb493f?w=800',
-    rating: 4.9,
-    priceRange: '$3,500 - $6,000',
-    duration: '5-7 days',
-    matchScore: 86,
-    tags: ['Romantic', 'Food', 'Scenic'],
-    plannedCount: 2156,
-    trending: true,
-    bestSeason: 'May - Sep',
-  },
-];
 
-const REELS_DATA = [
-  {
-    id: 'r1',
-    thumbnail: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400',
-    destination: 'Swiss Alps',
-    creator: 'Sarah Chen',
-    views: '124K',
-    duration: '0:45',
-    matchScore: 92,
-  },
-  {
-    id: 'r2',
-    thumbnail: 'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?w=400',
-    destination: 'Dubai',
-    creator: 'Travel Mike',
-    views: '89K',
-    duration: '0:32',
-    matchScore: 85,
-  },
-  {
-    id: 'r3',
-    thumbnail: 'https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?w=400',
-    destination: 'Kyoto',
-    creator: 'Emma J',
-    views: '156K',
-    duration: '0:58',
-    matchScore: 96,
-  },
-  {
-    id: 'r4',
-    thumbnail: 'https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?w=400',
-    destination: 'Maldives',
-    creator: 'Luxury Travel',
-    views: '201K',
-    duration: '0:41',
-    matchScore: 89,
-  },
-];
 
 export default function DiscoverScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const { colors, isDarkMode } = useAppSettings();
   
   const [viewMode, setViewMode] = useState<ViewMode>('feed');
@@ -144,10 +51,18 @@ export default function DiscoverScreen() {
   const [showSavedStamp, setShowSavedStamp] = useState(false);
   const [showNopeStamp, setShowNopeStamp] = useState(false);
   
-  const [isLoading, setIsLoading] = useState(false);
-  const [hasError, setHasError] = useState(false);
-  const [isEmpty, setIsEmpty] = useState(false);
-  
+  const { data: destinations = [], isLoading, isError, error, refetch, isRefetching } = useQuery({
+    queryKey: ['destinations', activeFilter],
+    queryFn: () => discoverApi.getDestinations(activeFilter === 'all' ? undefined : activeFilter),
+    staleTime: 30000,
+  });
+
+  const { data: reels = [] } = useQuery({
+    queryKey: ['destination-reels'],
+    queryFn: () => discoverApi.getDestinationReels(),
+    staleTime: 30000,
+  });
+
   const deckPosition = useRef(new Animated.ValueXY()).current;
   const heartScale = useRef(new Animated.Value(1)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
@@ -246,7 +161,7 @@ export default function DiscoverScreen() {
       useNativeDriver: false,
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
-      setCurrentDeckIndex(prev => (prev + 1) % FEATURED_DESTINATIONS.length);
+      setCurrentDeckIndex(prev => (prev + 1) % destinations.length);
     });
     console.log('[Discover] Swiped right - saved destination');
   }, [deckPosition, triggerSavedStamp]);
@@ -263,7 +178,7 @@ export default function DiscoverScreen() {
       useNativeDriver: false,
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
-      setCurrentDeckIndex(prev => (prev + 1) % FEATURED_DESTINATIONS.length);
+      setCurrentDeckIndex(prev => (prev + 1) % destinations.length);
     });
     console.log('[Discover] Swiped left - passed destination');
   }, [deckPosition, triggerNopeStamp]);
@@ -345,7 +260,7 @@ export default function DiscoverScreen() {
     });
   }, [heartScale, handleSwipeRight]);
 
-  const handlePlanTrip = useCallback((destination: typeof FEATURED_DESTINATIONS[0]) => {
+  const handlePlanTrip = useCallback((destination: typeof destinations[0]) => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     }
@@ -360,7 +275,7 @@ export default function DiscoverScreen() {
     });
   }, [router]);
 
-  const handleReelPress = useCallback((reel: typeof REELS_DATA[0]) => {
+  const handleReelPress = useCallback((reel: typeof reels[0]) => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
@@ -370,7 +285,7 @@ export default function DiscoverScreen() {
     });
   }, [router]);
 
-  const handleReelPlan = useCallback((reel: typeof REELS_DATA[0]) => {
+  const handleReelPlan = useCallback((reel: typeof reels[0]) => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
@@ -410,28 +325,24 @@ export default function DiscoverScreen() {
     });
   }, [router, viewMode, modeTransition]);
 
-  const handleCardDetails = useCallback((destination: typeof FEATURED_DESTINATIONS[0]) => {
+  const handleCardDetails = useCallback((destination: typeof destinations[0]) => {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     router.push(`/(tabs)/(discover)/${destination.id}`);
   }, [router]);
 
-  const currentDeckDestination = FEATURED_DESTINATIONS[currentDeckIndex];
-  const nextDeckDestination = FEATURED_DESTINATIONS[(currentDeckIndex + 1) % FEATURED_DESTINATIONS.length];
+  const currentDeckDestination = destinations[currentDeckIndex];
+  const nextDeckDestination = destinations[(currentDeckIndex + 1) % destinations.length] || destinations[0];
   
   const handleRetry = useCallback(() => {
-    setHasError(false);
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 1500);
+    refetch();
     console.log('[Discover] Retrying data fetch');
-  }, []);
+  }, [refetch]);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode, insets), [colors, isDarkMode, insets]);
 
-  const renderDestinationCard = ({ item }: { item: typeof FEATURED_DESTINATIONS[0] }) => (
+  const renderDestinationCard = ({ item }: { item: typeof destinations[0] }) => (
     <TouchableOpacity 
       style={styles.destinationCard}
       activeOpacity={0.95}
@@ -519,7 +430,7 @@ export default function DiscoverScreen() {
     </TouchableOpacity>
   );
 
-  const renderReelCard = ({ item }: { item: typeof REELS_DATA[0] }) => (
+  const renderReelCard = ({ item }: { item: typeof reels[0] }) => (
     <TouchableOpacity 
       style={styles.reelCard}
       activeOpacity={0.9}
@@ -583,7 +494,7 @@ export default function DiscoverScreen() {
         </View>
         
         <FlatList
-          data={REELS_DATA}
+          data={reels}
           renderItem={renderReelCard}
           keyExtractor={item => item.id}
           horizontal
@@ -600,7 +511,7 @@ export default function DiscoverScreen() {
           </View>
         </View>
 
-        {FEATURED_DESTINATIONS.map((destination) => (
+        {destinations.map((destination) => (
           <View key={destination.id} style={styles.cardWrapper}>
             {renderDestinationCard({ item: destination })}
           </View>
@@ -850,9 +761,13 @@ export default function DiscoverScreen() {
       <Animated.View style={[styles.modeContent, { opacity: modeTransition }]}>
         {isLoading ? (
           <LoadingState message="Finding your perfect destinations..." />
-        ) : hasError ? (
-          <ErrorState onRetry={handleRetry} />
-        ) : isEmpty ? (
+        ) : isError ? (
+          <ErrorState 
+            title="Failed to load destinations"
+            message={error?.message || 'Something went wrong'}
+            onRetry={handleRetry} 
+          />
+        ) : destinations.length === 0 ? (
           <EmptyState 
             title="No destinations found" 
             message="Try adjusting your filters or search criteria"

@@ -5,7 +5,25 @@ import { useState, useCallback, useRef, useMemo } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { socialApi, triggerHaptic, Reel } from "@/services/socialService";
+import { reelsApi } from '@/api/reels';
+import type { Reel } from '@/api/reels';
+import * as Haptics from 'expo-haptics';
+
+const triggerHaptic = (style: 'light' | 'medium' | 'heavy' | 'error') => {
+  if (Platform.OS !== 'web') {
+    const styleMap = {
+      light: Haptics.ImpactFeedbackStyle.Light,
+      medium: Haptics.ImpactFeedbackStyle.Medium,
+      heavy: Haptics.ImpactFeedbackStyle.Heavy,
+      error: Haptics.NotificationFeedbackType.Error,
+    };
+    if (style === 'error') {
+      Haptics.notificationAsync(styleMap.error);
+    } else {
+      Haptics.impactAsync(styleMap[style]);
+    }
+  }
+};
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
@@ -46,13 +64,13 @@ export default function ReelsScreen() {
 
   const { data: reels = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['reels'],
-    queryFn: () => socialApi.fetchReels(),
+    queryFn: () => reelsApi.getReels(),
     staleTime: 30000,
   });
 
   const likeMutation = useMutation({
     mutationFn: ({ reelId, isLiked }: { reelId: string; isLiked: boolean }) => 
-      socialApi.toggleReelLike(reelId, isLiked),
+      isLiked ? reelsApi.unlikeReel(reelId) : reelsApi.likeReel(reelId),
     onMutate: async ({ reelId, isLiked }) => {
       setPendingLikes(prev => new Set(prev).add(reelId));
       triggerHaptic('light');
@@ -88,7 +106,7 @@ export default function ReelsScreen() {
 
   const saveMutation = useMutation({
     mutationFn: ({ reelId, isSaved }: { reelId: string; isSaved: boolean }) => 
-      socialApi.toggleReelSave(reelId, isSaved),
+      isSaved ? reelsApi.unsaveReel(reelId) : reelsApi.saveReel(reelId),
     onMutate: async ({ reelId, isSaved }) => {
       setPendingSaves(prev => new Set(prev).add(reelId));
       triggerHaptic('light');
@@ -124,7 +142,7 @@ export default function ReelsScreen() {
 
   const followMutation = useMutation({
     mutationFn: ({ reelId, userId, isFollowing }: { reelId: string; userId: string; isFollowing: boolean }) => 
-      socialApi.toggleFollow(userId, isFollowing),
+      isFollowing ? reelsApi.unfollowUser(userId) : reelsApi.followUser(userId),
     onMutate: async ({ reelId, isFollowing }) => {
       setPendingFollows(prev => new Set(prev).add(reelId));
       triggerHaptic('medium');

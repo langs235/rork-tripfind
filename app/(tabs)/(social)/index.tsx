@@ -5,7 +5,26 @@ import { Heart, MessageCircle, MapPin, Bookmark, Play, Compass, Plus, Mail, Spar
 import { useState, useCallback, useRef, useEffect, memo } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { socialApi, triggerHaptic, Post } from "@/services/socialService";
+import { socialApi } from '@/api/social';
+import type { Post } from '@/api/social';
+import * as Haptics from 'expo-haptics';
+import { Platform } from 'react-native';
+
+const triggerHaptic = (style: 'light' | 'medium' | 'heavy' | 'error') => {
+  if (Platform.OS !== 'web') {
+    const styleMap = {
+      light: Haptics.ImpactFeedbackStyle.Light,
+      medium: Haptics.ImpactFeedbackStyle.Medium,
+      heavy: Haptics.ImpactFeedbackStyle.Heavy,
+      error: Haptics.NotificationFeedbackType.Error,
+    };
+    if (style === 'error') {
+      Haptics.notificationAsync(styleMap.error);
+    } else {
+      Haptics.impactAsync(styleMap[style]);
+    }
+  }
+};
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -95,13 +114,13 @@ export default function CommunityFeedScreen() {
 
   const { data: posts = [], isLoading, isError, error, refetch, isRefetching } = useQuery({
     queryKey: ['social-feed', activeFeedTab],
-    queryFn: () => socialApi.fetchFeed(activeFeedTab),
+    queryFn: () => socialApi.getFeed(activeFeedTab),
     staleTime: 30000,
   });
 
   const likeMutation = useMutation({
     mutationFn: ({ postId, isLiked }: { postId: string; isLiked: boolean }) => 
-      socialApi.toggleLike(postId, isLiked),
+      isLiked ? socialApi.unlikePost(postId) : socialApi.likePost(postId),
     onMutate: async ({ postId, isLiked }) => {
       setPendingLikes(prev => new Set(prev).add(postId));
       triggerHaptic('light');
@@ -137,7 +156,7 @@ export default function CommunityFeedScreen() {
 
   const saveMutation = useMutation({
     mutationFn: ({ postId, isSaved }: { postId: string; isSaved: boolean }) => 
-      socialApi.toggleSave(postId, isSaved),
+      isSaved ? socialApi.unsavePost(postId) : socialApi.savePost(postId),
     onMutate: async ({ postId, isSaved }) => {
       setPendingSaves(prev => new Set(prev).add(postId));
       triggerHaptic('light');
