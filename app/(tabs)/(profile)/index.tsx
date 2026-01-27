@@ -1,8 +1,8 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Users, Compass, Moon, Sun } from "lucide-react-native";
-import { useMemo, useCallback } from "react";
+import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Users, Compass, Moon, Sun, Camera, Bookmark } from "lucide-react-native";
+import { useMemo, useCallback, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
@@ -74,6 +74,8 @@ export default function ProfileScreen() {
   });
 
   const userData = profileData || DEFAULT_USER_DATA;
+
+  const [activeTab, setActiveTab] = useState<'trips' | 'reviews' | 'photos' | 'saved'>('trips');
 
   const handleEditProfile = useCallback(() => {
     router.push("/(tabs)/(profile)/edit-profile");
@@ -200,6 +202,40 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        <View style={styles.contentTabsSection}>
+          <View style={styles.tabBar}>
+            <TouchableOpacity 
+              style={[styles.tab, activeTab === 'trips' && styles.tabActive]}
+              onPress={() => setActiveTab('trips')}
+            >
+              <Compass size={18} color={activeTab === 'trips' ? colors.primary : colors.textTertiary} />
+              <Text style={[styles.tabText, activeTab === 'trips' && styles.tabTextActive]}>Trips</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.tab, activeTab === 'reviews' && styles.tabActive]}
+              onPress={() => setActiveTab('reviews')}
+            >
+              <Star size={18} color={activeTab === 'reviews' ? colors.primary : colors.textTertiary} />
+              <Text style={[styles.tabText, activeTab === 'reviews' && styles.tabTextActive]}>Reviews</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.tab, activeTab === 'photos' && styles.tabActive]}
+              onPress={() => setActiveTab('photos')}
+            >
+              <Camera size={18} color={activeTab === 'photos' ? colors.primary : colors.textTertiary} />
+              <Text style={[styles.tabText, activeTab === 'photos' && styles.tabTextActive]}>Photos</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.tab, activeTab === 'saved' && styles.tabActive]}
+              onPress={() => setActiveTab('saved')}
+            >
+              <Bookmark size={18} color={activeTab === 'saved' ? colors.primary : colors.textTertiary} />
+              <Text style={[styles.tabText, activeTab === 'saved' && styles.tabTextActive]}>Saved</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {activeTab === 'trips' && (
         <View style={styles.recentTripsSection}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Recent Trips</Text>
@@ -231,6 +267,61 @@ export default function ProfileScreen() {
             ))}
           </ScrollView>
         </View>
+        )}
+
+        {activeTab === 'reviews' && (
+          <View style={styles.placeholderSection}>
+            <View style={styles.placeholderContent}>
+              <View style={[styles.placeholderIcon, { backgroundColor: isDarkMode ? 'rgba(245,158,11,0.2)' : '#FEF3C7' }]}>
+                <Star size={32} color="#F59E0B" />
+              </View>
+              <Text style={styles.placeholderTitle}>No Reviews Yet</Text>
+              <Text style={styles.placeholderText}>Share your travel experiences{"\n"}and help other travelers</Text>
+              <TouchableOpacity 
+                style={styles.placeholderButton}
+                onPress={() => router.push('/(tabs)/(profile)/reviews')}
+              >
+                <Text style={styles.placeholderButtonText}>Write Review</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {activeTab === 'photos' && (
+          <View style={styles.placeholderSection}>
+            <View style={styles.placeholderContent}>
+              <View style={[styles.placeholderIcon, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.2)' : '#F5F3FF' }]}>
+                <Camera size={32} color={colors.primary} />
+              </View>
+              <Text style={styles.placeholderTitle}>No Photos Yet</Text>
+              <Text style={styles.placeholderText}>Capture and share your favorite{"\n"}travel moments</Text>
+              <TouchableOpacity 
+                style={styles.placeholderButton}
+                onPress={() => router.push('/(tabs)/(profile)/photos')}
+              >
+                <Text style={styles.placeholderButtonText}>View Photos</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {activeTab === 'saved' && (
+          <View style={styles.placeholderSection}>
+            <View style={styles.placeholderContent}>
+              <View style={[styles.placeholderIcon, { backgroundColor: isDarkMode ? 'rgba(16,185,129,0.2)' : '#D1FAE5' }]}>
+                <Bookmark size={32} color="#10B981" />
+              </View>
+              <Text style={styles.placeholderTitle}>No Saved Destinations</Text>
+              <Text style={styles.placeholderText}>Save destinations you want to visit{"\n"}and plan your next trip</Text>
+              <TouchableOpacity 
+                style={styles.placeholderButton}
+                onPress={() => router.push('/(tabs)/(discover)')}
+              >
+                <Text style={styles.placeholderButtonText}>Explore Destinations</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
         <View style={styles.menuSection}>
           {MENU_ITEMS.map((item, idx) => {
@@ -672,5 +763,87 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     fontSize: 13,
     fontWeight: "600" as const,
     color: colors.primary,
+  },
+  contentTabsSection: {
+    marginTop: 24,
+    paddingHorizontal: 20,
+  },
+  tabBar: {
+    flexDirection: "row",
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 6,
+    gap: 6,
+    borderWidth: isDarkMode ? 1 : 0,
+    borderColor: colors.border,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    gap: 6,
+  },
+  tabActive: {
+    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.15)' : '#F5F3FF',
+  },
+  tabText: {
+    fontSize: 13,
+    fontWeight: "500" as const,
+    color: colors.textTertiary,
+  },
+  tabTextActive: {
+    fontWeight: "600" as const,
+    color: colors.primary,
+  },
+  placeholderSection: {
+    marginTop: 24,
+    marginHorizontal: 20,
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    padding: 40,
+    alignItems: "center",
+    minHeight: 280,
+    justifyContent: "center",
+    borderWidth: isDarkMode ? 1 : 0,
+    borderColor: colors.border,
+  },
+  placeholderContent: {
+    alignItems: "center",
+  },
+  placeholderIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
+  placeholderTitle: {
+    fontSize: 20,
+    fontWeight: "700" as const,
+    color: colors.text,
+    marginBottom: 8,
+  },
+  placeholderText: {
+    fontSize: 14,
+    color: colors.textTertiary,
+    textAlign: "center",
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  placeholderButton: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  placeholderButtonText: {
+    fontSize: 14,
+    fontWeight: "600" as const,
+    color: "#fff",
   },
 });
