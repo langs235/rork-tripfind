@@ -294,13 +294,25 @@ export default function DiscoverScreen() {
   }, [likeAnimating, heartScale, heartOpacity, handleSwipeRight]);
 
   const lastTap = useRef<number>(0);
+  const singleTapTimeout = useRef<NodeJS.Timeout | null>(null);
+  
   const handleCardTap = useCallback(() => {
     const now = Date.now();
-    if (now - lastTap.current < 300) {
+    const timeSinceLastTap = now - lastTap.current;
+    
+    if (timeSinceLastTap < 300) {
+      if (singleTapTimeout.current) {
+        clearTimeout(singleTapTimeout.current);
+        singleTapTimeout.current = null;
+      }
       handleDoubleTap();
+    } else {
+      singleTapTimeout.current = setTimeout(() => {
+        handleCardDetails(currentDeckDestination);
+      }, 300);
     }
     lastTap.current = now;
-  }, [handleDoubleTap]);
+  }, [handleDoubleTap, handleCardDetails, currentDeckDestination]);
 
   const handleHeartPress = useCallback(() => {
     if (Platform.OS !== 'web') {
