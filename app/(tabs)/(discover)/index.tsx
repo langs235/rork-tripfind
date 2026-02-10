@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
 import { Search, SlidersHorizontal, Play, Heart, Bookmark, MapPin, Calendar, DollarSign, Star, ChevronRight, Sparkles, TrendingUp, Users, ArrowRight, Layers, Map, X, Info } from "lucide-react-native";
-import { useState, useRef, useCallback, useMemo } from "react";
+import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { discoverApi } from '@/api/discover';
 import * as Haptics from 'expo-haptics';
@@ -162,10 +162,10 @@ export default function DiscoverScreen() {
       useNativeDriver: false,
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
-      setCurrentDeckIndex(prev => (prev + 1) % destinations.length);
+      setCurrentDeckIndex(prev => destinations.length > 0 ? (prev + 1) % destinations.length : 0);
     });
     console.log('[Discover] Swiped right - saved destination');
-  }, [deckPosition, triggerSavedStamp]);
+  }, [deckPosition, triggerSavedStamp, destinations.length]);
 
   const handleSwipeLeft = useCallback(() => {
     if (Platform.OS !== 'web') {
@@ -179,10 +179,10 @@ export default function DiscoverScreen() {
       useNativeDriver: false,
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
-      setCurrentDeckIndex(prev => (prev + 1) % destinations.length);
+      setCurrentDeckIndex(prev => destinations.length > 0 ? (prev + 1) % destinations.length : 0);
     });
     console.log('[Discover] Swiped left - passed destination');
-  }, [deckPosition, triggerNopeStamp]);
+  }, [deckPosition, triggerNopeStamp, destinations.length]);
 
   const handleCardDetails = useCallback((destination: typeof destinations[0]) => {
     if (Platform.OS !== 'web') {
@@ -191,8 +191,15 @@ export default function DiscoverScreen() {
     router.push(`/(tabs)/(discover)/${destination.id}`);
   }, [router]);
 
-  const currentDeckDestination = destinations[currentDeckIndex];
-  const nextDeckDestination = destinations[(currentDeckIndex + 1) % destinations.length] || destinations[0];
+  useEffect(() => {
+    if (destinations.length > 0 && currentDeckIndex >= destinations.length) {
+      setCurrentDeckIndex(0);
+    }
+  }, [destinations.length, currentDeckIndex]);
+
+  const safeIndex = destinations.length > 0 ? currentDeckIndex % destinations.length : 0;
+  const currentDeckDestination = destinations.length > 0 ? destinations[safeIndex] : undefined;
+  const nextDeckDestination = destinations.length > 1 ? destinations[(safeIndex + 1) % destinations.length] : currentDeckDestination;
 
   const handleDoubleTap = useCallback(() => {
     if (likeAnimating) return;
@@ -244,7 +251,7 @@ export default function DiscoverScreen() {
       handleDoubleTap();
     } else {
       singleTapTimeout.current = setTimeout(() => {
-        handleCardDetails(currentDeckDestination);
+        if (currentDeckDestination) handleCardDetails(currentDeckDestination);
       }, 300);
     }
     lastTap.current = now;
@@ -548,11 +555,13 @@ export default function DiscoverScreen() {
     </ScrollView>
   );
 
-  const renderDeckMode = () => (
+  const renderDeckMode = () => {
+    if (!currentDeckDestination) return null;
+    return (
     <View style={styles.deckModeContainer}>
       <View style={styles.deckCardsContainer}>
         <View style={[styles.deckCard, styles.deckCardBack]}>
-          <Image source={{ uri: nextDeckDestination.image }} style={styles.deckCardImage} />
+          <Image source={{ uri: nextDeckDestination?.image }} style={styles.deckCardImage} />
           <LinearGradient
             colors={['transparent', 'rgba(0,0,0,0.85)']}
             style={styles.deckCardGradient}
@@ -661,7 +670,7 @@ export default function DiscoverScreen() {
         
         <TouchableOpacity 
           style={[styles.deckActionButton, styles.deckPlanButtonMain]}
-          onPress={() => handlePlanTrip(currentDeckDestination)}
+          onPress={() => currentDeckDestination && handlePlanTrip(currentDeckDestination)}
         >
           <Text style={styles.deckPlanButtonText}>PLAN</Text>
         </TouchableOpacity>
@@ -678,7 +687,8 @@ export default function DiscoverScreen() {
       
       <Text style={styles.deckHint}>Swipe right to save • Double-tap to like • Swipe left to pass</Text>
     </View>
-  );
+    );
+  };
 
   return (
     <View style={styles.container}>
