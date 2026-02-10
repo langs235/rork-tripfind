@@ -18,8 +18,8 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const REEL_WIDTH = (SCREEN_WIDTH - 52) / 2;
 const DECK_CARD_WIDTH = SCREEN_WIDTH - 48;
 const HEADER_APPROX_HEIGHT = 180;
-const ACTIONS_HEIGHT = 100;
-const DECK_SPACING = 60;
+const ACTIONS_HEIGHT = 130;
+const DECK_SPACING = 70;
 const DECK_CARD_HEIGHT = SCREEN_HEIGHT - HEADER_APPROX_HEIGHT - ACTIONS_HEIGHT - DECK_SPACING;
 
 type ViewMode = 'feed' | 'deck' | 'map';
@@ -1393,7 +1393,8 @@ const createStyles = (colors: any, isDarkMode: boolean, insets: any) => StyleShe
     justifyContent: 'center',
     gap: 20,
     paddingHorizontal: 24,
-    paddingVertical: 12,
+    paddingTop: 16,
+    paddingBottom: 24,
     flexShrink: 0,
   },
   deckActionButton: {
