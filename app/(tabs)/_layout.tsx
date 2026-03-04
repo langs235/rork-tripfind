@@ -11,7 +11,7 @@ const SWIPE_VELOCITY_THRESHOLD = 0.5;
 export default function TabLayout() {
   const { colors, isDarkMode } = useAppSettings();
   const [currentTabIndex, setCurrentTabIndex] = useState(0);
-  const tabNames = ['(discover)', '(trips)', '(profile)'];
+  const tabNames = ['(trips)', '(discover)', '(profile)'];
   
   const translateX = useRef(new Animated.Value(0)).current;
   const swipeEnabled = useRef(true);
@@ -57,26 +57,6 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="(discover)"
-        options={{
-          title: "Discover",
-          tabBarIcon: ({ color, focused }) => (
-            <View style={[
-              focused && { 
-                backgroundColor: isDarkMode ? colors.surfaceSecondary : colors.backgroundSecondary,
-                borderRadius: 12,
-                padding: 6,
-              }
-            ]}>
-              <Compass size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
-            </View>
-          ),
-        }}
-        listeners={{
-          tabPress: () => handleTabPress(0),
-        }}
-      />
-      <Tabs.Screen
         name="(trips)"
         options={{
           title: "Trips",
@@ -89,6 +69,26 @@ export default function TabLayout() {
               }
             ]}>
               <Map size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
+            </View>
+          ),
+        }}
+        listeners={{
+          tabPress: () => handleTabPress(0),
+        }}
+      />
+      <Tabs.Screen
+        name="(discover)"
+        options={{
+          title: "Discover",
+          tabBarIcon: ({ color, focused }) => (
+            <View style={[
+              focused && { 
+                backgroundColor: isDarkMode ? colors.surfaceSecondary : colors.backgroundSecondary,
+                borderRadius: 12,
+                padding: 6,
+              }
+            ]}>
+              <Compass size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
             </View>
           ),
         }}

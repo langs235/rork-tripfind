@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,9 +6,11 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
-  Dimensions,
   Animated,
   Platform,
+  TextInput,
+  KeyboardAvoidingView,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -28,19 +30,44 @@ import {
   AlertCircle,
   Users,
   Clock,
-  Filter,
-  Search,
+  ImageIcon,
+  Link,
+  Instagram,
+  RotateCcw,
+  Zap,
+  X,
+  Minus,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
 
-const { width } = Dimensions.get('window');
 
 type TripStatus = 'draft' | 'planned' | 'options_selected' | 'booked' | 'completed';
 type FilterTab = 'all' | 'exploring' | 'planned' | 'completed';
+type MediaType = 'image' | 'video' | 'link';
+type MediaSource = 'gallery' | 'clipboard' | 'social';
+type PaceType = 'chill' | 'balanced' | 'packed';
+
+interface SelectedMedia {
+  type: MediaType;
+  uri: string;
+  source: MediaSource;
+}
+
+interface TripIntentDraft {
+  destination: string;
+  startDate: string;
+  endDate: string;
+  travelers: number;
+  budget: number;
+  vibeTags: string[];
+  pace: PaceType;
+}
 
 interface Trip {
   id: string;
@@ -59,7 +86,7 @@ interface Trip {
   travelers?: number;
 }
 
-const TRIPS_DATA: Trip[] = [
+const INITIAL_TRIPS_DATA: Trip[] = [
   {
     id: '1',
     title: 'Tokyo Adventure',
@@ -123,23 +150,63 @@ const TRIPS_DATA: Trip[] = [
   },
 ];
 
+const VIBE_OPTIONS = ['Adventure', 'Relaxation', 'Culture', 'Nightlife', 'Food', 'Nature', 'Romance', 'Family'];
+const PACE_OPTIONS: { id: PaceType; label: string }[] = [
+  { id: 'chill', label: 'Chill' },
+  { id: 'balanced', label: 'Balanced' },
+  { id: 'packed', label: 'Packed' },
+];
+
+const getDefaultIntent = (prefs?: { budget: number; tripType: string | null; travelStyles: string[] }): TripIntentDraft => ({
+  destination: '',
+  startDate: '',
+  endDate: '',
+  travelers: prefs?.tripType === 'couple' ? 2 : prefs?.tripType === 'family' ? 4 : 1,
+  budget: prefs?.budget ?? 1500,
+  vibeTags: prefs?.travelStyles ?? [],
+  pace: 'balanced' as PaceType,
+});
+
 export default function TripsScreen() {
   const router = useRouter();
   const { colors, isDarkMode } = useAppSettings();
+  const { preferences } = useUserPreferences();
   const params = useLocalSearchParams<{ newTrip?: string; destinationName?: string }>();
   const [showNewTripBanner, setShowNewTripBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
   const [isLoading, setIsLoading] = useState(false);
   const [hasError, setHasError] = useState(false);
-  const bannerAnim = React.useRef(new Animated.Value(0)).current;
+  const bannerAnim = useRef(new Animated.Value(0)).current;
+
+  const [tripsData, setTripsData] = useState<Trip[]>(INITIAL_TRIPS_DATA);
+  const [selectedMedia, setSelectedMedia] = useState<SelectedMedia | null>(null);
+  const [pasteInput, setPasteInput] = useState('');
+  const [socialInput, setSocialInput] = useState('');
+  const [showPasteField, setShowPasteField] = useState(false);
+  const [mediaError, setMediaError] = useState('');
+  const [showTravelIntent, setShowTravelIntent] = useState(false);
+  const [useDefaults, setUseDefaults] = useState(true);
+  const [tripIntentDraft, setTripIntentDraft] = useState<TripIntentDraft>(
+    getDefaultIntent(preferences)
+  );
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
+
+  useEffect(() => {
+    if (selectedMedia) {
+      setShowTravelIntent(true);
+      if (useDefaults) {
+        setTripIntentDraft(getDefaultIntent(preferences));
+      }
+      console.log('[Trips] Media selected, showing travel intent:', selectedMedia);
+    }
+  }, [selectedMedia]);
 
   useEffect(() => {
     if (params.newTrip === 'true') {
       console.log('[Trips] New trip created:', params.destinationName);
       setShowNewTripBanner(true);
-      
+
       if (Platform.OS !== 'web') {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
@@ -162,6 +229,145 @@ export default function TripsScreen() {
       return () => clearTimeout(timer);
     }
   }, [params.newTrip]);
+
+  const handleImportGallery = useCallback(async () => {
+    try {
+      setMediaError('');
+      console.log('[Trips] Opening gallery picker...');
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images', 'videos'],
+        quality: 0.8,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const mediaType: MediaType = asset.type === 'video' ? 'video' : 'image';
+        setSelectedMedia({
+          type: mediaType,
+          uri: asset.uri,
+          source: 'gallery',
+        });
+        console.log('[Trips] Gallery media selected:', mediaType, asset.uri);
+        if (Platform.OS !== 'web') {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        }
+      }
+    } catch (error) {
+      console.error('[Trips] Gallery picker error:', error);
+      setMediaError('Could not open gallery. Please try again.');
+    }
+  }, []);
+
+  const handlePasteLink = useCallback(() => {
+    setMediaError('');
+    setShowPasteField(true);
+    console.log('[Trips] Showing paste field');
+  }, []);
+
+  const handlePasteSubmit = useCallback(() => {
+    const trimmed = pasteInput.trim();
+    if (!trimmed) {
+      setMediaError('Please enter a link.');
+      return;
+    }
+    const urlPattern = /^https?:\/\/.+/i;
+    if (!urlPattern.test(trimmed)) {
+      setMediaError("That doesn't look like a link. Please enter a valid URL.");
+      return;
+    }
+    setSelectedMedia({ type: 'link', uri: trimmed, source: 'clipboard' });
+    setShowPasteField(false);
+    setPasteInput('');
+    setMediaError('');
+    console.log('[Trips] Paste link set:', trimmed);
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [pasteInput]);
+
+  const handleSocialContinue = useCallback(() => {
+    const trimmed = socialInput.trim();
+    if (!trimmed) {
+      setMediaError('Please enter a link or username.');
+      return;
+    }
+    setSelectedMedia({ type: 'link', uri: trimmed, source: 'social' });
+    setMediaError('');
+    console.log('[Trips] Social link set:', trimmed);
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [socialInput]);
+
+  const handleClearMedia = useCallback(() => {
+    setSelectedMedia(null);
+    setShowTravelIntent(false);
+    setSocialInput('');
+    setPasteInput('');
+    setShowPasteField(false);
+    setMediaError('');
+    console.log('[Trips] Media cleared');
+  }, []);
+
+  const handleResetDefaults = useCallback(() => {
+    setTripIntentDraft(getDefaultIntent(preferences));
+    setUseDefaults(true);
+    console.log('[Trips] Reset to defaults');
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [preferences]);
+
+  const handleToggleVibe = useCallback((vibe: string) => {
+    setUseDefaults(false);
+    setTripIntentDraft(prev => ({
+      ...prev,
+      vibeTags: prev.vibeTags.includes(vibe)
+        ? prev.vibeTags.filter(v => v !== vibe)
+        : [...prev.vibeTags, vibe],
+    }));
+  }, []);
+
+  const handleGenerateTrip = useCallback(() => {
+    if (!tripIntentDraft.destination.trim()) {
+      Alert.alert('Missing destination', 'Please enter a destination to generate your trip.');
+      return;
+    }
+
+    if (Platform.OS !== 'web') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+
+    const newTripId = `draft-${Date.now()}`;
+    const durationDays = tripIntentDraft.startDate && tripIntentDraft.endDate
+      ? 'Custom'
+      : `${Math.round(tripIntentDraft.budget / 200)} days`;
+
+    const newTrip: Trip = {
+      id: newTripId,
+      title: `${tripIntentDraft.destination} Trip`,
+      country: tripIntentDraft.destination,
+      image: selectedMedia?.type === 'image' ? selectedMedia.uri : 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=800',
+      status: 'draft',
+      dates: tripIntentDraft.startDate && tripIntentDraft.endDate
+        ? `${tripIntentDraft.startDate} - ${tripIntentDraft.endDate}`
+        : undefined,
+      duration: durationDays,
+      budgetEstimate: `$${tripIntentDraft.budget.toLocaleString()}`,
+      completionPercent: 5,
+      nextAction: 'continue',
+      nextActionLabel: 'Continue Planning',
+      updatedAt: 'Just now',
+      travelers: tripIntentDraft.travelers,
+    };
+
+    console.log('[Trips] Generated stub trip:', newTrip);
+    setTripsData(prev => [newTrip, ...prev]);
+
+    handleClearMedia();
+
+    router.push(`/(tabs)/(trips)/${newTripId}`);
+  }, [tripIntentDraft, selectedMedia, router, handleClearMedia]);
 
   const getStatusConfig = useCallback((status: TripStatus) => {
     switch (status) {
@@ -198,15 +404,15 @@ export default function TripsScreen() {
   const filteredTrips = useMemo(() => {
     switch (activeTab) {
       case 'exploring':
-        return TRIPS_DATA.filter(t => t.status === 'draft');
+        return tripsData.filter(t => t.status === 'draft');
       case 'planned':
-        return TRIPS_DATA.filter(t => ['planned', 'options_selected', 'booked'].includes(t.status));
+        return tripsData.filter(t => ['planned', 'options_selected', 'booked'].includes(t.status));
       case 'completed':
-        return TRIPS_DATA.filter(t => t.status === 'completed');
+        return tripsData.filter(t => t.status === 'completed');
       default:
-        return TRIPS_DATA;
+        return tripsData;
     }
-  }, [activeTab]);
+  }, [activeTab, tripsData]);
 
   const handleRetry = useCallback(() => {
     setHasError(false);
@@ -216,8 +422,6 @@ export default function TripsScreen() {
     }, 1500);
     console.log('[Trips] Retrying data fetch');
   }, []);
-
-  const nextBestAction = TRIPS_DATA.find(t => t.status === 'draft' || t.status === 'planned');
 
   const handleTripAction = useCallback((trip: Trip) => {
     if (Platform.OS !== 'web') {
@@ -312,12 +516,12 @@ export default function TripsScreen() {
               <Text style={styles.progressPercent}>{trip.completionPercent}%</Text>
             </View>
             <View style={styles.progressBar}>
-              <View 
+              <View
                 style={[
-                  styles.progressFill, 
+                  styles.progressFill,
                   { width: `${trip.completionPercent}%` },
                   trip.completionPercent === 100 && styles.progressFillComplete
-                ]} 
+                ]}
               />
             </View>
           </View>
@@ -340,9 +544,9 @@ export default function TripsScreen() {
               ]}>
                 {trip.nextActionLabel}
               </Text>
-              <ActionIcon 
-                size={16} 
-                color={actionConfig.highlight ? '#fff' : colors.primary} 
+              <ActionIcon
+                size={16}
+                color={actionConfig.highlight ? '#fff' : colors.primary}
               />
             </TouchableOpacity>
           </View>
@@ -362,7 +566,7 @@ export default function TripsScreen() {
   if (hasError) {
     return (
       <SafeAreaView style={styles.container} edges={['top']}>
-        <ErrorState 
+        <ErrorState
           title="Failed to load trips"
           message="We couldn't load your trips. Please try again."
           onRetry={handleRetry}
@@ -373,134 +577,397 @@ export default function TripsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.pageTitle}>Your Trips</Text>
-            <Text style={styles.pageSubtitle}>Plan, book, and travel</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.addButton}
-            onPress={() => router.push('/(tabs)/(discover)')}
-          >
-            <Plus size={22} color="#fff" />
-          </TouchableOpacity>
-        </View>
-
-        {showNewTripBanner && (
-          <Animated.View 
-            style={[
-              styles.newTripBanner,
-              {
-                opacity: bannerAnim,
-                transform: [{
-                  translateY: bannerAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [-20, 0],
-                  })
-                }]
-              }
-            ]}
-          >
-            <LinearGradient
-              colors={['#10B981', '#059669']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.newTripBannerGradient}
-            >
-              <CheckCircle2 size={20} color="#fff" />
-              <View style={styles.newTripBannerContent}>
-                <Text style={styles.newTripBannerTitle}>Trip Created!</Text>
-                <Text style={styles.newTripBannerText}>
-                  Your {params.destinationName} trip is ready to plan
-                </Text>
-              </View>
-            </LinearGradient>
-          </Animated.View>
-        )}
-
-        {nextBestAction && (
-          <View style={styles.nextActionSection}>
-            <View style={styles.nextActionHeader}>
-              <Sparkles size={18} color={colors.primary} />
-              <Text style={styles.nextActionTitle}>Next Best Action</Text>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+      >
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={styles.header}>
+            <View>
+              <Text style={styles.pageTitle}>Trips</Text>
+              <Text style={styles.pageSubtitle}>Plan, book, and travel</Text>
             </View>
             <TouchableOpacity
-              style={styles.nextActionCard}
-              onPress={() => handleTripAction(nextBestAction)}
-              activeOpacity={0.9}
+              style={styles.addButton}
+              onPress={() => router.push('/(tabs)/(discover)')}
+            >
+              <Plus size={22} color="#fff" />
+            </TouchableOpacity>
+          </View>
+
+          {showNewTripBanner && (
+            <Animated.View
+              style={[
+                styles.newTripBanner,
+                {
+                  opacity: bannerAnim,
+                  transform: [{
+                    translateY: bannerAnim.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-20, 0],
+                    })
+                  }]
+                }
+              ]}
             >
               <LinearGradient
-                colors={[colors.primary, colors.primaryLight]}
+                colors={['#10B981', '#059669']}
                 start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.nextActionGradient}
+                end={{ x: 1, y: 0 }}
+                style={styles.newTripBannerGradient}
               >
-                <View style={styles.nextActionContent}>
-                  <Text style={styles.nextActionLabel}>
-                    Finish your {nextBestAction.title} in 2 minutes
+                <CheckCircle2 size={20} color="#fff" />
+                <View style={styles.newTripBannerContent}>
+                  <Text style={styles.newTripBannerTitle}>Trip Created!</Text>
+                  <Text style={styles.newTripBannerText}>
+                    Your {params.destinationName} trip is ready to plan
                   </Text>
-                  <Text style={styles.nextActionSubtext}>
-                    {nextBestAction.status === 'draft' 
-                      ? 'Pick your dates and finalize your itinerary'
-                      : 'Select hotels and activities to unlock booking'}
-                  </Text>
-                </View>
-                <View style={styles.nextActionButton}>
-                  <Text style={styles.nextActionButtonText}>
-                    {nextBestAction.nextActionLabel}
-                  </Text>
-                  <ArrowRight size={18} color={colors.primary} />
                 </View>
               </LinearGradient>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        <View style={styles.tabsContainer}>
-          {(['all', 'exploring', 'planned', 'completed'] as FilterTab[]).map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
-              onPress={() => setActiveTab(tab)}
-            >
-              <Text style={[styles.tabButtonText, activeTab === tab && styles.tabButtonTextActive]}>
-                {tab.charAt(0).toUpperCase() + tab.slice(1)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <View style={styles.tripsSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>
-              {activeTab === 'all' ? 'All Trips' : `${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Trips`}
-            </Text>
-            <Text style={styles.tripCount}>{filteredTrips.length} trips</Text>
-          </View>
-
-          {filteredTrips.length === 0 ? (
-            <EmptyState 
-              title="No trips yet"
-              message="Start planning your first adventure"
-              icon="map"
-            />
-          ) : (
-            filteredTrips.map((trip) => renderTripCard(trip))
+            </Animated.View>
           )}
-        </View>
 
-        <View style={styles.trustFooter}>
-          <View style={styles.trustItem}>
-            <AlertCircle size={14} color={colors.textMuted} />
-            <Text style={styles.trustText}>
-              Price estimates updated daily from trusted partners
+          {/* CREATE FROM INSPIRATION */}
+          <View style={styles.createSection}>
+            <View style={styles.createSectionHeader}>
+              <Sparkles size={18} color={colors.primary} />
+              <Text style={styles.createSectionTitle}>Create from inspiration</Text>
+            </View>
+            <Text style={styles.createSectionSubtitle}>
+              Turn screenshots, photos, or videos into a real trip in seconds.
             </Text>
-          </View>
-        </View>
 
-        <View style={{ height: 100 }} />
-      </ScrollView>
+            {selectedMedia ? (
+              <View style={styles.mediaPreview}>
+                <View style={styles.mediaPreviewRow}>
+                  <View style={[styles.mediaBadge, { backgroundColor: isDarkMode ? colors.surfaceSecondary : colors.backgroundSecondary }]}>
+                    {selectedMedia.type === 'link' ? (
+                      <Link size={14} color={colors.primary} />
+                    ) : (
+                      <ImageIcon size={14} color={colors.primary} />
+                    )}
+                    <Text style={styles.mediaBadgeText} numberOfLines={1}>
+                      {selectedMedia.type === 'link' ? selectedMedia.uri : `${selectedMedia.type} from ${selectedMedia.source}`}
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={handleClearMedia} style={styles.mediaClearButton}>
+                    <X size={16} color={colors.textTertiary} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.mediaButtons}>
+                <TouchableOpacity
+                  style={styles.mediaButton}
+                  onPress={handleImportGallery}
+                  activeOpacity={0.8}
+                >
+                  <ImageIcon size={18} color={colors.primary} />
+                  <Text style={styles.mediaButtonText}>Import from Gallery</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.mediaButton}
+                  onPress={handlePasteLink}
+                  activeOpacity={0.8}
+                >
+                  <Link size={18} color={colors.primary} />
+                  <Text style={styles.mediaButtonText}>Paste link</Text>
+                </TouchableOpacity>
+
+                {showPasteField && (
+                  <View style={styles.inlineInputRow}>
+                    <TextInput
+                      style={styles.inlineInput}
+                      placeholder="https://..."
+                      placeholderTextColor={colors.textMuted}
+                      value={pasteInput}
+                      onChangeText={setPasteInput}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="url"
+                    />
+                    <TouchableOpacity style={styles.inlineSubmitButton} onPress={handlePasteSubmit}>
+                      <Text style={styles.inlineSubmitText}>Go</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                <View style={styles.socialInputRow}>
+                  <View style={styles.socialInputContainer}>
+                    <Instagram size={16} color={colors.textMuted} />
+                    <TextInput
+                      style={styles.socialInput}
+                      placeholder="Instagram/TikTok link or username"
+                      placeholderTextColor={colors.textMuted}
+                      value={socialInput}
+                      onChangeText={setSocialInput}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.socialContinueButton, !socialInput.trim() && styles.socialContinueDisabled]}
+                    onPress={handleSocialContinue}
+                    activeOpacity={socialInput.trim() ? 0.8 : 1}
+                  >
+                    <Text style={[styles.socialContinueText, !socialInput.trim() && styles.socialContinueTextDisabled]}>
+                      Continue
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            {mediaError ? (
+              <View style={styles.mediaErrorRow}>
+                <AlertCircle size={13} color={colors.error} />
+                <Text style={styles.mediaErrorText}>{mediaError}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* TRAVEL INTENT */}
+          {showTravelIntent && selectedMedia && (
+            <View style={styles.intentSection}>
+              <TouchableOpacity
+                style={styles.intentHeaderRow}
+                onPress={() => setShowTravelIntent(prev => !prev)}
+                activeOpacity={0.8}
+              >
+                <View style={styles.intentHeaderLeft}>
+                  <Zap size={16} color={colors.primary} />
+                  <Text style={styles.intentSectionTitle}>Travel Intent</Text>
+                </View>
+              </TouchableOpacity>
+
+              <View style={styles.intentToggleRow}>
+                <TouchableOpacity
+                  style={[styles.intentToggle, useDefaults && styles.intentToggleActive]}
+                  onPress={() => {
+                    setUseDefaults(true);
+                    setTripIntentDraft(getDefaultIntent(preferences));
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.intentToggleText, useDefaults && styles.intentToggleTextActive]}>
+                    Use my defaults
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.resetButton} onPress={handleResetDefaults} activeOpacity={0.8}>
+                  <RotateCcw size={14} color={colors.textTertiary} />
+                  <Text style={styles.resetButtonText}>Reset</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.intentField}>
+                <Text style={styles.intentLabel}>Destination *</Text>
+                <View style={styles.intentInputContainer}>
+                  <MapPin size={16} color={colors.textMuted} />
+                  <TextInput
+                    style={styles.intentInput}
+                    placeholder="Where to?"
+                    placeholderTextColor={colors.textMuted}
+                    value={tripIntentDraft.destination}
+                    onChangeText={(val) => {
+                      setUseDefaults(false);
+                      setTripIntentDraft(prev => ({ ...prev, destination: val }));
+                    }}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.intentDateRow}>
+                <View style={styles.intentDateField}>
+                  <Text style={styles.intentLabel}>Start date</Text>
+                  <View style={styles.intentInputContainer}>
+                    <Calendar size={14} color={colors.textMuted} />
+                    <TextInput
+                      style={styles.intentInput}
+                      placeholder="e.g. Jul 15"
+                      placeholderTextColor={colors.textMuted}
+                      value={tripIntentDraft.startDate}
+                      onChangeText={(val) => {
+                        setUseDefaults(false);
+                        setTripIntentDraft(prev => ({ ...prev, startDate: val }));
+                      }}
+                    />
+                  </View>
+                </View>
+                <View style={styles.intentDateField}>
+                  <Text style={styles.intentLabel}>End date</Text>
+                  <View style={styles.intentInputContainer}>
+                    <Calendar size={14} color={colors.textMuted} />
+                    <TextInput
+                      style={styles.intentInput}
+                      placeholder="e.g. Jul 22"
+                      placeholderTextColor={colors.textMuted}
+                      value={tripIntentDraft.endDate}
+                      onChangeText={(val) => {
+                        setUseDefaults(false);
+                        setTripIntentDraft(prev => ({ ...prev, endDate: val }));
+                      }}
+                    />
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.intentField}>
+                <Text style={styles.intentLabel}>Travelers</Text>
+                <View style={styles.travelersStepperRow}>
+                  <TouchableOpacity
+                    style={styles.stepperButton}
+                    onPress={() => {
+                      setUseDefaults(false);
+                      setTripIntentDraft(prev => ({ ...prev, travelers: Math.max(1, prev.travelers - 1) }));
+                    }}
+                  >
+                    <Minus size={16} color={colors.text} />
+                  </TouchableOpacity>
+                  <Text style={styles.stepperValue}>{tripIntentDraft.travelers}</Text>
+                  <TouchableOpacity
+                    style={styles.stepperButton}
+                    onPress={() => {
+                      setUseDefaults(false);
+                      setTripIntentDraft(prev => ({ ...prev, travelers: prev.travelers + 1 }));
+                    }}
+                  >
+                    <Plus size={16} color={colors.text} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.intentField}>
+                <Text style={styles.intentLabel}>Budget</Text>
+                <View style={styles.intentInputContainer}>
+                  <DollarSign size={16} color={colors.textMuted} />
+                  <TextInput
+                    style={styles.intentInput}
+                    placeholder="1500"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="numeric"
+                    value={String(tripIntentDraft.budget)}
+                    onChangeText={(val) => {
+                      setUseDefaults(false);
+                      const num = parseInt(val, 10);
+                      setTripIntentDraft(prev => ({ ...prev, budget: isNaN(num) ? 0 : num }));
+                    }}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.intentField}>
+                <Text style={styles.intentLabel}>Vibe</Text>
+                <View style={styles.chipsRow}>
+                  {VIBE_OPTIONS.map(vibe => {
+                    const selected = tripIntentDraft.vibeTags.includes(vibe);
+                    return (
+                      <TouchableOpacity
+                        key={vibe}
+                        style={[styles.chip, selected && styles.chipSelected]}
+                        onPress={() => handleToggleVibe(vibe)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                          {vibe}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.intentField}>
+                <Text style={styles.intentLabel}>Pace</Text>
+                <View style={styles.paceRow}>
+                  {PACE_OPTIONS.map(opt => {
+                    const selected = tripIntentDraft.pace === opt.id;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        style={[styles.paceChip, selected && styles.paceChipSelected]}
+                        onPress={() => {
+                          setUseDefaults(false);
+                          setTripIntentDraft(prev => ({ ...prev, pace: opt.id }));
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.paceChipText, selected && styles.paceChipTextSelected]}>
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <TouchableOpacity
+                style={[
+                  styles.generateButton,
+                  !tripIntentDraft.destination.trim() && styles.generateButtonDisabled,
+                ]}
+                onPress={handleGenerateTrip}
+                activeOpacity={tripIntentDraft.destination.trim() ? 0.8 : 1}
+              >
+                <Sparkles size={18} color="#fff" />
+                <Text style={styles.generateButtonText}>Generate Trip</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* YOUR TRIPS */}
+          <View style={styles.yourTripsSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Your Trips</Text>
+            </View>
+
+            <View style={styles.tabsContainer}>
+              {(['all', 'exploring', 'planned', 'completed'] as FilterTab[]).map((tab) => (
+                <TouchableOpacity
+                  key={tab}
+                  style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
+                  onPress={() => setActiveTab(tab)}
+                >
+                  <Text style={[styles.tabButtonText, activeTab === tab && styles.tabButtonTextActive]}>
+                    {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.tripsSection}>
+              <View style={styles.tripListHeader}>
+                <Text style={styles.tripListTitle}>
+                  {activeTab === 'all' ? 'All Trips' : `${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Trips`}
+                </Text>
+                <Text style={styles.tripCount}>{filteredTrips.length} trips</Text>
+              </View>
+
+              {filteredTrips.length === 0 ? (
+                <EmptyState
+                  title="No trips yet"
+                  message="Start planning your first adventure"
+                  icon="map"
+                />
+              ) : (
+                filteredTrips.map((trip) => renderTripCard(trip))
+              )}
+            </View>
+          </View>
+
+          <View style={styles.trustFooter}>
+            <View style={styles.trustItem}>
+              <AlertCircle size={14} color={colors.textMuted} />
+              <Text style={styles.trustText}>
+                Price estimates updated daily from trusted partners
+              </Text>
+            </View>
+          </View>
+
+          <View style={{ height: 100 }} />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -562,55 +1029,352 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     color: 'rgba(255,255,255,0.9)',
     marginTop: 2,
   },
-  nextActionSection: {
+  createSection: {
     paddingHorizontal: 20,
-    marginBottom: 24,
+    marginBottom: 8,
   },
-  nextActionHeader: {
+  createSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 12,
-  },
-  nextActionTitle: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: colors.primary,
-  },
-  nextActionCard: {
-    borderRadius: 20,
-    overflow: 'hidden',
-  },
-  nextActionGradient: {
-    padding: 20,
-  },
-  nextActionContent: {
-    marginBottom: 16,
-  },
-  nextActionLabel: {
-    fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#fff',
     marginBottom: 6,
   },
-  nextActionSubtext: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.8)',
-    lineHeight: 20,
+  createSectionTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: colors.text,
   },
-  nextActionButton: {
+  createSectionSubtitle: {
+    fontSize: 13,
+    color: colors.textTertiary,
+    marginBottom: 16,
+    lineHeight: 18,
+  },
+  mediaButtons: {
+    gap: 10,
+  },
+  mediaButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  mediaButtonText: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: colors.text,
+  },
+  inlineInputRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  inlineInput: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: colors.text,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  inlineSubmitButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingHorizontal: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  inlineSubmitText: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#fff',
+  },
+  socialInputRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  socialInputContainer: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  socialInput: {
+    flex: 1,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: colors.text,
+  },
+  socialContinueButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  socialContinueDisabled: {
+    backgroundColor: colors.backgroundSecondary,
+  },
+  socialContinueText: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#fff',
+  },
+  socialContinueTextDisabled: {
+    color: colors.textMuted,
+  },
+  mediaPreview: {
+    marginTop: 4,
+  },
+  mediaPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  mediaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+    marginRight: 8,
+  },
+  mediaBadgeText: {
+    fontSize: 13,
+    color: colors.text,
+    flex: 1,
+  },
+  mediaClearButton: {
+    padding: 4,
+  },
+  mediaErrorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  mediaErrorText: {
+    fontSize: 12,
+    color: colors.error,
+  },
+  intentSection: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    marginBottom: 8,
+  },
+  intentHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  intentHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  intentSectionTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: colors.text,
+  },
+  intentToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  intentToggle: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  intentToggleActive: {
+    backgroundColor: colors.text,
+    borderColor: colors.text,
+  },
+  intentToggleText: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: colors.textSecondary,
+  },
+  intentToggleTextActive: {
+    color: colors.textInverse,
+  },
+  resetButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  resetButtonText: {
+    fontSize: 13,
+    color: colors.textTertiary,
+    fontWeight: '500' as const,
+  },
+  intentField: {
+    marginBottom: 14,
+  },
+  intentLabel: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: colors.textSecondary,
+    marginBottom: 8,
+  },
+  intentInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  intentInput: {
+    flex: 1,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: colors.text,
+  },
+  intentDateRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  intentDateField: {
+    flex: 1,
+    marginBottom: 14,
+  },
+  travelersStepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignSelf: 'flex-start',
+  },
+  stepperButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.backgroundSecondary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  stepperValue: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: colors.text,
+    minWidth: 24,
+    textAlign: 'center',
+  },
+  chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  chipSelected: {
+    backgroundColor: colors.text,
+    borderColor: colors.text,
+  },
+  chipText: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: colors.textSecondary,
+  },
+  chipTextSelected: {
+    color: colors.textInverse,
+  },
+  paceRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  paceChip: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+  },
+  paceChipSelected: {
+    backgroundColor: colors.text,
+    borderColor: colors.text,
+  },
+  paceChipText: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: colors.textSecondary,
+  },
+  paceChipTextSelected: {
+    color: colors.textInverse,
+  },
+  generateButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
-    paddingVertical: 14,
-    borderRadius: 12,
     gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 16,
+    marginTop: 8,
   },
-  nextActionButtonText: {
-    fontSize: 15,
+  generateButtonDisabled: {
+    opacity: 0.5,
+  },
+  generateButtonText: {
+    fontSize: 16,
     fontWeight: '700' as const,
-    color: colors.primary,
+    color: '#fff',
+  },
+  yourTripsSection: {
+    paddingTop: 20,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    marginBottom: 14,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: colors.text,
   },
   tabsContainer: {
     flexDirection: 'row',
@@ -641,15 +1405,15 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   tripsSection: {
     paddingHorizontal: 20,
   },
-  sectionHeader: {
+  tripListHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
   },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700' as const,
+  tripListTitle: {
+    fontSize: 16,
+    fontWeight: '600' as const,
     color: colors.text,
   },
   tripCount: {
