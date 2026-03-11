@@ -590,7 +590,7 @@ export default function TripsScreen() {
             </View>
             <TouchableOpacity
               style={styles.addButton}
-              onPress={() => router.push('/(tabs)/(discover)')}
+              onPress={() => router.push('/(tabs)/discover')}
             >
               <Plus size={22} color="#fff" />
             </TouchableOpacity>

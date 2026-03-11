@@ -329,7 +329,7 @@ export default function MapScreen() {
   }, [panelHeight]);
 
   const openFiltersModal = useCallback(() => {
-    router.push('/(tabs)/(map)/filters');
+    router.push('/(tabs)/map/filters');
   }, [router]);
 
   const renderDestinationCard = useCallback((destination: Destination, isSelected: boolean) => (

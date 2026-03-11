@@ -105,18 +105,18 @@ export default function CreatorLandingScreen() {
   };
 
   const handleStartCreating = () => {
-    router.push("/(tabs)/(profile)/creator/upload-trip");
+    router.push("/(tabs)/profile/creator/upload-trip");
   };
 
 
 
   const navigateTo = (screen: string) => {
     if (screen === "mycontent") {
-      router.push("/(tabs)/(profile)/creator/upload-trip");
+      router.push("/(tabs)/profile/creator/upload-trip");
     } else if (screen === "analytics") {
-      router.push("/(tabs)/(profile)/creator/analytics");
+      router.push("/(tabs)/profile/creator/analytics");
     } else if (screen === "earnings") {
-      router.push("/(tabs)/(profile)/creator/earnings");
+      router.push("/(tabs)/profile/creator/earnings");
     }
   };
 

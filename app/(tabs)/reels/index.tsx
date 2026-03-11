@@ -241,7 +241,7 @@ export default function ReelsScreen() {
         {(index === 0 || (currentIndex === index && scrolledBack)) && (
           <TouchableOpacity 
             style={[styles.createButton, { top: insets.top + 12 }]}
-            onPress={() => router.push("/(tabs)/(reels)/create-reel")}
+            onPress={() => router.push("/(tabs)/reels/create-reel")}
           >
             <Plus size={20} color="#fff" />
           </TouchableOpacity>
@@ -249,7 +249,7 @@ export default function ReelsScreen() {
 
         <TouchableOpacity 
           style={[styles.userHeader, { top: insets.top + 16 }]}
-          onPress={() => router.push(`/(tabs)/(social)/${item.user.id}`)}
+          onPress={() => router.push(`/(tabs)/social/${item.user.id}`)}
         >
           <Image source={{ uri: item.user.avatar }} style={styles.userAvatar} />
           <View style={styles.userInfo}>
@@ -282,7 +282,7 @@ export default function ReelsScreen() {
 
           <TouchableOpacity 
             style={styles.actionItem}
-            onPress={() => router.push("/(tabs)/(reels)/reel-comments")}
+            onPress={() => router.push("/(tabs)/reels/reel-comments")}
           >
             <View style={styles.actionIconBg}>
               <MessageCircle size={20} color="#fff" />
@@ -292,7 +292,7 @@ export default function ReelsScreen() {
 
           <TouchableOpacity 
             style={styles.actionItem}
-            onPress={() => router.push("/(tabs)/(reels)/share-reel")}
+            onPress={() => router.push("/(tabs)/reels/share-reel")}
           >
             <View style={styles.actionIconBg}>
               <Send size={18} color="#fff" />
@@ -354,7 +354,7 @@ export default function ReelsScreen() {
 
           <TouchableOpacity 
             style={styles.mentionedSpot}
-            onPress={() => router.push("/(tabs)/(reels)/reel-trip-details")}
+            onPress={() => router.push("/(tabs)/reels/reel-trip-details")}
           >
             <View style={styles.destinationRow}>
               <Text style={styles.destinationLabel}>This destination awaits</Text>

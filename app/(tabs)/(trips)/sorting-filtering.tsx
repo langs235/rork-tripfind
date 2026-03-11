@@ -151,7 +151,7 @@ export default function SortingFilteringScreen() {
 
               <TouchableOpacity 
                 style={[styles.applyButton, { backgroundColor: preset.color }]}
-                onPress={() => router.push('/(tabs)/(discover)')}
+                onPress={() => router.push('/(tabs)/discover')}
               >
                 <Text style={styles.applyButtonText}>Apply Preset</Text>
                 <Edit2 size={14} color="#fff" />
@@ -162,7 +162,7 @@ export default function SortingFilteringScreen() {
       </ScrollView>
 
       <View style={styles.footer}>
-        <TouchableOpacity style={styles.createButton} onPress={() => router.push('/(tabs)/(discover)/filters')}>
+        <TouchableOpacity style={styles.createButton} onPress={() => router.push('/(tabs)/discover/filters')}>
           <Text style={styles.createButtonText}>+ Create Preset</Text>
         </TouchableOpacity>
       </View>

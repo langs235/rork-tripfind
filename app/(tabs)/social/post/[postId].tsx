@@ -558,7 +558,7 @@ export default function PostDetailScreen() {
             <View style={styles.commentsHeader}>
               <TouchableOpacity 
                 style={styles.userInfo}
-                onPress={() => router.push(`/(tabs)/(social)/${post.user.id}`)}
+                onPress={() => router.push(`/(tabs)/social/${post.user.id}`)}
               >
                 <Image source={{ uri: post.user.avatar }} style={styles.headerAvatar} />
                 <View>

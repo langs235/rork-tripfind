@@ -782,7 +782,7 @@ export default function MyTripsScreen() {
             </Text>
             <TouchableOpacity 
               style={styles.exploreButton}
-              onPress={() => router.push('/(tabs)/(discover)')}
+              onPress={() => router.push('/(tabs)/discover')}
             >
               <Compass size={18} color="#fff" />
               <Text style={styles.exploreButtonText}>Discover Trips</Text>

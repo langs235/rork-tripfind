@@ -93,11 +93,11 @@ export default function TripOverviewScreen() {
             </View>
 
             <View style={styles.sidebarNav}>
-              <TouchableOpacity style={styles.navItemActive} onPress={() => router.push('/(tabs)/(discover)')}>
+              <TouchableOpacity style={styles.navItemActive} onPress={() => router.push('/(tabs)/discover')}>
                 <Compass size={20} color="#fff" />
                 <Text style={styles.navTextActive}>Discover</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/(social)/reels')}>
+              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/social/reels')}>
                 <Film size={20} color="#374151" />
                 <Text style={styles.navText}>Reels</Text>
               </TouchableOpacity>
@@ -109,7 +109,7 @@ export default function TripOverviewScreen() {
                 <Bookmark size={20} color="#374151" />
                 <Text style={styles.navText}>Saved</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/(social)/messaging')}>
+              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/social/messaging')}>
                 <MessageCircle size={20} color="#374151" />
                 <Text style={styles.navText}>Messages</Text>
               </TouchableOpacity>

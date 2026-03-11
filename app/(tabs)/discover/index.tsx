@@ -188,7 +188,7 @@ export default function DiscoverScreen() {
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    router.push(`/(tabs)/(discover)/${destination.id}`);
+    router.push(`/(tabs)/discover/${destination.id}`);
   }, [router]);
 
   useEffect(() => {
@@ -237,7 +237,7 @@ export default function DiscoverScreen() {
   }, [likeAnimating, heartScale, heartOpacity, handleSwipeRight]);
 
   const lastTap = useRef<number>(0);
-  const singleTapTimeout = useRef<number | null>(null);
+  const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   
   const handleCardTap = useCallback(() => {
     const now = Date.now();
@@ -298,7 +298,7 @@ export default function DiscoverScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     router.push({
-      pathname: '/(tabs)/(reels)',
+      pathname: '/(tabs)/reels',
       params: { reelId: reel.id }
     });
   }, [router]);
@@ -325,7 +325,7 @@ export default function DiscoverScreen() {
     }
     
     if (mode === 'map') {
-      router.push('/(tabs)/(map)');
+      router.push('/(tabs)/map');
       return;
     }
     
@@ -354,7 +354,7 @@ export default function DiscoverScreen() {
     <TouchableOpacity 
       style={styles.destinationCard}
       activeOpacity={0.95}
-      onPress={() => router.push(`/(tabs)/(discover)/${item.id}`)}
+      onPress={() => router.push(`/(tabs)/discover/${item.id}`)}
     >
       <Image source={{ uri: item.image }} style={styles.cardImage} />
       <LinearGradient
@@ -494,7 +494,7 @@ export default function DiscoverScreen() {
           </View>
           <TouchableOpacity 
             style={styles.seeAllButton}
-            onPress={() => router.push('/(tabs)/(reels)')}
+            onPress={() => router.push('/(tabs)/reels')}
           >
             <Text style={styles.seeAllText}>See All</Text>
             <ChevronRight size={16} color={colors.primary} />
@@ -737,7 +737,7 @@ export default function DiscoverScreen() {
           </View>
           <TouchableOpacity 
             style={styles.filterButton}
-            onPress={() => router.push('/(tabs)/(discover)/filters')}
+            onPress={() => router.push('/(tabs)/discover/filters')}
           >
             <SlidersHorizontal size={18} color={colors.text} />
           </TouchableOpacity>

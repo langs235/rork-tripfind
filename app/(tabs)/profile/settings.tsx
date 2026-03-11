@@ -10,7 +10,7 @@ const SETTINGS_CARDS = [
     description: "Update your profile, email, and password",
     icon: User,
     iconBg: "#6B4EFF",
-    route: "/(tabs)/(profile)/account-settings",
+    route: "/(tabs)/profile/account-settings",
     linkText: "Manage account",
   },
   {
@@ -19,7 +19,7 @@ const SETTINGS_CARDS = [
     description: "Control what notifications you receive",
     icon: Bell,
     iconBg: "#F59E0B",
-    route: "/(tabs)/(profile)/notification-preferences",
+    route: "/(tabs)/profile/notification-preferences",
     linkText: "Configure alerts",
   },
   {
@@ -28,7 +28,7 @@ const SETTINGS_CARDS = [
     description: "Manage your privacy and data settings",
     icon: Shield,
     iconBg: "#10B981",
-    route: "/(tabs)/(profile)/privacy-security",
+    route: "/(tabs)/profile/privacy-security",
     linkText: "Privacy controls",
   },
   {
@@ -37,7 +37,7 @@ const SETTINGS_CARDS = [
     description: "Customize your app experience",
     icon: SettingsIcon,
     iconBg: "#8B5CF6",
-    route: "/(tabs)/(profile)/accessibility",
+    route: "/(tabs)/profile/accessibility",
     linkText: "Personalize app",
   },
   {

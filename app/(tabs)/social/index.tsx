@@ -234,7 +234,7 @@ export default function CommunityFeedScreen() {
     return (
       <Pressable
         style={[styles.card, { height: cardHeight }]}
-        onPress={() => router.push(`/(tabs)/(social)/post/${item.id}`)}
+        onPress={() => router.push(`/(tabs)/social/post/${item.id}`)}
       >
         <Image source={{ uri: item.image }} style={styles.cardImage} />
         <LinearGradient
@@ -259,7 +259,7 @@ export default function CommunityFeedScreen() {
               style={styles.avatarButton}
               onPress={(e) => {
                 e.stopPropagation();
-                router.push(`/(tabs)/(social)/${item.user.id}`);
+                router.push(`/(tabs)/social/${item.user.id}`);
               }}
             >
               <Image source={{ uri: item.user.avatar }} style={styles.cardAvatar} />
@@ -368,7 +368,7 @@ export default function CommunityFeedScreen() {
           </TouchableOpacity>
           <TouchableOpacity 
             style={styles.headerIcon}
-            onPress={() => router.push('/(tabs)/(social)/post/create')}
+            onPress={() => router.push('/(tabs)/social/post/create')}
           >
             <Plus size={22} color="#999" />
           </TouchableOpacity>
@@ -380,7 +380,7 @@ export default function CommunityFeedScreen() {
           </TouchableOpacity>
           <TouchableOpacity 
             style={styles.headerIcon}
-            onPress={() => router.push('/(tabs)/(social)/messaging')}
+            onPress={() => router.push('/(tabs)/social/messaging')}
           >
             <Send size={22} color="#999" />
             <View style={styles.messageBadge}>

@@ -249,17 +249,17 @@ export default function DestinationDetailScreen() {
             </View>
 
             <View style={styles.sidebarNav}>
-              <TouchableOpacity style={styles.navItemActive} onPress={() => router.push('/(tabs)/(discover)')}>
+              <TouchableOpacity style={styles.navItemActive} onPress={() => router.push('/(tabs)/discover')}>
                 <Compass size={20} color="#fff" />
                 <Text style={styles.navTextActive}>Discover</Text>
               </TouchableOpacity>
               
-              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/(reels)')}>
+              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/reels')}>
                 <Film size={20} color="#374151" />
                 <Text style={styles.navText}>Reels</Text>
               </TouchableOpacity>
               
-              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/(map)')}>
+              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/map')}>
                 <MapPin size={20} color="#374151" />
                 <Text style={styles.navText}>Map</Text>
               </TouchableOpacity>
@@ -274,12 +274,12 @@ export default function DestinationDetailScreen() {
                 <Text style={styles.navText}>Saved</Text>
               </TouchableOpacity>
               
-              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/(social)/messaging')}>
+              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/social/messaging')}>
                 <MessageCircle size={20} color="#374151" />
                 <Text style={styles.navText}>Messages</Text>
               </TouchableOpacity>
               
-              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/(profile)')}>
+              <TouchableOpacity style={styles.navItem} onPress={() => router.push('/(tabs)/profile')}>
                 <User size={20} color="#374151" />
                 <Text style={styles.navText}>Profile</Text>
               </TouchableOpacity>
@@ -766,7 +766,7 @@ export default function DestinationDetailScreen() {
                 <TouchableOpacity 
                   key={trip.id} 
                   style={styles.similarTripCard}
-                  onPress={() => router.push(`/(tabs)/(discover)/${trip.id}`)}
+                  onPress={() => router.push(`/(tabs)/discover/${trip.id}`)}
                 >
                   <Image source={{ uri: trip.image }} style={styles.similarTripImage} />
                   <View style={styles.similarTripMatchBadge}>

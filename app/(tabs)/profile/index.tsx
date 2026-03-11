@@ -54,10 +54,10 @@ const fetchUserProfile = async (userId: string | undefined) => {
 };
 
 const MENU_ITEMS = [
-  { id: 'trips', label: 'My Trips', icon: Compass, count: 47, route: '/(tabs)/(profile)/my-trips' },
-  { id: 'reviews', label: 'My Reviews', icon: Star, count: 23, route: '/(tabs)/(profile)/reviews' },
-  { id: 'preferences', label: 'Travel Preferences', icon: Globe, route: '/(tabs)/(profile)/travel-preferences' },
-  { id: 'settings', label: 'Settings', icon: Settings, route: '/(tabs)/(profile)/settings' },
+  { id: 'trips', label: 'My Trips', icon: Compass, count: 47, route: '/(tabs)/profile/my-trips' },
+  { id: 'reviews', label: 'My Reviews', icon: Star, count: 23, route: '/(tabs)/profile/reviews' },
+  { id: 'preferences', label: 'Travel Preferences', icon: Globe, route: '/(tabs)/profile/travel-preferences' },
+  { id: 'settings', label: 'Settings', icon: Settings, route: '/(tabs)/profile/settings' },
 ];
 
 export default function ProfileScreen() {
@@ -78,7 +78,7 @@ export default function ProfileScreen() {
   const [activeTab, setActiveTab] = useState<'trips' | 'reviews' | 'photos' | 'saved'>('trips');
 
   const handleEditProfile = useCallback(() => {
-    router.push("/(tabs)/(profile)/edit-profile");
+    router.push("/(tabs)/profile/edit-profile");
   }, [router]);
 
   const handleShare = useCallback(() => {
@@ -115,7 +115,7 @@ export default function ProfileScreen() {
                 <Moon size={20} color={colors.text} />
               )}
             </TouchableOpacity>
-            <TouchableOpacity style={styles.settingsButton} onPress={() => router.push('/(tabs)/(profile)/settings')}>
+            <TouchableOpacity style={styles.settingsButton} onPress={() => router.push('/(tabs)/profile/settings')}>
               <Settings size={20} color={colors.text} />
             </TouchableOpacity>
           </View>
@@ -195,7 +195,7 @@ export default function ProfileScreen() {
             ))}
             <TouchableOpacity 
               style={styles.editPreferencesButton}
-              onPress={() => router.push('/(tabs)/(profile)/travel-preferences')}
+              onPress={() => router.push('/(tabs)/profile/travel-preferences')}
             >
               <Edit3 size={14} color={colors.primary} />
             </TouchableOpacity>
@@ -241,7 +241,7 @@ export default function ProfileScreen() {
             <Text style={styles.sectionTitle}>Recent Trips</Text>
             <TouchableOpacity 
               style={styles.seeAllButton}
-              onPress={() => router.push('/(tabs)/(profile)/my-trips')}
+              onPress={() => router.push('/(tabs)/profile/my-trips')}
             >
               <Text style={styles.seeAllText}>See All</Text>
               <ChevronRight size={16} color={colors.primary} />
@@ -279,7 +279,7 @@ export default function ProfileScreen() {
               <Text style={styles.placeholderText}>Share your travel experiences{"\n"}and help other travelers</Text>
               <TouchableOpacity 
                 style={styles.placeholderButton}
-                onPress={() => router.push('/(tabs)/(profile)/reviews')}
+                onPress={() => router.push('/(tabs)/profile/reviews')}
               >
                 <Text style={styles.placeholderButtonText}>Write Review</Text>
               </TouchableOpacity>
@@ -297,7 +297,7 @@ export default function ProfileScreen() {
               <Text style={styles.placeholderText}>Capture and share your favorite{"\n"}travel moments</Text>
               <TouchableOpacity 
                 style={styles.placeholderButton}
-                onPress={() => router.push('/(tabs)/(profile)/photos')}
+                onPress={() => router.push('/(tabs)/profile/photos')}
               >
                 <Text style={styles.placeholderButtonText}>View Photos</Text>
               </TouchableOpacity>
@@ -315,7 +315,7 @@ export default function ProfileScreen() {
               <Text style={styles.placeholderText}>Save destinations you want to visit{"\n"}and plan your next trip</Text>
               <TouchableOpacity 
                 style={styles.placeholderButton}
-                onPress={() => router.push('/(tabs)/(discover)')}
+                onPress={() => router.push('/(tabs)/discover')}
               >
                 <Text style={styles.placeholderButtonText}>Explore Destinations</Text>
               </TouchableOpacity>

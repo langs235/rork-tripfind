@@ -159,7 +159,7 @@ export default function MessagingScreen() {
       <TouchableOpacity
         key={conversation.id}
         style={[styles.conversationItem, hasUnread && styles.unreadConversation]}
-        onPress={() => router.push(`/(tabs)/(social)/${conversation.id}`)}
+        onPress={() => router.push(`/(tabs)/social/${conversation.id}`)}
       >
         <View style={styles.avatarContainer}>
           {conversation.isGroup ? (

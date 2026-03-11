@@ -124,11 +124,11 @@ export default function OnboardingCompleteScreen() {
       
       await completeOnboarding();
       console.log('[OnboardingComplete] Onboarding completed, navigating to discover');
-      router.replace('/(tabs)/(discover)');
+      router.replace('/(tabs)/discover');
     } catch (error) {
       console.error('[OnboardingComplete] Error:', error);
       await completeOnboarding();
-      router.replace('/(tabs)/(discover)');
+      router.replace('/(tabs)/discover');
     } finally {
       setIsLoading(false);
     }

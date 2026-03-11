@@ -178,7 +178,7 @@ function RootLayoutNav() {
     } else if (isLoggedIn && !hasCompletedOnboarding && !inOnboardingGroup) {
       router.replace("/(onboarding)/travel-style");
     } else if (isLoggedIn && hasCompletedOnboarding && (inAuthGroup || inOnboardingGroup)) {
-      router.replace("/(tabs)/(discover)");
+      router.replace("/(tabs)/discover");
     }
   }, [isLoggedIn, hasCompletedOnboarding, isLoading, segments]);
 

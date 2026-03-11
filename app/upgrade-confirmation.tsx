@@ -119,12 +119,12 @@ export default function UpgradeConfirmationScreen() {
 
   const handleClose = () => {
     router.dismissAll();
-    router.replace("/(tabs)/(profile)/settings");
+    router.replace("/(tabs)/profile/settings");
   };
 
   const handleExplore = () => {
     router.dismissAll();
-    router.replace("/(tabs)/(discover)");
+    router.replace("/(tabs)/discover");
   };
 
   const handleRetry = () => {

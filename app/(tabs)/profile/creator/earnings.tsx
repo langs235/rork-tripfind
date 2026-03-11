@@ -103,9 +103,9 @@ export default function EarningsScreen() {
 
   const navigateTo = (screen: string) => {
     if (screen === "mycontent") {
-      router.push("/(tabs)/(profile)/creator/upload-trip");
+      router.push("/(tabs)/profile/creator/upload-trip");
     } else if (screen === "analytics") {
-      router.push("/(tabs)/(profile)/creator/analytics");
+      router.push("/(tabs)/profile/creator/analytics");
     }
   };
 
@@ -274,7 +274,7 @@ export default function EarningsScreen() {
             </Text>
             <TouchableOpacity 
               style={styles.ctaButton}
-              onPress={() => router.push("/(tabs)/(profile)/creator/upload-trip")}
+              onPress={() => router.push("/(tabs)/profile/creator/upload-trip")}
             >
               <Text style={styles.ctaButtonText}>Upload New Trip</Text>
               <ChevronRight size={20} color="#7C3AED" />

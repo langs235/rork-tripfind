@@ -160,9 +160,9 @@ export default function AnalyticsScreen() {
 
   const navigateTo = (screen: string) => {
     if (screen === "mycontent") {
-      router.push("/(tabs)/(profile)/creator/upload-trip");
+      router.push("/(tabs)/profile/creator/upload-trip");
     } else if (screen === "earnings") {
-      router.push("/(tabs)/(profile)/creator/earnings");
+      router.push("/(tabs)/profile/creator/earnings");
     }
   };
 

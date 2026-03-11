@@ -99,9 +99,9 @@ export default function UploadTripScreen() {
 
   const navigateTo = (screen: string) => {
     if (screen === "analytics") {
-      router.push("/(tabs)/(profile)/creator/analytics");
+      router.push("/(tabs)/profile/creator/analytics");
     } else if (screen === "earnings") {
-      router.push("/(tabs)/(profile)/creator/earnings");
+      router.push("/(tabs)/profile/creator/earnings");
     }
   };
 

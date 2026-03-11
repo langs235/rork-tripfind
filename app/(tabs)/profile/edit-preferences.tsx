@@ -238,7 +238,7 @@ export default function EditPreferencesScreen() {
         <View style={styles.section}>
           <TouchableOpacity 
             style={styles.advancedButton}
-            onPress={() => router.push('/(tabs)/(profile)/travel-preferences')}
+            onPress={() => router.push('/(tabs)/profile/travel-preferences')}
           >
             <Text style={styles.advancedButtonText}>Advanced Preferences</Text>
             <ChevronRight size={18} color="#6B4EFF" />

@@ -502,7 +502,7 @@ export default function TripPlannerScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.chatBtn}
-            onPress={() => router.push("/(tabs)/(social)/messaging")}
+            onPress={() => router.push("/(tabs)/social/messaging")}
           >
             <MessageCircle size={14} color="#6B7280" />
             <Text style={styles.chatBtnText}>Group Chat</Text>

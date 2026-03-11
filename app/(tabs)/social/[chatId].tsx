@@ -521,7 +521,7 @@ export default function ChatScreen() {
           </View>
 
           <View style={styles.sidebarActions}>
-            <TouchableOpacity style={styles.tripDetailsButton} onPress={() => router.push('/(tabs)/(social)/group-info')}>
+            <TouchableOpacity style={styles.tripDetailsButton} onPress={() => router.push('/(tabs)/social/group-info')}>
               <Text style={styles.tripDetailsButtonText}>Trip Details</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.muteButton}>
@@ -693,7 +693,7 @@ export default function ChatScreen() {
             <View style={styles.inputContainer}>
               <TouchableOpacity
                 style={styles.attachButton}
-                onPress={() => router.push('/(tabs)/(social)/chat-attachments')}
+                onPress={() => router.push('/(tabs)/social/chat-attachments')}
               >
                 <Plus size={22} color="#666" />
               </TouchableOpacity>

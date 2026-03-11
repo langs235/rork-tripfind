@@ -167,7 +167,7 @@ export default function ResetPasswordScreen() {
   };
 
   const handleGoToDiscover = () => {
-    router.replace('/(tabs)/(discover)');
+    router.replace('/(tabs)/discover');
   };
 
   const getPasswordStrength = () => {

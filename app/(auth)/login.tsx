@@ -113,9 +113,9 @@ export default function LoginScreen() {
       if (response.success) {
         console.log('[Login] Login successful, navigating...');
         if (hasCompletedOnboarding) {
-          router.replace('/(tabs)/(discover)');
+          router.replace('/(tabs)/discover');
         } else {
-          router.replace('/(tabs)/(discover)');
+          router.replace('/(tabs)/discover');
         }
       } else {
         console.log('[Login] Login failed:', response.error);
@@ -142,9 +142,9 @@ export default function LoginScreen() {
     
     if (response.success) {
       if (hasCompletedOnboarding) {
-        router.replace('/(tabs)/(discover)');
+        router.replace('/(tabs)/discover');
       } else {
-        router.replace('/(tabs)/(discover)');
+        router.replace('/(tabs)/discover');
       }
     } else {
       setError('Social login failed. Please try again.');

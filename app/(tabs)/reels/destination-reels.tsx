@@ -131,7 +131,7 @@ export default function DestinationReelsScreen() {
           </View>
           <TouchableOpacity 
             style={styles.postButton}
-            onPress={() => router.push("/(tabs)/(reels)/create-reel")}
+            onPress={() => router.push("/(tabs)/reels/create-reel")}
           >
             <Plus size={18} color="#fff" />
             <Text style={styles.postButtonText}>Post Reel</Text>
@@ -177,7 +177,7 @@ export default function DestinationReelsScreen() {
             <TouchableOpacity 
               key={reel.id} 
               style={styles.reelCard}
-              onPress={() => router.push("/(tabs)/(reels)/reel-trip-details")}
+              onPress={() => router.push("/(tabs)/reels/reel-trip-details")}
             >
               <Image source={{ uri: reel.image }} style={styles.reelImage} />
               

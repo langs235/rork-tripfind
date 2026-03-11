@@ -269,7 +269,7 @@ export default function CreatorProfileScreen() {
                 <TouchableOpacity 
                   key={post.id} 
                   style={styles.postItem}
-                  onPress={() => router.push(`/(tabs)/(social)/post/${post.id}`)}
+                  onPress={() => router.push(`/(tabs)/social/post/${post.id}`)}
                 >
                   <Image source={{ uri: post.image }} style={styles.postImage} />
                 </TouchableOpacity>
@@ -321,7 +321,7 @@ export default function CreatorProfileScreen() {
           {creator.privacySettings.allowMessaging ? (
             <TouchableOpacity 
               style={styles.bottomButton}
-              onPress={() => router.push('/(tabs)/(social)/messaging')}
+              onPress={() => router.push('/(tabs)/social/messaging')}
             >
               <MessageCircle size={18} color="#5B4CFF" />
               <Text style={styles.messageButtonText}>Message</Text>
