@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import { X, Calendar, Users, MapPin, DollarSign, Sparkles, Mountain, Save, Trash2, Check, ChevronDown, AlertCircle, Crown, Lock } from "lucide-react-native";
-import { useState, useCallback, useEffect } from "react";
+import { X, Calendar, MapPin, DollarSign, Sparkles, Mountain, Save, Check, AlertCircle, Crown, Lock } from "lucide-react-native";
+import { useState, useEffect } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useUserPreferences } from "@/contexts/UserPreferencesContext";
@@ -37,7 +37,12 @@ export default function FiltersScreen() {
   const [distanceValue, setDistanceValue] = useState(5000);
   const [travelDateStart, setTravelDateStart] = useState('');
   const [travelDateEnd, setTravelDateEnd] = useState('');
+  const [selectedQuickTime, setSelectedQuickTime] = useState<string | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
+
+  const manualDatesSet = travelDateStart.trim().length > 0 && travelDateEnd.trim().length > 0;
+  const durationDisabled = manualDatesSet;
+  const quickTimeDisabled = manualDatesSet;
 
   const vibeCategories = [
     { icon: '🏖️', label: 'Beach', category: 'Beach' },
@@ -77,7 +82,7 @@ export default function FiltersScreen() {
   ];
 
   useEffect(() => {
-    loadPresets();
+    void loadPresets();
   }, []);
 
   const loadPresets = async () => {
@@ -125,6 +130,9 @@ export default function FiltersScreen() {
     console.log('[Filters] Preset saved:', newPreset.name);
   };
 
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _hasChanges = hasChanges;
+
   const applyPreset = (preset: FilterPreset) => {
     setFilters(preset.filters);
     setSelectedVibes(preset.filters.vibes);
@@ -163,7 +171,7 @@ export default function FiltersScreen() {
 
   const applyFiltersMutation = useMutation({
     mutationFn: async () => {
-      const duration = durationOptions.find(d => d.value === selectedDuration);
+      const duration = !durationDisabled ? durationOptions.find(d => d.value === selectedDuration) : undefined;
       const finalFilters: DiscoveryFilters = {
         ...filters,
         vibes: selectedVibes,
@@ -171,14 +179,16 @@ export default function FiltersScreen() {
         durationMin: duration?.min || 1,
         durationMax: duration?.max || 30,
         distanceKm: distanceValue,
-        travelDateStart: travelDateStart || undefined,
-        travelDateEnd: travelDateEnd || undefined,
+        travelDateStart: manualDatesSet ? travelDateStart : undefined,
+        travelDateEnd: manualDatesSet ? travelDateEnd : undefined,
+        quickTimeOption: !manualDatesSet && selectedQuickTime ? selectedQuickTime : undefined,
       };
+      console.log('[Filters] Final payload — manualDates:', manualDatesSet, 'quickTime:', selectedQuickTime, 'duration:', duration?.value ?? 'none');
       return fetchFilteredRecommendations(finalFilters, preferences, getLikedTags, getDislikedTags);
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['filteredRecommendations'], data);
-      queryClient.invalidateQueries({ queryKey: ['personalizedRecommendations'] });
+      void queryClient.invalidateQueries({ queryKey: ['personalizedRecommendations'] });
       console.log('[Filters] Filters applied, results:', data.destinations.length);
       router.back();
     },
@@ -196,12 +206,13 @@ export default function FiltersScreen() {
     setDistanceValue(5000);
     setTravelDateStart('');
     setTravelDateEnd('');
+    setSelectedQuickTime(null);
     setHasChanges(false);
   };
 
   const activeFilterCount = selectedVibes.length + selectedLifestyle.length + 
-    (filters.budgetMax < 10000 ? 1 : 0) + (selectedDuration ? 1 : 0) +
-    (travelDateStart ? 1 : 0) + (travelDateEnd ? 1 : 0);
+    (filters.budgetMax < 10000 ? 1 : 0) + (!durationDisabled && selectedDuration ? 1 : 0) +
+    (travelDateStart ? 1 : 0) + (travelDateEnd ? 1 : 0) + (selectedQuickTime ? 1 : 0);
 
   return (
     <View style={styles.container}>
@@ -371,6 +382,11 @@ export default function FiltersScreen() {
                 value={travelDateStart}
                 onChangeText={(val) => {
                   setTravelDateStart(val);
+                  if (val.trim().length > 0 && travelDateEnd.trim().length > 0) {
+                    setSelectedQuickTime(null);
+                    setSelectedDuration(null);
+                    console.log('[Filters] Manual dates set — cleared quick time & duration');
+                  }
                   setHasChanges(true);
                 }}
               />
@@ -383,51 +399,41 @@ export default function FiltersScreen() {
                 value={travelDateEnd}
                 onChangeText={(val) => {
                   setTravelDateEnd(val);
+                  if (travelDateStart.trim().length > 0 && val.trim().length > 0) {
+                    setSelectedQuickTime(null);
+                    setSelectedDuration(null);
+                    console.log('[Filters] Manual dates set — cleared quick time & duration');
+                  }
                   setHasChanges(true);
                 }}
               />
             </View>
           </View>
-          <View style={styles.quickDateChips}>
+          {quickTimeDisabled && (
+            <Text style={styles.conflictHint}>Quick options disabled — clear manual dates to use these</Text>
+          )}
+          <View style={[styles.quickDateChips, quickTimeDisabled && styles.disabledSection]}>
             {[
               { label: 'This Month', value: 'this-month' },
               { label: 'Next Month', value: 'next-month' },
               { label: 'In 3 Months', value: '3-months' },
               { label: 'Flexible', value: 'flexible' },
             ].map((option) => {
-              const isActive = option.value === 'flexible' 
-                ? (!travelDateStart && !travelDateEnd)
-                : false;
+              const isActive = selectedQuickTime === option.value;
               return (
                 <TouchableOpacity
                   key={option.value}
-                  style={[styles.quickDateOption, isActive && styles.quickDateOptionActive]}
+                  style={[styles.quickDateOption, isActive && styles.quickDateOptionActive, quickTimeDisabled && styles.disabledChip]}
+                  disabled={quickTimeDisabled}
                   onPress={() => {
-                    if (option.value === 'flexible') {
-                      setTravelDateStart('');
-                      setTravelDateEnd('');
-                    } else {
-                      const now = new Date();
-                      let start: Date;
-                      let end: Date;
-                      if (option.value === 'this-month') {
-                        start = now;
-                        end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-                      } else if (option.value === 'next-month') {
-                        start = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-                        end = new Date(now.getFullYear(), now.getMonth() + 2, 0);
-                      } else {
-                        start = new Date(now.getFullYear(), now.getMonth() + 3, 1);
-                        end = new Date(now.getFullYear(), now.getMonth() + 3 + 1, 0);
-                      }
-                      const fmt = (d: Date) => `${d.toLocaleString('en', { month: 'short' })} ${d.getDate()}`;
-                      setTravelDateStart(fmt(start));
-                      setTravelDateEnd(fmt(end));
-                    }
+                    setTravelDateStart('');
+                    setTravelDateEnd('');
+                    setSelectedQuickTime(option.value);
+                    console.log('[Filters] Quick time selected:', option.value, '— cleared manual dates');
                     setHasChanges(true);
                   }}
                 >
-                  <Text style={[styles.quickDateOptionText, isActive && styles.quickDateOptionTextActive]}>
+                  <Text style={[styles.quickDateOptionText, isActive && styles.quickDateOptionTextActive, quickTimeDisabled && styles.disabledText]}>
                     {option.label}
                   </Text>
                 </TouchableOpacity>
@@ -439,24 +445,27 @@ export default function FiltersScreen() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionIconContainer}>
-              <Calendar size={20} color="#3B82F6" />
+              <Calendar size={20} color={durationDisabled ? '#9CA3AF' : '#3B82F6'} />
             </View>
             <View style={styles.sectionTitleContainer}>
-              <Text style={styles.sectionTitle}>Trip Duration</Text>
-              <Text style={styles.sectionSubtitle}>How long do you want to travel?</Text>
+              <Text style={[styles.sectionTitle, durationDisabled && styles.disabledText]}>Trip Duration</Text>
+              <Text style={styles.sectionSubtitle}>
+                {durationDisabled ? 'Disabled — manual dates are set' : 'How long do you want to travel?'}
+              </Text>
             </View>
           </View>
-          <View style={styles.durationButtons}>
+          <View style={[styles.durationButtons, durationDisabled && styles.disabledSection]}>
             {durationOptions.map((option) => (
               <TouchableOpacity 
                 key={option.value}
-                style={[styles.durationButton, selectedDuration === option.value && styles.durationButtonActive]}
+                style={[styles.durationButton, selectedDuration === option.value && !durationDisabled && styles.durationButtonActive, durationDisabled && styles.disabledChip]}
+                disabled={durationDisabled}
                 onPress={() => {
                   setSelectedDuration(option.value);
                   setHasChanges(true);
                 }}
               >
-                <Text style={[styles.durationButtonText, selectedDuration === option.value && styles.durationButtonTextActive]}>
+                <Text style={[styles.durationButtonText, selectedDuration === option.value && !durationDisabled && styles.durationButtonTextActive, durationDisabled && styles.disabledText]}>
                   {option.label}
                 </Text>
               </TouchableOpacity>
@@ -1054,6 +1063,22 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700' as const,
     color: '#fff',
+  },
+  disabledSection: {
+    opacity: 0.45,
+  },
+  disabledChip: {
+    backgroundColor: '#F3F4F6',
+    borderColor: '#E5E7EB',
+  },
+  disabledText: {
+    color: '#9CA3AF',
+  },
+  conflictHint: {
+    fontSize: 11,
+    color: '#9CA3AF',
+    fontStyle: 'italic' as const,
+    marginBottom: 6,
   },
   premiumFeatureBanner: {
     flexDirection: 'row',

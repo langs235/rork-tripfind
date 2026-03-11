@@ -554,6 +554,7 @@ export interface DiscoveryFilters {
   lifestyle: string[];
   travelDateStart?: string;
   travelDateEnd?: string;
+  quickTimeOption?: string;
 }
 
 export const DEFAULT_FILTERS: DiscoveryFilters = {
