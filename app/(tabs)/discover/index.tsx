@@ -293,7 +293,6 @@ export default function DiscoverScreen() {
 
   const styles = useMemo(() => createStyles(colors, isDarkMode, insets), [colors, isDarkMode, insets]);
 
-  const CARD_HEIGHT = SCREEN_HEIGHT - insets.top - insets.bottom - 56 - 16;
 
   const renderBaselineDestinationCard = useCallback(({ item }: { item: Destination }) => {
     const photos = item.images ?? [item.image];
@@ -374,7 +373,7 @@ export default function DiscoverScreen() {
     const currentPhoto = photos[safePhotoIdx] ?? destination.image;
 
     return (
-      <View style={[styles.immersiveCard, { height: CARD_HEIGHT }]}>
+      <View style={styles.immersiveCard}>
         <Image source={{ uri: currentPhoto }} style={styles.immersiveImage} />
 
         {isTop && photos.length > 1 && (
@@ -393,8 +392,8 @@ export default function DiscoverScreen() {
         )}
 
         <LinearGradient
-          colors={['rgba(0,0,0,0.3)', 'transparent', 'transparent', 'rgba(0,0,0,0.75)']}
-          locations={[0, 0.2, 0.45, 1]}
+          colors={['rgba(0,0,0,0.35)', 'transparent', 'transparent', 'rgba(0,0,0,0.85)']}
+          locations={[0, 0.18, 0.38, 1]}
           style={styles.immersiveGradient}
           pointerEvents="none"
         />
@@ -431,17 +430,7 @@ export default function DiscoverScreen() {
           )}
         </View>
 
-        {isTop && (
-          <TouchableOpacity
-            style={styles.infoButton}
-            onPress={() => handleShowInfo(destination)}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <Info size={20} color="#fff" />
-          </TouchableOpacity>
-        )}
-
-        <View style={styles.overlayContent} pointerEvents="box-none">
+        <View style={[styles.overlayContent, { paddingBottom: isTop ? 14 : 20 }]} pointerEvents="box-none">
           <View style={styles.overlayTop}>
             <View style={styles.destinationInfo}>
               <Text style={styles.destinationName}>{destination.name}</Text>
@@ -460,24 +449,75 @@ export default function DiscoverScreen() {
             <Text style={styles.hookText} numberOfLines={1}>{destination.description}</Text>
           )}
 
-          <View style={styles.metaRow}>
+          <View style={styles.cardInfoRow}>
             <View style={styles.metaPill}>
               <DollarSign size={13} color="rgba(255,255,255,0.9)" />
               <Text style={styles.metaPillText}>{destination.priceRange}</Text>
             </View>
-            <View style={styles.metaPill}>
-              <Calendar size={13} color="rgba(255,255,255,0.9)" />
-              <Text style={styles.metaPillText}>{destination.duration}</Text>
-            </View>
-          </View>
-
-          <View style={styles.tagRow}>
-            {destination.tags.slice(0, 4).map((tag, idx) => (
+            {destination.tags.slice(0, 3).map((tag, idx) => (
               <View key={idx} style={styles.tag}>
                 <Text style={styles.tagText}>{tag}</Text>
               </View>
             ))}
           </View>
+
+          {isTop && (
+            <View style={[styles.frostedDockInline, { marginBottom: Math.max(insets.bottom, 8) }]}>
+              <TouchableOpacity
+                style={styles.dockButtonPass}
+                onPress={handleSwipeLeft}
+                activeOpacity={0.7}
+              >
+                <X size={22} color="#FF6B6B" strokeWidth={2.5} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.dockButtonSecondary}
+                onPress={() => {
+                  if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  handleSwipeRight();
+                }}
+                activeOpacity={0.7}
+              >
+                <Bookmark size={19} color="#fff" strokeWidth={2} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.dockButtonSecondary}
+                onPress={() => {
+                  if (currentDestination) {
+                    console.log('[Discover] Info dock button pressed for:', currentDestination.name);
+                    setFullDetailsDestination(currentDestination);
+                    setFullDetailsPhotoIndex(0);
+                    setShowFullDetailsModal(true);
+                    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <Info size={19} color="#fff" strokeWidth={2} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.dockPlanButton}
+                onPress={() => currentDestination && handlePlanTrip(currentDestination)}
+                activeOpacity={0.8}
+              >
+                <ArrowRight size={18} color="#fff" strokeWidth={2.5} />
+                <Text style={styles.dockPlanText}>Plan</Text>
+              </TouchableOpacity>
+
+              <Animated.View style={{ transform: [{ scale: heartScale }] }}>
+                <TouchableOpacity
+                  style={styles.dockButtonLike}
+                  onPress={handleHeartPress}
+                  activeOpacity={0.7}
+                >
+                  <Heart size={22} color="#10B981" strokeWidth={2.5} />
+                </TouchableOpacity>
+              </Animated.View>
+            </View>
+          )}
         </View>
       </View>
     );
@@ -500,11 +540,11 @@ export default function DiscoverScreen() {
           <View style={{ width: 40 }} />
         </View>
 
-        <View style={[styles.cardStack, { height: CARD_HEIGHT - 140 }]}>
+        <View style={styles.cardStack}>
           {nextDestination && nextDestination.id !== currentDestination.id && (
             <Animated.View style={[
               styles.backCard,
-              { height: CARD_HEIGHT - 140, transform: [{ scale: nextCardScale }], opacity: nextCardOpacity },
+              { transform: [{ scale: nextCardScale }], opacity: nextCardOpacity },
             ]}>
               {renderImmersiveCard(nextDestination, false)}
             </Animated.View>
@@ -513,7 +553,6 @@ export default function DiscoverScreen() {
           <Animated.View
             style={[
               styles.frontCard,
-              { height: CARD_HEIGHT - 140 },
               {
                 transform: [
                   { translateX: deckPosition.x },
@@ -524,62 +563,6 @@ export default function DiscoverScreen() {
             ]}
           >
             {renderImmersiveCard(currentDestination, true)}
-          </Animated.View>
-        </View>
-
-        <View style={[styles.frostedDock, { marginBottom: Math.max(insets.bottom, 16) + 8 }]}>
-          <TouchableOpacity
-            style={styles.dockButtonPass}
-            onPress={handleSwipeLeft}
-            activeOpacity={0.7}
-          >
-            <X size={22} color="#FF6B6B" strokeWidth={2.5} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.dockButtonSecondary}
-            onPress={() => {
-              if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              handleSwipeRight();
-            }}
-            activeOpacity={0.7}
-          >
-            <Bookmark size={19} color={colors.primary} strokeWidth={2} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.dockButtonSecondary}
-            onPress={() => {
-              if (currentDestination) {
-                console.log('[Discover] Info dock button pressed for:', currentDestination.name);
-                setFullDetailsDestination(currentDestination);
-                setFullDetailsPhotoIndex(0);
-                setShowFullDetailsModal(true);
-                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }
-            }}
-            activeOpacity={0.7}
-          >
-            <Info size={19} color={colors.primary} strokeWidth={2} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.dockPlanButton}
-            onPress={() => currentDestination && handlePlanTrip(currentDestination)}
-            activeOpacity={0.8}
-          >
-            <ArrowRight size={18} color="#fff" strokeWidth={2.5} />
-            <Text style={styles.dockPlanText}>Plan</Text>
-          </TouchableOpacity>
-
-          <Animated.View style={{ transform: [{ scale: heartScale }] }}>
-            <TouchableOpacity
-              style={styles.dockButtonLike}
-              onPress={handleHeartPress}
-              activeOpacity={0.7}
-            >
-              <Heart size={22} color="#10B981" strokeWidth={2.5} />
-            </TouchableOpacity>
           </Animated.View>
         </View>
       </View>
@@ -1573,13 +1556,15 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
 
   cardStack: {
     flex: 1,
-    marginHorizontal: 12,
+    marginHorizontal: 10,
+    marginBottom: 10,
   },
   backCard: {
     position: 'absolute',
     left: 0,
     right: 0,
     top: 4,
+    bottom: 0,
     borderRadius: 24,
     overflow: 'hidden',
   },
@@ -1588,6 +1573,7 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     left: 0,
     right: 0,
     top: 0,
+    bottom: 0,
     borderRadius: 24,
     overflow: 'hidden',
     shadowColor: '#000',
@@ -1609,6 +1595,7 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
   },
   immersiveGradient: {
     ...StyleSheet.absoluteFillObject,
+    zIndex: 1,
   },
 
   photoTapZones: {
@@ -1723,26 +1710,21 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     fontWeight: '700' as const,
     color: '#fff',
   },
-  infoButton: {
-    position: 'absolute',
-    top: 28,
-    right: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 12,
-  },
+
 
   overlayContent: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingBottom: 20,
+  },
+  cardInfoRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 14,
   },
   overlayTop: {
     flexDirection: 'row',
@@ -1791,13 +1773,25 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
   hookText: {
     fontSize: 14,
     color: 'rgba(255,255,255,0.8)',
-    marginBottom: 10,
+    marginBottom: 8,
     fontStyle: 'italic' as const,
   },
   metaRow: {
     flexDirection: 'row',
     gap: 10,
     marginBottom: 10,
+  },
+  frostedDockInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.4)',
+    borderRadius: 28,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
   },
   metaPill: {
     flexDirection: 'row',
@@ -1817,6 +1811,7 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
+    marginBottom: 10,
   },
   tag: {
     backgroundColor: 'rgba(255,255,255,0.18)',
@@ -1850,24 +1845,24 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
   },
   dockButtonPass: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: isDarkMode ? 'rgba(255,107,107,0.12)' : 'rgba(255,107,107,0.08)',
+    backgroundColor: 'rgba(255,107,107,0.15)',
     borderWidth: 1.5,
-    borderColor: isDarkMode ? 'rgba(255,107,107,0.25)' : 'rgba(255,107,107,0.2)',
+    borderColor: 'rgba(255,107,107,0.3)',
   },
   dockButtonSecondary: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.03)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1,
-    borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+    borderColor: 'rgba(255,255,255,0.2)',
   },
   dockPlanButton: {
     flexDirection: 'row',
@@ -1891,14 +1886,14 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     letterSpacing: 0.3,
   },
   dockButtonLike: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: isDarkMode ? 'rgba(16,185,129,0.12)' : 'rgba(16,185,129,0.08)',
+    backgroundColor: 'rgba(16,185,129,0.15)',
     borderWidth: 1.5,
-    borderColor: isDarkMode ? 'rgba(16,185,129,0.25)' : 'rgba(16,185,129,0.2)',
+    borderColor: 'rgba(16,185,129,0.3)',
   },
 
   infoModalOverlay: {
