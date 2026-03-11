@@ -110,6 +110,8 @@ export default function DiscoverScreen() {
   const heartScale = useRef(new Animated.Value(1)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
   const swipeGestureActive = useRef(false);
+  const swipeRightRef = useRef<() => void>(() => {});
+  const swipeLeftRef = useRef<() => void>(() => {});
 
   const deckRotation = deckPosition.x.interpolate({
     inputRange: [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
@@ -161,10 +163,10 @@ export default function DiscoverScreen() {
         swipeGestureActive.current = false;
         if (gestureState.dx > SWIPE_THRESHOLD) {
           console.log('[Discover] Swipe right detected');
-          handleSwipeRight();
+          swipeRightRef.current();
         } else if (gestureState.dx < -SWIPE_THRESHOLD) {
           console.log('[Discover] Swipe left detected');
-          handleSwipeLeft();
+          swipeLeftRef.current();
         } else {
           Animated.spring(deckPosition, {
             toValue: { x: 0, y: 0 },
@@ -189,7 +191,13 @@ export default function DiscoverScreen() {
   const advanceDeck = useCallback(() => {
     deckPosition.setValue({ x: 0, y: 0 });
     setCurrentPhotoIndex(0);
-    setCurrentDeckIndex(prev => destinations.length > 0 ? (prev + 1) % destinations.length : 0);
+    setCurrentDeckIndex(prev => {
+      const len = destinations.length;
+      if (len === 0) return 0;
+      const next = prev + 1;
+      return next >= len ? 0 : next;
+    });
+    console.log('[Discover] Deck advanced to next card');
   }, [deckPosition, destinations.length]);
 
   const handleSwipeRight = useCallback(() => {
@@ -200,7 +208,7 @@ export default function DiscoverScreen() {
       toValue: { x: SCREEN_WIDTH + 100, y: 0 },
       duration: 300,
       useNativeDriver: false,
-    }).start(advanceDeck);
+    }).start(() => advanceDeck());
     console.log('[Discover] Swiped right - saved');
   }, [deckPosition, advanceDeck]);
 
@@ -212,9 +220,14 @@ export default function DiscoverScreen() {
       toValue: { x: -SCREEN_WIDTH - 100, y: 0 },
       duration: 300,
       useNativeDriver: false,
-    }).start(advanceDeck);
+    }).start(() => advanceDeck());
     console.log('[Discover] Swiped left - passed');
   }, [deckPosition, advanceDeck]);
+
+  useEffect(() => {
+    swipeRightRef.current = handleSwipeRight;
+    swipeLeftRef.current = handleSwipeLeft;
+  }, [handleSwipeRight, handleSwipeLeft]);
 
   const handleHeartPress = useCallback(() => {
     if (Platform.OS !== 'web') {

@@ -552,6 +552,8 @@ export interface DiscoveryFilters {
   vibes: string[];
   distanceKm: number;
   lifestyle: string[];
+  travelDateStart?: string;
+  travelDateEnd?: string;
 }
 
 export const DEFAULT_FILTERS: DiscoveryFilters = {
@@ -562,6 +564,8 @@ export const DEFAULT_FILTERS: DiscoveryFilters = {
   vibes: [],
   distanceKm: 20000,
   lifestyle: [],
+  travelDateStart: '',
+  travelDateEnd: '',
 };
 
 export async function fetchFilteredRecommendations(

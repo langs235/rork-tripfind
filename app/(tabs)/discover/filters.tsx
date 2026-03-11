@@ -35,6 +35,8 @@ export default function FiltersScreen() {
   const [selectedLifestyle, setSelectedLifestyle] = useState<string[]>([]);
   const [selectedDuration, setSelectedDuration] = useState<string | null>('4-7');
   const [distanceValue, setDistanceValue] = useState(5000);
+  const [travelDateStart, setTravelDateStart] = useState('');
+  const [travelDateEnd, setTravelDateEnd] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
 
   const vibeCategories = [
@@ -128,6 +130,8 @@ export default function FiltersScreen() {
     setSelectedVibes(preset.filters.vibes);
     setSelectedLifestyle(preset.filters.lifestyle);
     setDistanceValue(preset.filters.distanceKm);
+    setTravelDateStart(preset.filters.travelDateStart ?? '');
+    setTravelDateEnd(preset.filters.travelDateEnd ?? '');
     
     const duration = durationOptions.find(
       d => d.min === preset.filters.durationMin && d.max === preset.filters.durationMax
@@ -167,6 +171,8 @@ export default function FiltersScreen() {
         durationMin: duration?.min || 1,
         durationMax: duration?.max || 30,
         distanceKm: distanceValue,
+        travelDateStart: travelDateStart || undefined,
+        travelDateEnd: travelDateEnd || undefined,
       };
       return fetchFilteredRecommendations(finalFilters, preferences, getLikedTags, getDislikedTags);
     },
@@ -188,11 +194,14 @@ export default function FiltersScreen() {
     setSelectedLifestyle([]);
     setSelectedDuration('4-7');
     setDistanceValue(5000);
+    setTravelDateStart('');
+    setTravelDateEnd('');
     setHasChanges(false);
   };
 
   const activeFilterCount = selectedVibes.length + selectedLifestyle.length + 
-    (filters.budgetMax < 10000 ? 1 : 0) + (selectedDuration ? 1 : 0);
+    (filters.budgetMax < 10000 ? 1 : 0) + (selectedDuration ? 1 : 0) +
+    (travelDateStart ? 1 : 0) + (travelDateEnd ? 1 : 0);
 
   return (
     <View style={styles.container}>
@@ -267,6 +276,22 @@ export default function FiltersScreen() {
                   </TouchableOpacity>
                 </View>
               )}
+              {travelDateStart ? (
+                <View style={[styles.activeFilterChip, { borderColor: '#F59E0B' }]}>
+                  <Text style={styles.activeFilterText}>From: {travelDateStart}</Text>
+                  <TouchableOpacity onPress={() => { setTravelDateStart(''); setHasChanges(true); }}>
+                    <X size={14} color="#6B7280" />
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+              {travelDateEnd ? (
+                <View style={[styles.activeFilterChip, { borderColor: '#F59E0B' }]}>
+                  <Text style={styles.activeFilterText}>To: {travelDateEnd}</Text>
+                  <TouchableOpacity onPress={() => { setTravelDateEnd(''); setHasChanges(true); }}>
+                    <X size={14} color="#6B7280" />
+                  </TouchableOpacity>
+                </View>
+              ) : null}
             </View>
           </View>
         )}
@@ -324,6 +349,90 @@ export default function FiltersScreen() {
                 </Text>
               </TouchableOpacity>
             ))}
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionIconContainer}>
+              <Calendar size={20} color="#F59E0B" />
+            </View>
+            <View style={styles.sectionTitleContainer}>
+              <Text style={styles.sectionTitle}>Travel Dates</Text>
+              <Text style={styles.sectionSubtitle}>When do you want to travel?</Text>
+            </View>
+          </View>
+          <View style={styles.dateInputsRow}>
+            <View style={styles.dateInputGroup}>
+              <Text style={styles.inputLabel}>Start Date</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Jun 15"
+                value={travelDateStart}
+                onChangeText={(val) => {
+                  setTravelDateStart(val);
+                  setHasChanges(true);
+                }}
+              />
+            </View>
+            <View style={styles.dateInputGroup}>
+              <Text style={styles.inputLabel}>End Date</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Jun 22"
+                value={travelDateEnd}
+                onChangeText={(val) => {
+                  setTravelDateEnd(val);
+                  setHasChanges(true);
+                }}
+              />
+            </View>
+          </View>
+          <View style={styles.quickDateChips}>
+            {[
+              { label: 'This Month', value: 'this-month' },
+              { label: 'Next Month', value: 'next-month' },
+              { label: 'In 3 Months', value: '3-months' },
+              { label: 'Flexible', value: 'flexible' },
+            ].map((option) => {
+              const isActive = option.value === 'flexible' 
+                ? (!travelDateStart && !travelDateEnd)
+                : false;
+              return (
+                <TouchableOpacity
+                  key={option.value}
+                  style={[styles.quickDateOption, isActive && styles.quickDateOptionActive]}
+                  onPress={() => {
+                    if (option.value === 'flexible') {
+                      setTravelDateStart('');
+                      setTravelDateEnd('');
+                    } else {
+                      const now = new Date();
+                      let start: Date;
+                      let end: Date;
+                      if (option.value === 'this-month') {
+                        start = now;
+                        end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+                      } else if (option.value === 'next-month') {
+                        start = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+                        end = new Date(now.getFullYear(), now.getMonth() + 2, 0);
+                      } else {
+                        start = new Date(now.getFullYear(), now.getMonth() + 3, 1);
+                        end = new Date(now.getFullYear(), now.getMonth() + 3 + 1, 0);
+                      }
+                      const fmt = (d: Date) => `${d.toLocaleString('en', { month: 'short' })} ${d.getDate()}`;
+                      setTravelDateStart(fmt(start));
+                      setTravelDateEnd(fmt(end));
+                    }
+                    setHasChanges(true);
+                  }}
+                >
+                  <Text style={[styles.quickDateOptionText, isActive && styles.quickDateOptionTextActive]}>
+                    {option.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
@@ -977,5 +1086,40 @@ const styles = StyleSheet.create({
   premiumBannerSubtitle: {
     fontSize: 12,
     color: '#B45309',
+  },
+  dateInputsRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 12,
+  },
+  dateInputGroup: {
+    flex: 1,
+  },
+  quickDateChips: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  quickDateOption: {
+    flex: 1,
+    minWidth: '22%',
+    backgroundColor: '#F9FAFB',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    paddingVertical: 8,
+    alignItems: 'center',
+  },
+  quickDateOptionActive: {
+    backgroundColor: '#F59E0B',
+    borderColor: '#F59E0B',
+  },
+  quickDateOptionText: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: '#374151',
+  },
+  quickDateOptionTextActive: {
+    color: '#fff',
   },
 });
