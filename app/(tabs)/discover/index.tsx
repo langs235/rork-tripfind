@@ -1733,7 +1733,7 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     backgroundColor: 'rgba(0,0,0,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 5,
+    zIndex: 12,
   },
 
   overlayContent: {
