@@ -3,6 +3,7 @@ export interface Destination {
   name: string;
   country: string;
   image: string;
+  images?: string[];
   rating: number;
   priceRange: string;
   duration: string;
