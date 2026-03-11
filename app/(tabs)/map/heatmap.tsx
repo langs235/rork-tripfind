@@ -111,12 +111,12 @@ const MOCK_TRIPS: Trip[] = [
 const VIBE_OPTIONS = ['Adventure', 'Relaxing', 'Cultural'];
 
 export default function MapHeatmapScreen() {
-  const router = useRouter();
+  const _router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVibes, setSelectedVibes] = useState<string[]>(['Adventure']);
-  const [budgetRange, setBudgetRange] = useState<[number, number]>([50, 300]);
+  const [budgetRange, _setBudgetRange] = useState<[number, number]>([50, 300]);
   const [showDurationDropdown, setShowDurationDropdown] = useState(false);
-  const [selectedDuration, setSelectedDuration] = useState('Any duration');
+  const [selectedDuration, _setSelectedDuration] = useState('Any duration');
   const [viewMode, setViewMode] = useState<'map' | 'list' | 'grid'>('map');
 
   const toggleVibe = useCallback((vibe: string) => {
@@ -258,7 +258,7 @@ export default function MapHeatmapScreen() {
   const getMarkerPosition = (lat: number, lng: number) => {
     const x = ((lng + 180) / 360) * 100;
     const y = ((90 - lat) / 180) * 100;
-    return { left: `${x}%`, top: `${y}%` };
+    return { left: `${x}%` as const, top: `${y}%` as const };
   };
 
   const getBudgetColor = (price: string) => {
