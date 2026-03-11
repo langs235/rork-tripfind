@@ -2,7 +2,7 @@ import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, 
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
-import { Heart, Bookmark, MapPin, Calendar, DollarSign, Star, Sparkles, TrendingUp, X, Info, ArrowRight, Search, Clock, ChevronLeft, Users, ChevronDown, Filter, Globe, Compass, Mountain, Utensils, Palette, Waves, TreePine } from "lucide-react-native";
+import { Heart, Bookmark, MapPin, Calendar, DollarSign, Star, Sparkles, TrendingUp, X, Info, ArrowRight, Search, Clock, ChevronLeft, Users, ChevronDown, Filter, Globe, Compass, Mountain, Utensils, Palette, Waves, TreePine, SlidersHorizontal } from "lucide-react-native";
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { useQuery } from '@tanstack/react-query';
 import { discoverApi } from '@/api/discover';
@@ -651,16 +651,26 @@ export default function DiscoverScreen() {
       </View>
 
       <View style={styles.searchRow}>
-        <View style={styles.searchBar}>
-          <Search size={18} color={colors.textMuted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search destinations, vibes..."
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            testID="discover-search"
-          />
+        <View style={styles.searchBarRow}>
+          <View style={styles.searchBar}>
+            <Search size={18} color={colors.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search destinations, vibes..."
+              placeholderTextColor={colors.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              testID="discover-search"
+            />
+          </View>
+          <TouchableOpacity
+            style={styles.filtersButton}
+            onPress={() => router.push('/(tabs)/discover/filters')}
+            activeOpacity={0.7}
+            testID="discover-filters-button"
+          >
+            <SlidersHorizontal size={18} color={colors.primary} />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -1197,7 +1207,13 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     paddingHorizontal: 20,
     marginBottom: 8,
   },
+  searchBarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: isDarkMode ? colors.surface : '#fff',
@@ -1207,6 +1223,16 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     borderWidth: 1,
     borderColor: isDarkMode ? colors.border : '#EEECEB',
     gap: 10,
+  },
+  filtersButton: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
   },
   searchInput: {
     flex: 1,
