@@ -392,8 +392,8 @@ export default function DiscoverScreen() {
         )}
 
         <LinearGradient
-          colors={['rgba(0,0,0,0.35)', 'transparent', 'transparent', 'rgba(0,0,0,0.85)']}
-          locations={[0, 0.18, 0.38, 1]}
+          colors={['transparent', 'transparent', 'rgba(0,0,0,0.55)']}
+          locations={[0, 0.5, 1]}
           style={styles.immersiveGradient}
           pointerEvents="none"
         />
@@ -430,17 +430,34 @@ export default function DiscoverScreen() {
           )}
         </View>
 
-        <View style={[styles.overlayContent, { paddingBottom: isTop ? 14 : 20 }]} pointerEvents="box-none">
-          <View style={styles.overlayTop}>
-            <View style={styles.destinationInfo}>
-              <Text style={styles.destinationName}>{destination.name}</Text>
-              <View style={styles.locationRow}>
-                <MapPin size={14} color="rgba(255,255,255,0.85)" />
-                <Text style={styles.countryText}>{destination.country}</Text>
-                <View style={styles.ratingPill}>
-                  <Star size={12} color="#FBBF24" fill="#FBBF24" />
-                  <Text style={styles.ratingText}>{destination.rating}</Text>
-                </View>
+        {isTop && (
+          <TouchableOpacity
+            style={styles.cardInfoButton}
+            onPress={() => {
+              if (currentDestination) {
+                console.log('[Discover] Info button pressed for:', currentDestination.name);
+                setFullDetailsDestination(currentDestination);
+                setFullDetailsPhotoIndex(0);
+                setShowFullDetailsModal(true);
+                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }
+            }}
+            activeOpacity={0.7}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Info size={20} color="#fff" strokeWidth={2} />
+          </TouchableOpacity>
+        )}
+
+        <View style={[styles.overlayContent, { paddingBottom: isTop ? 0 : 20 }]} pointerEvents="box-none">
+          <View style={styles.destinationInfo}>
+            <Text style={styles.destinationName}>{destination.name}</Text>
+            <View style={styles.locationRow}>
+              <MapPin size={14} color="rgba(255,255,255,0.85)" />
+              <Text style={styles.countryText}>{destination.country}</Text>
+              <View style={styles.ratingPill}>
+                <Star size={12} color="#FBBF24" fill="#FBBF24" />
+                <Text style={styles.ratingText}>{destination.rating}</Text>
               </View>
             </View>
           </View>
@@ -454,7 +471,7 @@ export default function DiscoverScreen() {
               <DollarSign size={13} color="rgba(255,255,255,0.9)" />
               <Text style={styles.metaPillText}>{destination.priceRange}</Text>
             </View>
-            {destination.tags.slice(0, 3).map((tag, idx) => (
+            {destination.tags.slice(0, 2).map((tag, idx) => (
               <View key={idx} style={styles.tag}>
                 <Text style={styles.tagText}>{tag}</Text>
               </View>
@@ -462,7 +479,7 @@ export default function DiscoverScreen() {
           </View>
 
           {isTop && (
-            <View style={[styles.frostedDockInline, { marginBottom: Math.max(insets.bottom, 8) }]}>
+            <View style={[styles.bottomActions, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
               <TouchableOpacity
                 style={styles.dockButtonPass}
                 onPress={handleSwipeLeft}
@@ -480,22 +497,6 @@ export default function DiscoverScreen() {
                 activeOpacity={0.7}
               >
                 <Bookmark size={19} color="#fff" strokeWidth={2} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.dockButtonSecondary}
-                onPress={() => {
-                  if (currentDestination) {
-                    console.log('[Discover] Info dock button pressed for:', currentDestination.name);
-                    setFullDetailsDestination(currentDestination);
-                    setFullDetailsPhotoIndex(0);
-                    setShowFullDetailsModal(true);
-                    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  }
-                }}
-                activeOpacity={0.7}
-              >
-                <Info size={19} color="#fff" strokeWidth={2} />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -525,16 +526,20 @@ export default function DiscoverScreen() {
 
   const renderTinderMode = () => {
     if (!currentDestination) return null;
+    const bgPhoto = (currentDestination.images ?? [currentDestination.image])[0];
 
     return (
       <View style={styles.tinderContainer}>
+        <Image source={{ uri: bgPhoto }} style={styles.tinderBgImage} blurRadius={40} />
+        <View style={styles.tinderBgOverlay} />
+
         <View style={[styles.tinderHeader, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity
             style={styles.tinderBackButton}
             onPress={handleExitTinderMode}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <ChevronLeft size={24} color={colors.text} />
+            <ChevronLeft size={24} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.tinderHeaderTitle}>Swipe Destinations</Text>
           <View style={{ width: 40 }} />
@@ -1528,30 +1533,41 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
   tinderContainer: {
     flex: 1,
   },
+  tinderBgImage: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+    opacity: 0.35,
+  },
+  tinderBgOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: isDarkMode ? 'rgba(10,10,12,0.55)' : 'rgba(20,20,30,0.3)',
+  },
   tinderHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 8,
+    zIndex: 10,
   },
   tinderBackButton: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    backgroundColor: 'rgba(0,0,0,0.25)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
   },
   tinderHeaderTitle: {
     fontSize: 17,
     fontWeight: '700' as const,
-    color: colors.text,
+    color: '#fff',
+    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
 
   cardStack: {
@@ -1596,6 +1612,20 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
   immersiveGradient: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1,
+  },
+  cardInfoButton: {
+    position: 'absolute',
+    top: 28,
+    right: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    zIndex: 12,
   },
 
   photoTapZones: {
@@ -1718,19 +1748,20 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     left: 0,
     right: 0,
     paddingHorizontal: 18,
-    paddingBottom: 20,
+    zIndex: 5,
   },
   cardInfoRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    marginBottom: 14,
+    marginBottom: 10,
   },
-  overlayTop: {
+  bottomActions: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginBottom: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    paddingTop: 8,
   },
   destinationInfo: {
     flex: 1,
@@ -1781,18 +1812,7 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     gap: 10,
     marginBottom: 10,
   },
-  frostedDockInline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    borderRadius: 28,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
+
   metaPill: {
     flexDirection: 'row',
     alignItems: 'center',
