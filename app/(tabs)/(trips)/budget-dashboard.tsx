@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   StyleSheet,
   Text,
@@ -6,8 +6,10 @@ import {
   ScrollView,
   TouchableOpacity,
   Dimensions,
+  Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import PremiumPrompt from "@/components/PremiumPrompt";
 import {
   Wallet,
@@ -16,8 +18,6 @@ import {
   Calendar,
   Download,
   RotateCcw,
-  ChevronLeft,
-  ChevronRight,
   Home,
   Utensils,
   Ticket,
@@ -31,7 +31,7 @@ import {
   Lock,
 } from "lucide-react-native";
 
-const { width } = Dimensions.get("window");
+const { width: _width } = Dimensions.get("window");
 
 interface BudgetCategory {
   id: string;
@@ -128,10 +128,41 @@ const REMAINING = TOTAL_BUDGET - TOTAL_SPENT;
 const DAILY_AVERAGE = 343;
 
 export default function BudgetDashboardScreen() {
-  const router = useRouter();
-  const [currentPage, setCurrentPage] = useState(4);
-  const totalPages = 5;
+  const _router = useRouter();
+  const [_currentPage, _setCurrentPage] = useState(4);
+  const _totalPages = 5;
   const [showPremiumPrompt, setShowPremiumPrompt] = useState(false);
+  const [_budgetAllocations, setBudgetAllocations] = useState<Record<string, number>>({
+    '1': 800, '2': 600, '3': 400, '4': 300, '5': 300,
+  });
+
+  const handleExport = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Export Budget', 'Your budget report will be exported as PDF.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Export', onPress: () => console.log('Budget exported') },
+    ]);
+  }, []);
+
+  const handleSaveChanges = useCallback(() => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert('Saved', 'Budget changes saved successfully!');
+    console.log('Budget changes saved');
+  }, []);
+
+  const handleResetDefaults = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Alert.alert('Reset Budget', 'Reset all allocations to default values?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Reset',
+        onPress: () => {
+          setBudgetAllocations({ '1': 800, '2': 600, '3': 400, '4': 300, '5': 300 });
+          console.log('Budget reset to defaults');
+        },
+      },
+    ]);
+  }, []);
 
   const getInsightIcon = (type: string) => {
     switch (type) {
@@ -280,11 +311,11 @@ export default function BudgetDashboardScreen() {
           </Text>
         </View>
         <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.headerBtn}>
+          <TouchableOpacity style={styles.headerBtn} onPress={handleExport}>
             <Download size={18} color="#6B7280" />
             <Text style={styles.headerBtnText}>Export</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.saveChangesBtn}>
+          <TouchableOpacity style={styles.saveChangesBtn} onPress={handleSaveChanges}>
             <Text style={styles.saveChangesText}>Save Changes</Text>
           </TouchableOpacity>
         </View>
@@ -345,7 +376,7 @@ export default function BudgetDashboardScreen() {
         <View style={styles.allocationsCard}>
           <View style={styles.allocationsHeader}>
             <Text style={styles.chartTitle}>Adjust Budget Allocations</Text>
-            <TouchableOpacity style={styles.resetBtn}>
+            <TouchableOpacity style={styles.resetBtn} onPress={handleResetDefaults}>
               <RotateCcw size={14} color="#3B82F6" />
               <Text style={styles.resetBtnText}>Reset to defaults</Text>
             </TouchableOpacity>

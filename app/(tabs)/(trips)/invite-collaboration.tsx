@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   StyleSheet,
   Text,
@@ -8,8 +8,13 @@ import {
   TextInput,
   Image,
   Switch,
+  Alert,
+  Share,
+  Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
+
 import {
   ChevronLeft,
   ChevronDown,
@@ -25,9 +30,7 @@ import {
   Download,
   Share2,
   Users,
-  Heart,
-  Check,
-  Clock,
+
 } from "lucide-react-native";
 
 interface SuggestedFriend {
@@ -104,11 +107,84 @@ export default function InviteCollaborationScreen() {
   const [email, setEmail] = useState("");
   const [personalMessage, setPersonalMessage] = useState("");
   const [autoApprove, setAutoApprove] = useState(true);
-  const [tripVisibility, setTripVisibility] = useState("Friends only");
+  const [tripVisibility, _setTripVisibility] = useState("Friends only");
   const [sendReminders, setSendReminders] = useState(false);
   const [suggestedFriends, setSuggestedFriends] = useState(SUGGESTED_FRIENDS);
 
   const shareableLink = "tripfind.com/trip/tokyo-adventure-abc1";
+
+  const handleCopyLink = useCallback(async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Copied!', 'Trip link copied to clipboard');
+    console.log('Link copied:', shareableLink);
+  }, [shareableLink]);
+
+  const handleSocialShare = useCallback(async (platform: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      if (Platform.OS === 'web') {
+        Alert.alert('Share', `Sharing to ${platform} - link copied!`);
+      } else {
+        await Share.share({
+          title: 'Tokyo Adventure - TripFind',
+          message: `Check out my trip to Tokyo on TripFind! ${shareableLink}`,
+        });
+      }
+    } catch {
+      console.log('Share error');
+    }
+  }, [shareableLink]);
+
+  const handleSendInvitations = useCallback(() => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (!email.trim()) {
+      Alert.alert('Error', 'Please enter at least one email or phone number');
+      return;
+    }
+    Alert.alert('Invitations Sent!', `Invitations sent to: ${email}`);
+    setEmail('');
+    setPersonalMessage('');
+    console.log('Invitations sent to:', email);
+  }, [email]);
+
+  const handleQRDownload = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Download QR', 'QR code saved to your photos!');
+    console.log('QR code downloaded');
+  }, []);
+
+  const handleQRShare = useCallback(async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      if (Platform.OS === 'web') {
+        Alert.alert('Share', 'QR code sharing link copied!');
+      } else {
+        await Share.share({
+          title: 'Tokyo Adventure QR Code',
+          message: `Scan this QR code to join my trip! ${shareableLink}`,
+        });
+      }
+    } catch {
+      console.log('QR share error');
+    }
+  }, [shareableLink]);
+
+  const handlePreview = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Preview', 'This is how your trip invitation will look to invitees.');
+  }, []);
+
+  const handleSaveDraft = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Draft Saved', 'Your invitation draft has been saved.');
+    console.log('Draft saved');
+  }, []);
+
+  const handleSendAll = useCallback(() => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert('All Sent!', 'All invitations have been sent successfully.');
+    console.log('All invitations sent');
+  }, []);
 
   const handleInviteFriend = (friendId: string) => {
     setSuggestedFriends((prev) =>
@@ -159,7 +235,7 @@ export default function InviteCollaborationScreen() {
           </View>
         </View>
         <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.previewBtn}>
+          <TouchableOpacity style={styles.previewBtn} onPress={handlePreview}>
             <Eye size={16} color="#6B7280" />
             <Text style={styles.previewBtnText}>Preview</Text>
           </TouchableOpacity>
@@ -217,21 +293,21 @@ export default function InviteCollaborationScreen() {
                 Let your followers know about your amazing trip plans
               </Text>
               <View style={styles.socialButtons}>
-                <TouchableOpacity style={[styles.socialBtn, styles.instagramBtn]}>
+                <TouchableOpacity style={[styles.socialBtn, styles.instagramBtn]} onPress={() => handleSocialShare('Instagram')}>
                   <Instagram size={18} color="#fff" />
                   <Text style={styles.socialBtnText}>Instagram Story</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.socialBtn, styles.facebookBtn]}>
+                <TouchableOpacity style={[styles.socialBtn, styles.facebookBtn]} onPress={() => handleSocialShare('Facebook')}>
                   <Facebook size={18} color="#fff" />
                   <Text style={styles.socialBtnText}>Facebook</Text>
                 </TouchableOpacity>
               </View>
               <View style={styles.socialButtons}>
-                <TouchableOpacity style={[styles.socialBtn, styles.twitterBtn]}>
+                <TouchableOpacity style={[styles.socialBtn, styles.twitterBtn]} onPress={() => handleSocialShare('Twitter')}>
                   <Twitter size={18} color="#fff" />
                   <Text style={styles.socialBtnText}>Twitter</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.socialBtn, styles.whatsappBtn]}>
+                <TouchableOpacity style={[styles.socialBtn, styles.whatsappBtn]} onPress={() => handleSocialShare('WhatsApp')}>
                   <MessageCircle size={18} color="#fff" />
                   <Text style={styles.socialBtnText}>WhatsApp</Text>
                 </TouchableOpacity>
@@ -244,7 +320,7 @@ export default function InviteCollaborationScreen() {
                     <Link size={14} color="#9CA3AF" />
                     <Text style={styles.linkText}>{shareableLink}</Text>
                   </View>
-                  <TouchableOpacity style={styles.copyBtn}>
+                  <TouchableOpacity style={styles.copyBtn} onPress={handleCopyLink}>
                     <Copy size={16} color="#3B82F6" />
                     <Text style={styles.copyBtnText}>Copy Link</Text>
                   </TouchableOpacity>
@@ -264,7 +340,7 @@ export default function InviteCollaborationScreen() {
                     placeholder="Enter email or phone, separated by commas"
                     placeholderTextColor="#9CA3AF"
                   />
-                  <TouchableOpacity style={styles.addBtn}>
+                  <TouchableOpacity style={styles.addBtn} onPress={handleSendInvitations}>
                     <Send size={16} color="#3B82F6" />
                   </TouchableOpacity>
                 </View>
@@ -281,7 +357,7 @@ export default function InviteCollaborationScreen() {
                   numberOfLines={3}
                 />
               </View>
-              <TouchableOpacity style={styles.sendInvitationsBtn}>
+              <TouchableOpacity style={styles.sendInvitationsBtn} onPress={handleSendInvitations}>
                 <Send size={16} color="#fff" />
                 <Text style={styles.sendInvitationsText}>Send Invitations</Text>
               </TouchableOpacity>
@@ -298,11 +374,11 @@ export default function InviteCollaborationScreen() {
                 </View>
               </View>
               <View style={styles.qrActions}>
-                <TouchableOpacity style={styles.qrBtn}>
+                <TouchableOpacity style={styles.qrBtn} onPress={handleQRDownload}>
                   <Download size={16} color="#6B7280" />
                   <Text style={styles.qrBtnText}>Download</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.qrBtn, styles.shareBtn]}>
+                <TouchableOpacity style={[styles.qrBtn, styles.shareBtn]} onPress={handleQRShare}>
                   <Share2 size={16} color="#fff" />
                   <Text style={styles.shareBtnText}>Share</Text>
                 </TouchableOpacity>
@@ -446,10 +522,10 @@ export default function InviteCollaborationScreen() {
         </View>
 
         <View style={styles.bottomActions}>
-          <TouchableOpacity style={styles.saveDraftBtn}>
+          <TouchableOpacity style={styles.saveDraftBtn} onPress={handleSaveDraft}>
             <Text style={styles.saveDraftText}>Save as Draft</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.sendAllBtn}>
+          <TouchableOpacity style={styles.sendAllBtn} onPress={handleSendAll}>
             <Text style={styles.sendAllText}>Send All Invitations</Text>
           </TouchableOpacity>
         </View>

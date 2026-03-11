@@ -1,10 +1,55 @@
-import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity } from "react-native";
+import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity, Share, Alert, Platform } from "react-native";
 import { useLocalSearchParams, Stack, useRouter } from "expo-router";
-import { Share2, Heart, MapPin, Star, Camera, Wine, Clock, DollarSign, ArrowRight } from "lucide-react-native";
+import * as Haptics from "expo-haptics";
+import { Share2, Heart, MapPin, Star, Camera, Wine } from "lucide-react-native";
+import { useState, useCallback } from "react";
 
 export default function TripDetailsScreen() {
-  const { tripId } = useLocalSearchParams();
+  const { tripId: _tripId } = useLocalSearchParams();
   const router = useRouter();
+  const [isSaved, setIsSaved] = useState(false);
+
+  const handleShare = useCallback(async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      if (Platform.OS === 'web') {
+        Alert.alert('Share', 'Link copied to clipboard!');
+      } else {
+        await Share.share({
+          title: 'Santorini, Greece - TripFind',
+          message: 'Check out this amazing trip to Santorini, Greece on TripFind! tripfind.com/trip/santorini',
+        });
+      }
+    } catch (e) {
+      console.log('Share error:', e);
+    }
+  }, []);
+
+  const handleSave = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setIsSaved((prev) => !prev);
+    console.log('Trip saved toggled');
+  }, []);
+
+  const handleSeeAllActivities = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push('/(tabs)/(trips)/activity-editor');
+  }, [router]);
+
+  const handleBookActivity = useCallback((title: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Alert.alert('Book Activity', `Booking "${title}" will be available soon. We'll notify you when it's ready!`, [{ text: 'OK' }]);
+  }, []);
+
+  const handleViewOnMap = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push('/(tabs)/map');
+  }, [router]);
+
+  const handleViewPhotos = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Photos', 'Full photo gallery coming soon!');
+  }, []);
 
   const images = [
     'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=400',
@@ -42,11 +87,11 @@ export default function TripDetailsScreen() {
           title: 'Santorini, Greece',
           headerRight: () => (
             <View style={styles.headerRight}>
-              <TouchableOpacity style={styles.headerButton}>
+              <TouchableOpacity style={styles.headerButton} onPress={handleShare}>
                 <Share2 size={20} color="#374151" />
               </TouchableOpacity>
-              <TouchableOpacity style={styles.headerButton}>
-                <Heart size={20} color="#374151" />
+              <TouchableOpacity style={styles.headerButton} onPress={handleSave}>
+                <Heart size={20} color={isSaved ? "#EF4444" : "#374151"} fill={isSaved ? "#EF4444" : "none"} />
               </TouchableOpacity>
             </View>
           ),
@@ -66,7 +111,7 @@ export default function TripDetailsScreen() {
               <Image key={idx} source={{ uri: img }} style={styles.smallImage} />
             ))}
           </View>
-          <TouchableOpacity style={styles.morePhotos}>
+          <TouchableOpacity style={styles.morePhotos} onPress={handleViewPhotos}>
             <Text style={styles.morePhotosText}>+247 Photos</Text>
           </TouchableOpacity>
         </View>
@@ -129,7 +174,7 @@ export default function TripDetailsScreen() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Travelers' Route</Text>
-              <TouchableOpacity style={styles.viewButton}>
+              <TouchableOpacity style={styles.viewButton} onPress={handleViewOnMap}>
                 <MapPin size={14} color="#7C3AED" />
                 <Text style={styles.viewButtonText}>View on Map</Text>
               </TouchableOpacity>
@@ -214,7 +259,7 @@ export default function TripDetailsScreen() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Popular Activities</Text>
-              <TouchableOpacity>
+              <TouchableOpacity onPress={handleSeeAllActivities}>
                 <Text style={styles.seeAll}>See All</Text>
               </TouchableOpacity>
             </View>
@@ -236,7 +281,7 @@ export default function TripDetailsScreen() {
                     </View>
                     <View style={styles.activityFooter}>
                       <Text style={styles.activityPrice}>From ${activity.price}</Text>
-                      <TouchableOpacity style={styles.activityBookButton}>
+                      <TouchableOpacity style={styles.activityBookButton} onPress={() => handleBookActivity(activity.title)}>
                         <Text style={styles.activityBookText}>Book</Text>
                       </TouchableOpacity>
                     </View>

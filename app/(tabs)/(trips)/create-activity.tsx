@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   TextInput,
   Image,
+  Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router";
@@ -34,11 +35,11 @@ export default function CreateActivityScreen() {
   const [description, setDescription] = useState(
     "Tokyo's oldest temple, founded in 645 AD. Famous for its massive Thunder Gate and traditional shopping street approach. Perfect for experiencing traditional Japanese culture and architecture."
   );
-  const [duration, setDuration] = useState("2 hours");
+  const [duration, _setDuration] = useState("2 hours");
   const [cost, setCost] = useState("");
   const [isFree, setIsFree] = useState(true);
-  const [priority, setPriority] = useState("Must-do");
-  const [groupSize, setGroupSize] = useState("3 people");
+  const [priority, _setPriority] = useState("Must-do");
+  const [groupSize, _setGroupSize] = useState("3 people");
 
   const [selectedActivityTypes, setSelectedActivityTypes] = useState(["Culture"]);
   const [selectedVibeTags, setSelectedVibeTags] = useState(["Historic", "Peaceful"]);
@@ -92,10 +93,16 @@ export default function CreateActivityScreen() {
           ),
           headerRight: () => (
             <View style={styles.headerActions}>
-              <TouchableOpacity style={styles.saveDraftBtn}>
+              <TouchableOpacity style={styles.saveDraftBtn} onPress={() => {
+                Alert.alert('Draft Saved', 'Activity draft saved successfully!');
+                console.log('Activity draft saved');
+              }}>
                 <Text style={styles.saveDraftText}>Save Draft</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.addToTripBtn}>
+              <TouchableOpacity style={styles.addToTripBtn} onPress={() => {
+                Alert.alert('Added!', `"${activityName}" has been added to your trip.`);
+                console.log('Activity added to trip:', activityName);
+              }}>
                 <Text style={styles.addToTripText}>Add to Trip</Text>
               </TouchableOpacity>
             </View>

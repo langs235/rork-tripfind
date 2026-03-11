@@ -1,12 +1,55 @@
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, Platform } from "react-native";
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, Platform, Alert, Share } from "react-native";
 import { Stack, useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Compass, Film, Calendar, Bookmark, MessageCircle, ChevronLeft, Check, X, ChevronDown, Download, Share2, Bed, Car, Ticket, Utensils, Users, CreditCard, Wallet, Building } from "lucide-react-native";
+import { Compass, Film, Calendar, Bookmark, MessageCircle, ChevronLeft, Check, X, Download, Share2, Bed, Car, Ticket, Utensils, Users, CreditCard, Wallet, Building } from "lucide-react-native";
 
 export default function BudgetBreakdownScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isDesktop = Platform.OS === 'web';
+
+  const handleDownload = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Download', 'Budget breakdown PDF will be downloaded.');
+    console.log('Budget download triggered');
+  };
+
+  const handleShare = async () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      if (Platform.OS === 'web') {
+        Alert.alert('Share', 'Budget link copied!');
+      } else {
+        await Share.share({
+          title: 'Bali Adventure - Budget Breakdown',
+          message: 'Check out the budget breakdown for our Bali trip!',
+        });
+      }
+    } catch {
+      console.log('Share cancelled');
+    }
+  };
+
+  const handleBookTrip = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Alert.alert('Book Trip', 'Proceed to booking for Magical Bali Adventure?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Book Now', onPress: () => console.log('Booking initiated') },
+    ]);
+  };
+
+  const handleSaveForLater = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Saved!', 'Trip saved to your bookmarks.');
+    console.log('Trip saved for later');
+  };
+
+  const handlePaymentOption = (method: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert('Payment', `${method} payment will be available at checkout.`);
+    console.log('Payment method selected:', method);
+  };
 
   const costBreakdown = [
     { label: 'Accommodation', amount: 420, color: '#7C3AED', percent: 32 },
@@ -128,10 +171,10 @@ export default function BudgetBreakdownScreen() {
             )}
             <Text style={styles.pageTitle}>Budget Breakdown</Text>
             <View style={styles.headerActions}>
-              <TouchableOpacity style={styles.headerAction}>
+              <TouchableOpacity style={styles.headerAction} onPress={handleDownload}>
                 <Download size={18} color="#374151" />
               </TouchableOpacity>
-              <TouchableOpacity style={styles.headerAction}>
+              <TouchableOpacity style={styles.headerAction} onPress={handleShare}>
                 <Share2 size={18} color="#374151" />
               </TouchableOpacity>
             </View>
@@ -287,15 +330,15 @@ export default function BudgetBreakdownScreen() {
               <View style={styles.section}>
                 <Text style={styles.sectionTitle}>Payment Options</Text>
                 <View style={styles.paymentOptions}>
-                  <TouchableOpacity style={styles.paymentOption}>
+                  <TouchableOpacity style={styles.paymentOption} onPress={() => handlePaymentOption('Credit Card')}>
                     <CreditCard size={20} color="#7C3AED" />
                     <Text style={styles.paymentOptionText}>Credit Card</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.paymentOption}>
+                  <TouchableOpacity style={styles.paymentOption} onPress={() => handlePaymentOption('PayPal')}>
                     <Wallet size={20} color="#7C3AED" />
                     <Text style={styles.paymentOptionText}>PayPal</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={styles.paymentOption}>
+                  <TouchableOpacity style={styles.paymentOption} onPress={() => handlePaymentOption('Bank Transfer')}>
                     <Building size={20} color="#7C3AED" />
                     <Text style={styles.paymentOptionText}>Bank Transfer</Text>
                   </TouchableOpacity>
@@ -335,11 +378,11 @@ export default function BudgetBreakdownScreen() {
                   ))}
                 </View>
 
-                <TouchableOpacity style={styles.bookButton}>
+                <TouchableOpacity style={styles.bookButton} onPress={handleBookTrip}>
                   <Text style={styles.bookButtonText}>Book This Trip</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={styles.saveButton}>
+                <TouchableOpacity style={styles.saveButton} onPress={handleSaveForLater}>
                   <Bookmark size={16} color="#7C3AED" />
                   <Text style={styles.saveButtonText}>Save for Later</Text>
                 </TouchableOpacity>

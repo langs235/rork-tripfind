@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   StyleSheet,
   Text,
@@ -7,10 +7,10 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import PremiumPrompt from "@/components/PremiumPrompt";
 import {
   ChevronLeft,
-  ChevronRight,
   ChevronDown,
   ChevronUp,
   Sparkles,
@@ -92,10 +92,16 @@ export default function AIOptimizeScreen() {
   const [priorityFocus, setPriorityFocus] = useState("Balance budget");
   const [selectedTags, setSelectedTags] = useState(["Culture", "Food", "Nature"]);
   const [expandedDays, setExpandedDays] = useState<number[]>([1, 2]);
-  const [showAllDays, setShowAllDays] = useState(false);
-  const [currentStep, setCurrentStep] = useState(1);
+  const [_showAllDays, _setShowAllDays] = useState(false);
+  const [_currentStep, _setCurrentStep] = useState(1);
   const [showPremiumPrompt, setShowPremiumPrompt] = useState(false);
   const [optimizationCount, setOptimizationCount] = useState(0);
+
+  const handleDayEdit = useCallback((day: number) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push('/(tabs)/(trips)/activity-editor');
+    console.log('Editing day:', day);
+  }, [router]);
 
   const paceOptions = [
     { label: "Relaxed", description: "2-3 activities per day" },
@@ -283,7 +289,7 @@ export default function AIOptimizeScreen() {
                   </Text>
                 </View>
                 <View style={styles.dayActions}>
-                  <TouchableOpacity style={styles.dayEditBtn}>
+                  <TouchableOpacity style={styles.dayEditBtn} onPress={() => handleDayEdit(day.day)}>
                     <Text style={styles.dayEditText}>Edit</Text>
                   </TouchableOpacity>
                   {expandedDays.includes(day.day) ? (
@@ -322,7 +328,10 @@ export default function AIOptimizeScreen() {
 
           <TouchableOpacity
             style={styles.viewAllBtn}
-            onPress={() => setShowAllDays(!showAllDays)}
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              router.push('/(tabs)/(trips)/trip-itinerary');
+            }}
           >
             <Text style={styles.viewAllText}>View all 7 days</Text>
             <ChevronDown size={16} color="#3B82F6" />

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import {
   StyleSheet,
   Text,
@@ -7,19 +7,20 @@ import {
   TouchableOpacity,
   TextInput,
   Dimensions,
+  Alert,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter as _useRouter } from "expo-router";
+import * as Haptics from "expo-haptics";
 import {
   Plus,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Lightbulb,
   X,
   Edit2,
 } from "lucide-react-native";
 
-const { width } = Dimensions.get("window");
+const { width: _width } = Dimensions.get("window");
 
 interface Activity {
   id: string;
@@ -106,7 +107,7 @@ const SUGGESTIONS = [
 ];
 
 export default function ActivityEditorScreen() {
-  const router = useRouter();
+  const _router = _useRouter();
   const [currentDay, setCurrentDay] = useState(3);
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(
     AVAILABLE_ACTIVITIES[0]
@@ -117,7 +118,7 @@ export default function ActivityEditorScreen() {
   const [selectedCategory, setSelectedCategory] = useState("Culture");
   const [notes, setNotes] = useState("");
 
-  const [scheduledActivities] = useState<ScheduledActivity[]>([
+  const [scheduledActivities, setScheduledActivities] = useState<ScheduledActivity[]>([
     {
       id: "s1",
       activityId: "1",
@@ -131,15 +132,67 @@ export default function ActivityEditorScreen() {
 
   const categories = ["Culture", "Food", "Shopping", "Nature"];
 
-  const getActivityColor = (category: string) => {
-    const colors: Record<string, string> = {
-      Culture: "#8B5CF6",
-      Food: "#F59E0B",
-      Shopping: "#10B981",
-      Nature: "#3B82F6",
+  const handleAddActivity = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (!activityName.trim()) {
+      Alert.alert("Error", "Please enter an activity name");
+      return;
+    }
+    const newScheduled: ScheduledActivity = {
+      id: `s${Date.now()}`,
+      activityId: selectedActivity?.id || "",
+      title: activityName,
+      description: selectedActivity?.description || "",
+      startTime: "09:00",
+      duration,
+      price: estimatedCost === "0" ? "Free" : `$${estimatedCost}`,
     };
-    return colors[category] || "#6B7280";
-  };
+    setScheduledActivities((prev) => [...prev, newScheduled]);
+    Alert.alert("Success", `"${activityName}" added to the schedule`);
+    console.log("Added activity:", activityName);
+  }, [activityName, duration, estimatedCost, selectedActivity]);
+
+  const handleRemoveScheduled = useCallback((id: string) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    Alert.alert("Remove Activity", "Remove this activity from the schedule?", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Remove",
+        style: "destructive",
+        onPress: () => {
+          setScheduledActivities((prev) => prev.filter((a) => a.id !== id));
+          console.log("Removed scheduled activity:", id);
+        },
+      },
+    ]);
+  }, []);
+
+  const handleEditScheduled = useCallback((sa: ScheduledActivity) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActivityName(sa.title);
+    setDuration(sa.duration);
+    setEstimatedCost(sa.price === "Free" ? "0" : sa.price.replace("$", ""));
+    console.log("Editing scheduled activity:", sa.title);
+  }, []);
+
+  const handleSaveChanges = useCallback(() => {
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert("Saved", "Activity changes saved successfully!");
+    console.log("Saved activity changes");
+  }, []);
+
+  const handleCancel = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setActivityName(selectedActivity?.title || "");
+    setDuration("2 hours");
+    setEstimatedCost("0");
+    setNotes("");
+  }, [selectedActivity]);
+
+  const handleEditTimeline = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Alert.alert("Edit Timeline", "Timeline editing allows you to adjust time slots and breaks.");
+  }, []);
 
   const renderActivityCard = (activity: Activity) => (
     <TouchableOpacity
@@ -185,14 +238,14 @@ export default function ActivityEditorScreen() {
             <View style={styles.scheduledActivity}>
               <View style={styles.scheduledHeader}>
                 <Text style={styles.scheduledTitle}>{scheduled.title}</Text>
-                <TouchableOpacity style={styles.removeBtn}>
+                <TouchableOpacity style={styles.removeBtn} onPress={() => handleRemoveScheduled(scheduled.id)}>
                   <X size={14} color="#6B7280" />
                 </TouchableOpacity>
               </View>
               <Text style={styles.scheduledDescription}>{scheduled.description}</Text>
               <View style={styles.scheduledMeta}>
                 <Text style={styles.scheduledDuration}>{scheduled.duration} • {scheduled.price}</Text>
-                <TouchableOpacity style={styles.editBtn}>
+                <TouchableOpacity style={styles.editBtn} onPress={() => handleEditScheduled(scheduled)}>
                   <Edit2 size={12} color="#3B82F6" />
                   <Text style={styles.editBtnText}>Edit</Text>
                 </TouchableOpacity>
@@ -243,7 +296,7 @@ export default function ActivityEditorScreen() {
               <ChevronRight size={16} color="#6B7280" />
             </TouchableOpacity>
           </View>
-          <TouchableOpacity style={styles.addActivityBtn}>
+          <TouchableOpacity style={styles.addActivityBtn} onPress={handleAddActivity}>
             <Plus size={16} color="#fff" />
             <Text style={styles.addActivityBtnText}>Add Activity</Text>
           </TouchableOpacity>
@@ -280,7 +333,7 @@ export default function ActivityEditorScreen() {
         <View style={styles.timelineColumn}>
           <View style={styles.timelineHeader}>
             <Text style={styles.timelineHeaderText}>1.5 hours • $75</Text>
-            <TouchableOpacity style={styles.editTimelineBtn}>
+            <TouchableOpacity style={styles.editTimelineBtn} onPress={handleEditTimeline}>
               <Edit2 size={12} color="#3B82F6" />
               <Text style={styles.editTimelineBtnText}>Edit</Text>
             </TouchableOpacity>
@@ -361,10 +414,10 @@ export default function ActivityEditorScreen() {
             </View>
 
             <View style={styles.editorButtons}>
-              <TouchableOpacity style={styles.saveBtn}>
+              <TouchableOpacity style={styles.saveBtn} onPress={handleSaveChanges}>
                 <Text style={styles.saveBtnText}>Save Changes</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.cancelBtn}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={handleCancel}>
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
             </View>
@@ -374,7 +427,7 @@ export default function ActivityEditorScreen() {
             <Text style={styles.summaryTitle}>Day Summary</Text>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Total Activities</Text>
-              <Text style={styles.summaryValue}>2 planned</Text>
+              <Text style={styles.summaryValue}>{scheduledActivities.length} planned</Text>
             </View>
             <View style={styles.summaryRow}>
               <Text style={styles.summaryLabel}>Total Duration</Text>

@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity, Platform } from "react-native";
+import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity, Platform, Alert } from "react-native";
+import * as Haptics from "expo-haptics";
 import { Stack, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Compass, Film, MapPin, Calendar, Bookmark, MessageCircle, User, Zap, ChevronLeft, Check, Star, Clock, Users, MapPinned, ChevronRight, MessageSquare } from "lucide-react-native";
+import { Compass, Film, Calendar, Bookmark, MessageCircle, ChevronLeft, Check, Star, MessageSquare } from "lucide-react-native";
 
 export default function TripOverviewScreen() {
   const router = useRouter();
@@ -198,10 +199,19 @@ export default function TripOverviewScreen() {
               </Text>
 
               <View style={styles.actionButtons}>
-                <TouchableOpacity style={styles.bookButton}>
+                <TouchableOpacity style={styles.bookButton} onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  Alert.alert('Book Trip', 'Proceed to booking for Magical Bali Adventure?', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Book Now', onPress: () => console.log('Booking initiated') },
+                  ]);
+                }}>
                   <Text style={styles.bookButtonText}>Book Now</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.contactButton}>
+                <TouchableOpacity style={styles.contactButton} onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  router.push('/(tabs)/social/messaging');
+                }}>
                   <Text style={styles.contactButtonText}>Contact Guide</Text>
                 </TouchableOpacity>
               </View>
@@ -303,7 +313,7 @@ export default function TripOverviewScreen() {
                   <Text style={styles.guideDescription}>
                     Born and raised in Bali, I've been sharing my love for this island with travelers for over 8 years. Let me show you the real Bali!
                   </Text>
-                  <TouchableOpacity style={styles.messageGuideButton}>
+                  <TouchableOpacity style={styles.messageGuideButton} onPress={() => router.push('/(tabs)/social/messaging')}>
                     <MessageSquare size={16} color="#7C3AED" />
                     <Text style={styles.messageGuideText}>Message Guide</Text>
                   </TouchableOpacity>
