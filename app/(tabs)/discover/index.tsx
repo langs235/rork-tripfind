@@ -58,6 +58,7 @@ export default function DiscoverScreen() {
   const [selectedSort, setSelectedSort] = useState('match');
   const [showSortDropdown, setShowSortDropdown] = useState(false);
   const [fullDetailsPhotoIndex, setFullDetailsPhotoIndex] = useState(0);
+  const [showTripInsightModal, setShowTripInsightModal] = useState(false);
 
   const { data: destinations = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['destinations'],
@@ -528,15 +529,6 @@ export default function DiscoverScreen() {
           {isTop && (
             <View style={[styles.bottomActions, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
               <TouchableOpacity
-                style={styles.dockButtonPass}
-                onPress={handleSwipeLeft}
-                activeOpacity={0.7}
-                testID="tinder-pass"
-              >
-                <X size={22} color="#FF6B6B" strokeWidth={2.5} />
-              </TouchableOpacity>
-
-              <TouchableOpacity
                 style={styles.dockButtonSecondary}
                 onPress={() => {
                   if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -547,6 +539,15 @@ export default function DiscoverScreen() {
                 testID="tinder-save"
               >
                 <Bookmark size={19} color="#fff" strokeWidth={2} />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.dockButtonPass}
+                onPress={handleSwipeLeft}
+                activeOpacity={0.7}
+                testID="tinder-pass"
+              >
+                <X size={22} color="#FF6B6B" strokeWidth={2.5} />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -574,23 +575,6 @@ export default function DiscoverScreen() {
                   <Heart size={22} color="#10B981" strokeWidth={2.5} />
                 </TouchableOpacity>
               </Animated.View>
-
-              <TouchableOpacity
-                style={styles.dockButtonInfo}
-                onPress={() => {
-                  if (currentDestination) {
-                    console.log('[Discover] Info dock button pressed for:', currentDestination.name);
-                    setFullDetailsDestination(currentDestination);
-                    setFullDetailsPhotoIndex(0);
-                    setShowFullDetailsModal(true);
-                    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  }
-                }}
-                activeOpacity={0.7}
-                testID="tinder-info"
-              >
-                <Info size={19} color="#60A5FA" strokeWidth={2} />
-              </TouchableOpacity>
             </View>
           )}
         </View>
@@ -1100,10 +1084,210 @@ export default function DiscoverScreen() {
 
           <View style={[styles.fullDetailsCTA, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
             <TouchableOpacity
+              style={styles.fullDetailsMoreInfoButton}
+              onPress={() => {
+                setShowFullDetailsModal(false);
+                setShowTripInsightModal(true);
+                console.log('[Discover] More info pressed for:', fullDetailsDestination.name);
+              }}
+              activeOpacity={0.85}
+            >
+              <Info size={18} color={colors.primary} />
+              <Text style={styles.fullDetailsMoreInfoText}>More Info</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
               style={styles.fullDetailsPlanButton}
               onPress={() => {
                 setShowFullDetailsModal(false);
                 handlePlanTrip(fullDetailsDestination);
+              }}
+              activeOpacity={0.85}
+            >
+              <ArrowRight size={20} color="#fff" />
+              <Text style={styles.fullDetailsPlanText}>Plan This Trip</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    );
+  };
+
+
+  const renderTripInsightModal = () => {
+    const dest = fullDetailsDestination;
+    if (!dest) return null;
+
+    const estimatedCosts = [
+      { label: 'Flights', estimate: dest.priceRange === '$' ? '$150-$400' : dest.priceRange === '$$' ? '$400-$900' : dest.priceRange === '$$$' ? '$800-$1,500' : '$1,200-$2,500' },
+      { label: 'Accommodation', estimate: dest.priceRange === '$' ? '$20-$60/night' : dest.priceRange === '$$' ? '$60-$150/night' : dest.priceRange === '$$$' ? '$150-$350/night' : '$300-$700/night' },
+      { label: 'Activities', estimate: dest.priceRange === '$' ? '$50-$150 total' : dest.priceRange === '$$' ? '$150-$400 total' : dest.priceRange === '$$$' ? '$300-$800 total' : '$600-$1,500 total' },
+      { label: 'Food & Dining', estimate: dest.priceRange === '$' ? '$15-$30/day' : dest.priceRange === '$$' ? '$30-$70/day' : dest.priceRange === '$$$' ? '$60-$150/day' : '$120-$300/day' },
+      { label: 'Local Transport', estimate: dest.priceRange === '$' ? '$5-$15/day' : dest.priceRange === '$$' ? '$15-$40/day' : dest.priceRange === '$$$' ? '$30-$80/day' : '$60-$150/day' },
+    ];
+
+    const suggestedItinerary = [
+      { day: 'Day 1', activity: `Arrive in ${dest.name}, settle in, explore nearby area` },
+      { day: 'Day 2', activity: dest.highlights?.[0] ? `Visit ${dest.highlights[0]}` : 'Explore top local attractions' },
+      { day: 'Day 3', activity: dest.activities?.[0] ? dest.activities[0] : 'Immerse in local culture and cuisine' },
+      { day: 'Day 4', activity: dest.highlights?.[1] ? `Discover ${dest.highlights[1]}` : 'Day trip or adventure activity' },
+      { day: 'Day 5', activity: dest.activities?.[1] ? dest.activities[1] : 'Relax and enjoy the local vibe' },
+    ];
+
+    return (
+      <Modal
+        visible={showTripInsightModal}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setShowTripInsightModal(false)}
+      >
+        <View style={[styles.fullDetailsContainer, { paddingTop: insets.top }]}>
+          <View style={styles.fullDetailsHeader}>
+            <TouchableOpacity
+              style={styles.fullDetailsCloseButton}
+              onPress={() => {
+                setShowTripInsightModal(false);
+                setShowFullDetailsModal(true);
+              }}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <ChevronLeft size={24} color={colors.text} />
+            </TouchableOpacity>
+            <Text style={styles.fullDetailsHeaderTitle} numberOfLines={1}>Trip Insight</Text>
+            <View style={{ width: 40 }} />
+          </View>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.tripInsightScrollContent}
+          >
+            <View style={styles.tripInsightHeroRow}>
+              <Image source={{ uri: (dest.images ?? [dest.image])[0] }} style={styles.tripInsightHeroImage} />
+              <View style={styles.tripInsightHeroInfo}>
+                <Text style={styles.tripInsightHeroName}>{dest.name}</Text>
+                <View style={styles.tripInsightHeroLocationRow}>
+                  <MapPin size={13} color={colors.textTertiary} />
+                  <Text style={styles.tripInsightHeroCountry}>{dest.country}</Text>
+                </View>
+                <View style={styles.tripInsightHeroMeta}>
+                  <View style={styles.tripInsightMetaChip}>
+                    <DollarSign size={12} color={colors.primary} />
+                    <Text style={styles.tripInsightMetaChipText}>{dest.priceRange}</Text>
+                  </View>
+                  <View style={styles.tripInsightMetaChip}>
+                    <Calendar size={12} color={colors.primary} />
+                    <Text style={styles.tripInsightMetaChipText}>{dest.duration}</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            {dest.description && (
+              <View style={styles.tripInsightSection}>
+                <Text style={styles.tripInsightSectionTitle}>Overview</Text>
+                <Text style={styles.tripInsightBodyText}>{dest.description}</Text>
+              </View>
+            )}
+
+            <View style={styles.tripInsightSection}>
+              <Text style={styles.tripInsightSectionTitle}>Suggested Itinerary</Text>
+              {suggestedItinerary.map((item, idx) => (
+                <View key={idx} style={styles.tripInsightItineraryItem}>
+                  <View style={styles.tripInsightItineraryDayBadge}>
+                    <Text style={styles.tripInsightItineraryDayText}>{item.day}</Text>
+                  </View>
+                  <Text style={styles.tripInsightItineraryActivity}>{item.activity}</Text>
+                </View>
+              ))}
+            </View>
+
+            {dest.highlights && dest.highlights.length > 0 && (
+              <View style={styles.tripInsightSection}>
+                <Text style={styles.tripInsightSectionTitle}>Highlights</Text>
+                {dest.highlights.map((h, idx) => (
+                  <View key={idx} style={styles.fullDetailsListItem}>
+                    <View style={styles.fullDetailsListDot} />
+                    <Text style={styles.fullDetailsListText}>{h}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            {dest.activities && dest.activities.length > 0 && (
+              <View style={styles.tripInsightSection}>
+                <Text style={styles.tripInsightSectionTitle}>Activities & Experiences</Text>
+                {dest.activities.map((a, idx) => (
+                  <View key={idx} style={styles.fullDetailsListItem}>
+                    <View style={[styles.fullDetailsListDot, { backgroundColor: colors.accent ?? '#10B981' }]} />
+                    <Text style={styles.fullDetailsListText}>{a}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <View style={styles.tripInsightSection}>
+              <Text style={styles.tripInsightSectionTitle}>Estimated Cost Breakdown</Text>
+              <View style={styles.tripInsightCostCard}>
+                {estimatedCosts.map((cost, idx) => (
+                  <View key={idx} style={styles.tripInsightCostRow}>
+                    <Text style={styles.tripInsightCostLabel}>{cost.label}</Text>
+                    <Text style={styles.tripInsightCostValue}>{cost.estimate}</Text>
+                  </View>
+                ))}
+                <View style={styles.tripInsightCostDivider} />
+                <View style={styles.tripInsightCostRow}>
+                  <Text style={styles.tripInsightCostTotalLabel}>Overall Budget</Text>
+                  <Text style={styles.tripInsightCostTotalValue}>{dest.priceRange}</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.tripInsightSection}>
+              <Text style={styles.tripInsightSectionTitle}>Vibes</Text>
+              <View style={styles.fullDetailsTags}>
+                {dest.tags.map((tag, idx) => (
+                  <View key={idx} style={styles.fullDetailsTag}>
+                    <Text style={styles.fullDetailsTagText}>{tag}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.tripInsightSection}>
+              <Text style={styles.tripInsightSectionTitle}>Practical Info</Text>
+              <View style={styles.fullDetailsPracticalGrid}>
+                <View style={styles.fullDetailsPracticalItem}>
+                  <Clock size={16} color={colors.primary} />
+                  <View>
+                    <Text style={styles.fullDetailsPracticalLabel}>Best Season</Text>
+                    <Text style={styles.fullDetailsPracticalValue}>{dest.bestSeason}</Text>
+                  </View>
+                </View>
+                <View style={styles.fullDetailsPracticalItem}>
+                  <Calendar size={16} color={colors.primary} />
+                  <View>
+                    <Text style={styles.fullDetailsPracticalLabel}>Recommended Stay</Text>
+                    <Text style={styles.fullDetailsPracticalValue}>{dest.duration}</Text>
+                  </View>
+                </View>
+                <View style={styles.fullDetailsPracticalItem}>
+                  <Users size={16} color={colors.primary} />
+                  <View>
+                    <Text style={styles.fullDetailsPracticalLabel}>Travelers Planned</Text>
+                    <Text style={styles.fullDetailsPracticalValue}>{dest.plannedCount.toLocaleString()}</Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+
+            <View style={{ height: 120 }} />
+          </ScrollView>
+
+          <View style={[styles.fullDetailsCTA, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+            <TouchableOpacity
+              style={styles.fullDetailsPlanButton}
+              onPress={() => {
+                setShowTripInsightModal(false);
+                handlePlanTrip(dest);
               }}
               activeOpacity={0.85}
             >
@@ -1237,6 +1421,7 @@ export default function DiscoverScreen() {
       {renderPlanModal()}
       {renderInfoModal()}
       {renderFullDetailsModal()}
+      {renderTripInsightModal()}
     </View>
   );
 }
@@ -1967,18 +2152,18 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(139, 115, 210, 0.75)',
+    backgroundColor: 'rgba(165, 145, 220, 0.55)',
     paddingHorizontal: 22,
     paddingVertical: 13,
     borderRadius: 25,
     gap: 6,
     borderWidth: 1,
-    borderColor: 'rgba(180, 160, 230, 0.4)',
-    shadowColor: 'rgba(139, 115, 210, 0.5)',
+    borderColor: 'rgba(200, 185, 240, 0.35)',
+    shadowColor: 'rgba(165, 145, 220, 0.3)',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 8,
-    elevation: 4,
+    elevation: 3,
   },
   dockButtonInfo: {
     width: 42,
@@ -2398,6 +2583,23 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     backgroundColor: isDarkMode ? 'rgba(10,10,11,0.95)' : 'rgba(255,255,255,0.95)',
     borderTopWidth: 1,
     borderTopColor: isDarkMode ? colors.border : '#F0EEEC',
+    gap: 8,
+  },
+  fullDetailsMoreInfoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    borderRadius: 16,
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: isDarkMode ? colors.border : '#E0DDD9',
+    backgroundColor: isDarkMode ? colors.surface : '#F8F7F5',
+  },
+  fullDetailsMoreInfoText: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: colors.primary,
   },
   fullDetailsPlanButton: {
     flexDirection: 'row',
@@ -2417,6 +2619,138 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     fontSize: 17,
     fontWeight: '700' as const,
     color: '#fff',
+  },
+  tripInsightScrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 24,
+  },
+  tripInsightHeroRow: {
+    flexDirection: 'row',
+    gap: 14,
+    marginBottom: 24,
+  },
+  tripInsightHeroImage: {
+    width: 90,
+    height: 90,
+    borderRadius: 18,
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0EEEC',
+  },
+  tripInsightHeroInfo: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 4,
+  },
+  tripInsightHeroName: {
+    fontSize: 22,
+    fontWeight: '800' as const,
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  tripInsightHeroLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  tripInsightHeroCountry: {
+    fontSize: 14,
+    color: colors.textTertiary,
+  },
+  tripInsightHeroMeta: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 4,
+  },
+  tripInsightMetaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0ECFF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  tripInsightMetaChipText: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: colors.primary,
+  },
+  tripInsightSection: {
+    marginBottom: 24,
+  },
+  tripInsightSectionTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: colors.text,
+    marginBottom: 12,
+  },
+  tripInsightBodyText: {
+    fontSize: 15,
+    color: colors.textSecondary,
+    lineHeight: 24,
+  },
+  tripInsightItineraryItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: isDarkMode ? colors.border : '#F0EEEC',
+  },
+  tripInsightItineraryDayBadge: {
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0ECFF',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    minWidth: 52,
+    alignItems: 'center',
+  },
+  tripInsightItineraryDayText: {
+    fontSize: 12,
+    fontWeight: '700' as const,
+    color: colors.primary,
+  },
+  tripInsightItineraryActivity: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    flex: 1,
+    lineHeight: 20,
+  },
+  tripInsightCostCard: {
+    backgroundColor: isDarkMode ? colors.surface : '#F8F7F5',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
+    gap: 12,
+  },
+  tripInsightCostRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  tripInsightCostLabel: {
+    fontSize: 14,
+    color: colors.textSecondary,
+  },
+  tripInsightCostValue: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: colors.text,
+  },
+  tripInsightCostDivider: {
+    height: 1,
+    backgroundColor: isDarkMode ? colors.border : '#E8E6E3',
+  },
+  tripInsightCostTotalLabel: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: colors.text,
+  },
+  tripInsightCostTotalValue: {
+    fontSize: 16,
+    fontWeight: '800' as const,
+    color: colors.primary,
   },
 
   modalOverlay: {
