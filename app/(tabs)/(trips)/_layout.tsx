@@ -24,6 +24,7 @@ export default function TripsLayout() {
       <Stack.Screen name="ai-optimize" options={{ title: "AI Optimize Itinerary" }} />
       <Stack.Screen name="invite-collaboration" options={{ title: "Invite & Collaborate" }} />
       <Stack.Screen name="trip-reviews" options={{ title: "Reviews & Ratings" }} />
+      <Stack.Screen name="demo-plan" options={{ headerShown: false }} />
       <Stack.Screen name="generate-trip" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       <Stack.Screen name="booking-options" options={{ title: "Booking Options" }} />
       <Stack.Screen name="booking-redirect" options={{ headerShown: false, presentation: 'modal' }} />

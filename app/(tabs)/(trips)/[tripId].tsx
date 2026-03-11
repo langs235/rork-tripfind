@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity, Share, Alert, Platform } from "react-native";
 import { useLocalSearchParams, Stack, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { Share2, Heart, MapPin, Star, Camera, Wine } from "lucide-react-native";
+import { Share2, Heart, MapPin, Star, Camera, Wine, Calendar, DollarSign, Sparkles } from "lucide-react-native";
 import { useState, useCallback } from "react";
 
 export default function TripDetailsScreen() {
@@ -147,13 +147,39 @@ export default function TripDetailsScreen() {
           </View>
 
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Overview</Text>
             <Text style={styles.overviewText}>
-              Santorini is a stunning Greek island renowned for its dramatic volcanic landscape, iconic white-washed buildings, stunning sunsets, and crystal-clear waters. Located in the southern Aegean Sea, this picturesque destination offers a unique blend of natural beauty, rich history, and vibrant culture.
+              Stunning volcanic island with iconic white-washed villages, world-class sunsets, and crystal-clear waters.
             </Text>
-            <Text style={styles.overviewText}>
-              The island's most famous attraction is undoubtedly the sunset in Oia, where visitors gather each evening to witness the sky transform into a breathtaking palette of oranges, pinks, and purples. Beyond the sunsets, Santorini is home to black-sand beaches, ancient Minoan ruins at Akrotiri, and world-class wineries producing distinctive volcanic wines. Whether you're seeking romance, adventure, or culinary delights, Santorini delivers an unforgettable Mediterranean experience.
+          </View>
+
+          <View style={styles.decisionBlock}>
+            <View style={styles.decisionHeader}>
+              <Sparkles size={16} color="#7C3AED" />
+              <Text style={styles.decisionTitle}>Why this matches you</Text>
+            </View>
+            <Text style={styles.decisionReason}>
+              Romantic ambiance, photography spots, and culinary experiences align with your travel style.
             </Text>
+            <View style={styles.decisionMeta}>
+              <View style={styles.decisionMetaItem}>
+                <Calendar size={14} color="#6B7280" />
+                <Text style={styles.decisionMetaText}>6–8 days recommended</Text>
+              </View>
+              <View style={styles.decisionMetaItem}>
+                <DollarSign size={14} color="#6B7280" />
+                <Text style={styles.decisionMetaText}>$2,200 – $3,500 estimated</Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              style={styles.buildTripButton}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                router.push('/(tabs)/(trips)/planner');
+              }}
+            >
+              <Sparkles size={18} color="#fff" />
+              <Text style={styles.buildTripButtonText}>Build My Trip</Text>
+            </TouchableOpacity>
           </View>
 
           <View style={styles.section}>
@@ -600,5 +626,59 @@ const styles = StyleSheet.create({
   toolSubtitle: {
     fontSize: 12,
     color: '#6B7280',
+  },
+  decisionBlock: {
+    marginHorizontal: 16,
+    marginBottom: 24,
+    backgroundColor: '#F3E8FF',
+    borderRadius: 16,
+    padding: 20,
+  },
+  decisionHeader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    marginBottom: 10,
+  },
+  decisionTitle: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: '#111827',
+  },
+  decisionReason: {
+    fontSize: 14,
+    color: '#4B5563',
+    lineHeight: 20,
+    marginBottom: 14,
+  },
+  decisionMeta: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: 16,
+    marginBottom: 18,
+  },
+  decisionMetaItem: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+  },
+  decisionMetaText: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '500' as const,
+  },
+  buildTripButton: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 8,
+    backgroundColor: '#7C3AED',
+    borderRadius: 12,
+    paddingVertical: 16,
+  },
+  buildTripButtonText: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: '#fff',
   },
 });

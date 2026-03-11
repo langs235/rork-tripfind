@@ -33,7 +33,6 @@ import {
   ImageIcon,
   Link,
   Instagram,
-  RotateCcw,
   Zap,
   X,
   Minus,
@@ -159,8 +158,8 @@ const INITIAL_TRIPS_DATA: Trip[] = [
   },
 ];
 
-const VIBE_OPTIONS = ['Adventure', 'Relaxation', 'Culture', 'Nightlife', 'Food', 'Nature', 'Romance', 'Family'];
-const PACE_OPTIONS: { id: PaceType; label: string }[] = [
+const _VIBE_OPTIONS = ['Adventure', 'Relaxation', 'Culture', 'Nightlife', 'Food', 'Nature', 'Romance', 'Family'];
+const _PACE_OPTIONS: { id: PaceType; label: string }[] = [
   { id: 'chill', label: 'Chill' },
   { id: 'balanced', label: 'Balanced' },
   { id: 'packed', label: 'Packed' },
@@ -472,7 +471,7 @@ export default function TripsScreen() {
     console.log('[Trips] Media cleared');
   }, []);
 
-  const handleResetDefaults = useCallback(() => {
+  const _handleResetDefaults = useCallback(() => {
     setTripIntentDraft(getDefaultIntent(preferences));
     setUseDefaults(true);
     console.log('[Trips] Reset to defaults');
@@ -481,7 +480,7 @@ export default function TripsScreen() {
     }
   }, [preferences]);
 
-  const handleToggleVibe = useCallback((vibe: string) => {
+  const _handleToggleVibe = useCallback((vibe: string) => {
     setUseDefaults(false);
     setTripIntentDraft(prev => ({
       ...prev,
@@ -818,15 +817,27 @@ export default function TripsScreen() {
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
             <View>
-              <Text style={styles.pageTitle}>Trips</Text>
-              <Text style={styles.pageSubtitle}>Plan, book, and travel</Text>
+              <Text style={styles.pageTitle}>TripFind</Text>
             </View>
-            <TouchableOpacity
-              style={styles.addButton}
-              onPress={() => router.push('/(tabs)/discover')}
+          </View>
+
+          <View style={styles.heroSection}>
+            <LinearGradient
+              colors={isDarkMode ? ['#1a2744', '#162038'] : ['#EEF2FF', '#E0E7FF']}
+              style={styles.heroGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
             >
-              <Plus size={22} color="#fff" />
-            </TouchableOpacity>
+              <View style={styles.heroContent}>
+                <View style={styles.heroIconCircle}>
+                  <Sparkles size={20} color="#fff" />
+                </View>
+                <Text style={styles.heroTitle}>Turn inspiration{"\n"}into a real trip</Text>
+                <Text style={styles.heroSubtitle}>
+                  Paste a reel, upload a photo, or describe your vibe — AI builds your trip.
+                </Text>
+              </View>
+            </LinearGradient>
           </View>
 
           {showNewTripBanner && (
@@ -984,35 +995,50 @@ export default function TripsScreen() {
           {/* TRAVEL INTENT */}
           {showTravelIntent && selectedMedia && (
             <View style={styles.intentSection}>
-              <TouchableOpacity
-                style={styles.intentHeaderRow}
-                onPress={() => setShowTravelIntent(prev => !prev)}
-                activeOpacity={0.8}
-              >
+              <View style={styles.intentHeaderRow}>
                 <View style={styles.intentHeaderLeft}>
                   <Zap size={16} color={colors.primary} />
-                  <Text style={styles.intentSectionTitle}>Travel Intent</Text>
+                  <Text style={styles.intentSectionTitle}>Quick Setup</Text>
                 </View>
-              </TouchableOpacity>
-
-              <View style={styles.intentToggleRow}>
-                <TouchableOpacity
-                  style={[styles.intentToggle, useDefaults && styles.intentToggleActive]}
-                  onPress={() => {
-                    setUseDefaults(true);
-                    setTripIntentDraft(getDefaultIntent(preferences));
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.intentToggleText, useDefaults && styles.intentToggleTextActive]}>
-                    Use my defaults
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.resetButton} onPress={handleResetDefaults} activeOpacity={0.8}>
-                  <RotateCcw size={14} color={colors.textTertiary} />
-                  <Text style={styles.resetButtonText}>Reset</Text>
-                </TouchableOpacity>
               </View>
+
+              {destinationSource !== 'none' && destinationSource !== 'detecting' && tripIntentDraft.destination.trim() ? (
+                <View style={styles.aiInterpretationCard}>
+                  <View style={styles.aiCardHeader}>
+                    <Sparkles size={14} color={colors.primary} />
+                    <Text style={styles.aiCardTitle}>AI Interpretation</Text>
+                    <View style={[styles.confidenceBadge, {
+                      backgroundColor: destinationSource === 'media' || destinationSource === 'notes'
+                        ? (isDarkMode ? '#064E3B' : '#D1FAE5')
+                        : (isDarkMode ? '#78350F' : '#FEF3C7'),
+                    }]}>
+                      <Text style={[styles.confidenceText, {
+                        color: destinationSource === 'media' || destinationSource === 'notes' ? '#059669' : '#D97706',
+                      }]}>
+                        {destinationSource === 'media' || destinationSource === 'notes' ? 'High confidence' : 'Manual entry'}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.aiDetectedRow}>
+                    <MapPin size={14} color={colors.primary} />
+                    <Text style={styles.aiDetectedDestination}>{tripIntentDraft.destination}</Text>
+                  </View>
+                  <View style={styles.aiSuggestionsRow}>
+                    <View style={styles.aiSuggestionItem}>
+                      <Calendar size={12} color={colors.textTertiary} />
+                      <Text style={styles.aiSuggestionText}>{Math.max(3, Math.round(tripIntentDraft.budget / 300))}–{Math.max(5, Math.round(tripIntentDraft.budget / 200))} days</Text>
+                    </View>
+                    <View style={styles.aiSuggestionItem}>
+                      <DollarSign size={12} color={colors.textTertiary} />
+                      <Text style={styles.aiSuggestionText}>${Math.round(tripIntentDraft.budget * 0.8).toLocaleString()}–${Math.round(tripIntentDraft.budget * 1.2).toLocaleString()}</Text>
+                    </View>
+                    <View style={styles.aiSuggestionItem}>
+                      <Users size={12} color={colors.textTertiary} />
+                      <Text style={styles.aiSuggestionText}>{tripIntentDraft.travelers} traveler{tripIntentDraft.travelers > 1 ? 's' : ''}</Text>
+                    </View>
+                  </View>
+                </View>
+              ) : null}
 
               <View style={styles.intentField}>
                 <View style={styles.destinationLabelRow}>
@@ -1130,51 +1156,6 @@ export default function TripsScreen() {
                       setTripIntentDraft(prev => ({ ...prev, budget: isNaN(num) ? 0 : num }));
                     }}
                   />
-                </View>
-              </View>
-
-              <View style={styles.intentField}>
-                <Text style={styles.intentLabel}>Vibe</Text>
-                <View style={styles.chipsRow}>
-                  {VIBE_OPTIONS.map(vibe => {
-                    const selected = tripIntentDraft.vibeTags.includes(vibe);
-                    return (
-                      <TouchableOpacity
-                        key={vibe}
-                        style={[styles.chip, selected && styles.chipSelected]}
-                        onPress={() => handleToggleVibe(vibe)}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-                          {vibe}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={styles.intentField}>
-                <Text style={styles.intentLabel}>Pace</Text>
-                <View style={styles.paceRow}>
-                  {PACE_OPTIONS.map(opt => {
-                    const selected = tripIntentDraft.pace === opt.id;
-                    return (
-                      <TouchableOpacity
-                        key={opt.id}
-                        style={[styles.paceChip, selected && styles.paceChipSelected]}
-                        onPress={() => {
-                          setUseDefaults(false);
-                          setTripIntentDraft(prev => ({ ...prev, pace: opt.id }));
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={[styles.paceChipText, selected && styles.paceChipTextSelected]}>
-                          {opt.label}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
                 </View>
               </View>
 
@@ -2303,5 +2284,93 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     fontSize: 15,
     fontWeight: '600' as const,
     color: '#fff',
+  },
+  heroSection: {
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  heroGradient: {
+    borderRadius: 20,
+    overflow: 'hidden' as const,
+  },
+  heroContent: {
+    padding: 24,
+    gap: 10,
+  },
+  heroIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.primary,
+    justifyContent: 'center' as const,
+    alignItems: 'center' as const,
+    marginBottom: 4,
+  },
+  heroTitle: {
+    fontSize: 24,
+    fontWeight: '800' as const,
+    color: colors.text,
+    letterSpacing: -0.5,
+    lineHeight: 30,
+  },
+  heroSubtitle: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    lineHeight: 20,
+  },
+  aiInterpretationCard: {
+    backgroundColor: isDarkMode ? colors.surfaceSecondary : '#F0F4FF',
+    borderRadius: 14,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#D4DFFA',
+  },
+  aiCardHeader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    marginBottom: 12,
+  },
+  aiCardTitle: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: colors.text,
+    flex: 1,
+  },
+  confidenceBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  confidenceText: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+  },
+  aiDetectedRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    marginBottom: 10,
+  },
+  aiDetectedDestination: {
+    fontSize: 17,
+    fontWeight: '700' as const,
+    color: colors.text,
+  },
+  aiSuggestionsRow: {
+    flexDirection: 'row' as const,
+    flexWrap: 'wrap' as const,
+    gap: 12,
+  },
+  aiSuggestionItem: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 4,
+  },
+  aiSuggestionText: {
+    fontSize: 12,
+    color: colors.textTertiary,
+    fontWeight: '500' as const,
   },
 });

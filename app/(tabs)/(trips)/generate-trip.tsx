@@ -65,7 +65,7 @@ export default function GenerateTripScreen() {
 
         setTimeout(() => {
           if (Platform.OS !== 'web') {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           }
           
           Animated.spring(checkAnims[index], {
@@ -89,15 +89,13 @@ export default function GenerateTripScreen() {
     const totalTime = GENERATION_STEPS[GENERATION_STEPS.length - 1].delay + 1200;
     const navigateTimer = setTimeout(() => {
       if (Platform.OS !== 'web') {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
       
       router.replace({
-        pathname: '/(tabs)/(trips)',
+        pathname: '/(tabs)/(trips)/demo-plan',
         params: {
-          newTrip: 'true',
-          destinationName: params.destinationName,
-          destinationId: params.destinationId,
+          destination: params.destinationName || '',
         }
       });
     }, totalTime);
