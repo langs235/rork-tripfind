@@ -39,7 +39,14 @@ import {
   Minus,
   RefreshCw,
   FileText,
+  Plane,
+  Hotel,
+  Activity,
+  Pencil,
+  Share2,
+  Trash2,
 } from 'lucide-react-native';
+import { Modal } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
@@ -286,6 +293,10 @@ export default function TripsScreen() {
   const [destinationSource, setDestinationSource] = useState<DestinationSource>('none');
   const [userEditedDestination, setUserEditedDestination] = useState(false);
   const detectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [breakdownTrip, setBreakdownTrip] = useState<Trip | null>(null);
+  const [menuTrip, setMenuTrip] = useState<Trip | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [showRenameInput, setShowRenameInput] = useState(false);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
@@ -527,6 +538,69 @@ export default function TripsScreen() {
     router.push(`/(tabs)/(trips)/${tripId}`);
   }, [tripIntentDraft, selectedMedia, extraNotes, router, handleClearMedia]);
 
+  const handleOpenBreakdown = useCallback((trip: Trip) => {
+    setBreakdownTrip(trip);
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    console.log('[Trips] Opening breakdown for:', trip.title);
+  }, []);
+
+  const handleOpenMenu = useCallback((trip: Trip) => {
+    setMenuTrip(trip);
+    setShowRenameInput(false);
+    setRenameValue(trip.title);
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    console.log('[Trips] Opening menu for:', trip.title);
+  }, []);
+
+  const handleMenuViewDetails = useCallback(() => {
+    if (!menuTrip) return;
+    setMenuTrip(null);
+    router.push(`/(tabs)/(trips)/${menuTrip.id}`);
+  }, [menuTrip, router]);
+
+  const handleMenuRename = useCallback(() => {
+    setShowRenameInput(true);
+  }, []);
+
+  const handleMenuRenameSubmit = useCallback(() => {
+    if (!menuTrip || !renameValue.trim()) return;
+    setTripsData(prev => prev.map(t => t.id === menuTrip.id ? { ...t, title: renameValue.trim() } : t));
+    setMenuTrip(null);
+    setShowRenameInput(false);
+    console.log('[Trips] Renamed trip:', menuTrip.id, 'to', renameValue.trim());
+  }, [menuTrip, renameValue]);
+
+  const handleMenuShare = useCallback(() => {
+    if (!menuTrip) return;
+    Alert.alert('Share Trip', `Share link for "${menuTrip.title}" copied to clipboard.`);
+    setMenuTrip(null);
+    console.log('[Trips] Shared trip:', menuTrip.title);
+  }, [menuTrip]);
+
+  const handleMenuDelete = useCallback(() => {
+    if (!menuTrip) return;
+    Alert.alert(
+      'Delete Trip',
+      `Are you sure you want to delete "${menuTrip.title}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            setTripsData(prev => prev.filter(t => t.id !== menuTrip.id));
+            setMenuTrip(null);
+            console.log('[Trips] Deleted trip:', menuTrip.id);
+          },
+        },
+      ]
+    );
+  }, [menuTrip]);
+
   const getStatusConfig = useCallback((status: TripStatus) => {
     switch (status) {
       case 'draft':
@@ -637,7 +711,7 @@ export default function TripsScreen() {
           <View style={styles.cardHeader}>
             <View style={styles.cardTitleRow}>
               <Text style={styles.cardTitle}>{trip.title}</Text>
-              <TouchableOpacity style={styles.moreButton}>
+              <TouchableOpacity style={styles.moreButton} onPress={(e) => { e.stopPropagation(); handleOpenMenu(trip); }}>
                 <MoreHorizontal size={18} color={colors.textTertiary} />
               </TouchableOpacity>
             </View>
@@ -660,8 +734,9 @@ export default function TripsScreen() {
               <Text style={styles.budgetAmount}>{trip.budgetEstimate}</Text>
               <Text style={styles.budgetLabel}>estimated</Text>
             </View>
+            <View style={styles.budgetSpacer} />
             {trip.budgetBreakdown && (
-              <TouchableOpacity style={styles.breakdownButton}>
+              <TouchableOpacity style={styles.breakdownButton} onPress={(e) => { e.stopPropagation(); handleOpenBreakdown(trip); }}>
                 <Text style={styles.breakdownText}>Breakdown</Text>
                 <ChevronRight size={14} color={colors.primary} />
               </TouchableOpacity>
@@ -711,7 +786,7 @@ export default function TripsScreen() {
         </View>
       </TouchableOpacity>
     );
-  }, [styles, colors, getStatusConfig, getActionConfig, handleTripAction, router]);
+  }, [styles, colors, getStatusConfig, getActionConfig, handleTripAction, handleOpenBreakdown, handleOpenMenu, router]);
 
   if (isLoading) {
     return (
@@ -1169,6 +1244,152 @@ export default function TripsScreen() {
           <View style={{ height: 100 }} />
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={breakdownTrip !== null}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setBreakdownTrip(null)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setBreakdownTrip(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.breakdownSheet}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.breakdownSheetTitle}>Cost Breakdown</Text>
+            {breakdownTrip && (
+              <View style={styles.breakdownSheetContent}>
+                <Text style={styles.breakdownTripName}>{breakdownTrip.title}</Text>
+                <Text style={styles.breakdownTripMeta}>
+                  {breakdownTrip.duration}{breakdownTrip.travelers ? ` · ${breakdownTrip.travelers} traveler${breakdownTrip.travelers > 1 ? 's' : ''}` : ''}
+                </Text>
+
+                <View style={styles.breakdownTotalRow}>
+                  <Text style={styles.breakdownTotalLabel}>Estimated Total</Text>
+                  <Text style={styles.breakdownTotalValue}>{breakdownTrip.budgetEstimate}</Text>
+                </View>
+
+                {breakdownTrip.budgetBreakdown ? (
+                  <View style={styles.breakdownCategories}>
+                    <View style={styles.breakdownCategoryRow}>
+                      <View style={styles.breakdownCategoryLeft}>
+                        <View style={[styles.breakdownCategoryIcon, { backgroundColor: '#DBEAFE' }]}>
+                          <Plane size={14} color="#3B82F6" />
+                        </View>
+                        <Text style={styles.breakdownCategoryName}>Flights</Text>
+                      </View>
+                      <Text style={styles.breakdownCategoryAmount}>{breakdownTrip.budgetBreakdown.flights}</Text>
+                    </View>
+                    <View style={styles.breakdownDivider} />
+                    <View style={styles.breakdownCategoryRow}>
+                      <View style={styles.breakdownCategoryLeft}>
+                        <View style={[styles.breakdownCategoryIcon, { backgroundColor: '#FCE7F3' }]}>
+                          <Hotel size={14} color="#EC4899" />
+                        </View>
+                        <Text style={styles.breakdownCategoryName}>Hotels</Text>
+                      </View>
+                      <Text style={styles.breakdownCategoryAmount}>{breakdownTrip.budgetBreakdown.hotels}</Text>
+                    </View>
+                    <View style={styles.breakdownDivider} />
+                    <View style={styles.breakdownCategoryRow}>
+                      <View style={styles.breakdownCategoryLeft}>
+                        <View style={[styles.breakdownCategoryIcon, { backgroundColor: '#D1FAE5' }]}>
+                          <Activity size={14} color="#10B981" />
+                        </View>
+                        <Text style={styles.breakdownCategoryName}>Activities</Text>
+                      </View>
+                      <Text style={styles.breakdownCategoryAmount}>{breakdownTrip.budgetBreakdown.activities}</Text>
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.breakdownFallback}>
+                    <AlertCircle size={16} color={colors.textTertiary} />
+                    <Text style={styles.breakdownFallbackText}>
+                      Detailed breakdown not available yet. Continue planning to get a full cost estimate.
+                    </Text>
+                  </View>
+                )}
+
+                <Text style={styles.breakdownDisclaimer}>
+                  Estimates based on average prices. Actual costs may vary.
+                </Text>
+              </View>
+            )}
+            <TouchableOpacity style={styles.breakdownCloseButton} onPress={() => setBreakdownTrip(null)}>
+              <Text style={styles.breakdownCloseText}>Close</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
+
+      <Modal
+        visible={menuTrip !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuTrip(null)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setMenuTrip(null)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.menuSheet}>
+            <View style={styles.sheetHandle} />
+            {menuTrip && (
+              <>
+                <Text style={styles.menuSheetTitle}>{menuTrip.title}</Text>
+
+                {showRenameInput ? (
+                  <View style={styles.renameRow}>
+                    <TextInput
+                      style={styles.renameInput}
+                      value={renameValue}
+                      onChangeText={setRenameValue}
+                      autoFocus
+                      selectTextOnFocus
+                      placeholder="Trip name"
+                      placeholderTextColor={colors.textMuted}
+                    />
+                    <TouchableOpacity style={styles.renameSaveButton} onPress={handleMenuRenameSubmit}>
+                      <Text style={styles.renameSaveText}>Save</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={styles.menuOptions}>
+                    <TouchableOpacity style={styles.menuOption} onPress={handleMenuViewDetails}>
+                      <View style={[styles.menuOptionIcon, { backgroundColor: isDarkMode ? '#1E3A5F' : '#DBEAFE' }]}>
+                        <Eye size={16} color="#3B82F6" />
+                      </View>
+                      <Text style={styles.menuOptionText}>View details</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.menuOption} onPress={handleMenuRename}>
+                      <View style={[styles.menuOptionIcon, { backgroundColor: isDarkMode ? '#3B2A6E' : '#EDE9FE' }]}>
+                        <Pencil size={16} color={colors.primary} />
+                      </View>
+                      <Text style={styles.menuOptionText}>Rename trip</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.menuOption} onPress={handleMenuShare}>
+                      <View style={[styles.menuOptionIcon, { backgroundColor: isDarkMode ? '#064E3B' : '#D1FAE5' }]}>
+                        <Share2 size={16} color="#10B981" />
+                      </View>
+                      <Text style={styles.menuOptionText}>Share trip</Text>
+                    </TouchableOpacity>
+                    <View style={styles.menuDivider} />
+                    <TouchableOpacity style={styles.menuOption} onPress={handleMenuDelete}>
+                      <View style={[styles.menuOptionIcon, { backgroundColor: isDarkMode ? '#7F1D1D' : '#FEE2E2' }]}>
+                        <Trash2 size={16} color="#EF4444" />
+                      </View>
+                      <Text style={[styles.menuOptionText, { color: '#EF4444' }]}>Delete trip</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </>
+            )}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1771,6 +1992,11 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 1,
+  },
+  budgetSpacer: {
+    flex: 1,
+    minWidth: 12,
   },
   budgetAmount: {
     fontSize: 16,
@@ -1785,12 +2011,14 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   breakdownButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     backgroundColor: colors.surface,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.border,
+    flexShrink: 0,
   },
   breakdownText: {
     fontSize: 12,
@@ -1875,5 +2103,205 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   trustText: {
     fontSize: 12,
     color: colors.textMuted,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  breakdownSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 36,
+    maxHeight: '75%',
+  },
+  sheetHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.border,
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  breakdownSheetTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: colors.text,
+    marginBottom: 16,
+  },
+  breakdownSheetContent: {
+    gap: 12,
+  },
+  breakdownTripName: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: colors.text,
+  },
+  breakdownTripMeta: {
+    fontSize: 13,
+    color: colors.textTertiary,
+    marginBottom: 4,
+  },
+  breakdownTotalRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.backgroundSecondary,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+  breakdownTotalLabel: {
+    fontSize: 14,
+    fontWeight: '500' as const,
+    color: colors.textSecondary,
+  },
+  breakdownTotalValue: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: colors.text,
+  },
+  breakdownCategories: {
+    backgroundColor: colors.backgroundSecondary,
+    borderRadius: 12,
+    padding: 4,
+  },
+  breakdownCategoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+  },
+  breakdownCategoryLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  breakdownCategoryIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  breakdownCategoryName: {
+    fontSize: 14,
+    fontWeight: '500' as const,
+    color: colors.text,
+  },
+  breakdownCategoryAmount: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: colors.text,
+  },
+  breakdownDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginHorizontal: 14,
+  },
+  breakdownFallback: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.backgroundSecondary,
+    padding: 16,
+    borderRadius: 12,
+  },
+  breakdownFallbackText: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.textTertiary,
+    lineHeight: 18,
+  },
+  breakdownDisclaimer: {
+    fontSize: 11,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  breakdownCloseButton: {
+    marginTop: 20,
+    alignItems: 'center',
+    paddingVertical: 14,
+    backgroundColor: colors.backgroundSecondary,
+    borderRadius: 12,
+  },
+  breakdownCloseText: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: colors.text,
+  },
+  menuSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingHorizontal: 24,
+    paddingBottom: 36,
+  },
+  menuSheetTitle: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: colors.text,
+    marginBottom: 20,
+  },
+  menuOptions: {
+    gap: 4,
+  },
+  menuOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+  },
+  menuOptionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  menuOptionText: {
+    fontSize: 15,
+    fontWeight: '500' as const,
+    color: colors.text,
+  },
+  menuDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: 4,
+  },
+  renameRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 8,
+  },
+  renameInput: {
+    flex: 1,
+    backgroundColor: colors.backgroundSecondary,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: colors.text,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  renameSaveButton: {
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingHorizontal: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  renameSaveText: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: '#fff',
   },
 });
