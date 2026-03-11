@@ -11,6 +11,7 @@ export interface TravelPreferences {
   budgetTier: 'budget' | 'moderate' | 'premium' | 'luxury';
   duration: string;
   tripType: 'solo' | 'couple' | 'friends' | 'family' | null;
+  travelBio: string;
 }
 
 export interface UserAction {
@@ -33,6 +34,7 @@ const DEFAULT_PREFERENCES: TravelPreferences = {
   budgetTier: 'moderate',
   duration: '7',
   tripType: null,
+  travelBio: '',
 };
 
 export const [UserPreferencesProvider, useUserPreferences] = createContextHook(() => {

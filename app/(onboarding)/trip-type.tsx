@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator, TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronRight, ArrowLeft, X, User, Heart, Users, Baby, Info, Shield, Lock } from 'lucide-react-native';
+import { ChevronRight, ArrowLeft, User, Heart, Users, Baby, Info, Shield, Lock, PenLine } from 'lucide-react-native';
 import { useUserPreferences, TravelPreferences } from '@/contexts/UserPreferencesContext';
 
 const TRIP_TYPES: { id: NonNullable<TravelPreferences['tripType']>; icon: typeof User; iconBg: string; title: string; description: string; tags: string[] }[] = [
@@ -45,6 +45,7 @@ export default function TripTypeScreen() {
   const router = useRouter();
   const { preferences, updatePreferences } = useUserPreferences();
   const [selectedType, setSelectedType] = useState<TravelPreferences['tripType']>(preferences.tripType);
+  const [travelBio, setTravelBio] = useState<string>(preferences.travelBio || '');
   const [isSaving, setIsSaving] = useState(false);
 
   const handleContinue = async () => {
@@ -52,7 +53,7 @@ export default function TripTypeScreen() {
     console.log('[TripType] Saving selected trip type:', selectedType);
     
     try {
-      await updatePreferences({ tripType: selectedType });
+      await updatePreferences({ tripType: selectedType, travelBio: travelBio.trim() });
       console.log('[TripType] Preferences saved, navigating to complete');
       router.push('/(onboarding)/complete');
     } catch (error) {
@@ -154,6 +155,27 @@ export default function TripTypeScreen() {
                 Your travel companion type helps us recommend destinations, activities, and accommodations that match your group dynamics.
               </Text>
             </View>
+          </View>
+
+          <View style={styles.bioCard}>
+            <View style={styles.bioHeader}>
+              <PenLine size={18} color="#6B4EFF" />
+              <Text style={styles.bioTitle}>Tell us a bit about yourself</Text>
+            </View>
+            <Text style={styles.bioSubtitle}>How do you like to travel? This helps us personalize your trips.</Text>
+            <TextInput
+              style={styles.bioInput}
+              value={travelBio}
+              onChangeText={setTravelBio}
+              placeholder="e.g. I like adventure, hidden gems, halal food, relaxed mornings, scenic places, and I usually travel with friends…"
+              placeholderTextColor="#B0A8C8"
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+              maxLength={500}
+              testID="travel-bio-input"
+            />
+            <Text style={styles.bioCharCount}>{travelBio.length}/500</Text>
           </View>
 
           <View style={styles.securityRow}>
@@ -429,5 +451,50 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600' as const,
+  },
+  bioCard: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 20,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  bioHeader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    marginBottom: 6,
+  },
+  bioTitle: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: '#1A1A1A',
+  },
+  bioSubtitle: {
+    fontSize: 13,
+    color: '#888',
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  bioInput: {
+    backgroundColor: '#F8F6FF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E0D9FF',
+    padding: 14,
+    fontSize: 14,
+    color: '#1A1A1A',
+    lineHeight: 20,
+    minHeight: 100,
+  },
+  bioCharCount: {
+    fontSize: 11,
+    color: '#B0A8C8',
+    textAlign: 'right' as const,
+    marginTop: 6,
   },
 });

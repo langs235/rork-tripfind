@@ -174,7 +174,7 @@ function RootLayoutNav() {
     const inOnboardingGroup = segments[0] === "(onboarding)";
 
     if (!isLoggedIn && !inAuthGroup) {
-      router.replace("/(auth)/landing");
+      router.replace("/(auth)/register");
     } else if (isLoggedIn && !hasCompletedOnboarding && !inOnboardingGroup) {
       router.replace("/(onboarding)/travel-style");
     } else if (isLoggedIn && hasCompletedOnboarding && (inAuthGroup || inOnboardingGroup)) {
