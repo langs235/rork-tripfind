@@ -37,6 +37,8 @@ import {
   Zap,
   X,
   Minus,
+  RefreshCw,
+  FileText,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
@@ -157,6 +159,97 @@ const PACE_OPTIONS: { id: PaceType; label: string }[] = [
   { id: 'packed', label: 'Packed' },
 ];
 
+const LOCATION_KEYWORDS: Record<string, string> = {
+  'tokyo': 'Tokyo, Japan',
+  'japan': 'Tokyo, Japan',
+  'paris': 'Paris, France',
+  'france': 'Paris, France',
+  'bali': 'Bali, Indonesia',
+  'indonesia': 'Bali, Indonesia',
+  'rome': 'Rome, Italy',
+  'italy': 'Rome, Italy',
+  'barcelona': 'Barcelona, Spain',
+  'spain': 'Barcelona, Spain',
+  'london': 'London, UK',
+  'england': 'London, UK',
+  'new york': 'New York, USA',
+  'nyc': 'New York, USA',
+  'santorini': 'Santorini, Greece',
+  'greece': 'Greece',
+  'thailand': 'Thailand',
+  'bangkok': 'Bangkok, Thailand',
+  'dubai': 'Dubai, UAE',
+  'maldives': 'Maldives',
+  'iceland': 'Iceland',
+  'amsterdam': 'Amsterdam, Netherlands',
+  'lisbon': 'Lisbon, Portugal',
+  'portugal': 'Portugal',
+  'hawaii': 'Hawaii, USA',
+  'mexico': 'Mexico',
+  'cancun': 'Cancun, Mexico',
+  'morocco': 'Morocco',
+  'marrakech': 'Marrakech, Morocco',
+  'sydney': 'Sydney, Australia',
+  'australia': 'Australia',
+  'vietnam': 'Vietnam',
+  'seoul': 'Seoul, South Korea',
+  'berlin': 'Berlin, Germany',
+  'germany': 'Germany',
+  'switzerland': 'Switzerland',
+  'croatia': 'Croatia',
+  'turkey': 'Turkey',
+  'istanbul': 'Istanbul, Turkey',
+  'costa rica': 'Costa Rica',
+  'colombia': 'Colombia',
+  'peru': 'Peru',
+  'argentina': 'Argentina',
+  'brazil': 'Brazil',
+  'egypt': 'Egypt',
+  'kenya': 'Kenya',
+  'south africa': 'South Africa',
+  'new zealand': 'New Zealand',
+  'singapore': 'Singapore',
+  'malaysia': 'Malaysia',
+  'philippines': 'Philippines',
+  'cuba': 'Cuba',
+  'prague': 'Prague, Czech Republic',
+  'vienna': 'Vienna, Austria',
+  'budapest': 'Budapest, Hungary',
+};
+
+type DestinationSource = 'none' | 'detecting' | 'media' | 'notes' | 'manual' | 'failed';
+
+const inferLocationFromMedia = async (
+  media: SelectedMedia | null,
+  notes: string,
+): Promise<{ destination: string; source: 'media' | 'notes' | 'none' }> => {
+  await new Promise(resolve => setTimeout(resolve, 800));
+
+  const combined = `${notes} ${media?.uri ?? ''}`.toLowerCase();
+
+  if (notes.trim()) {
+    for (const [keyword, location] of Object.entries(LOCATION_KEYWORDS)) {
+      if (combined.includes(keyword)) {
+        console.log('[Trips] Location inferred from notes/media:', location);
+        return { destination: location, source: notes.toLowerCase().includes(keyword) ? 'notes' : 'media' };
+      }
+    }
+  }
+
+  if (media?.uri) {
+    const uriLower = media.uri.toLowerCase();
+    for (const [keyword, location] of Object.entries(LOCATION_KEYWORDS)) {
+      if (uriLower.includes(keyword)) {
+        console.log('[Trips] Location inferred from media URI:', location);
+        return { destination: location, source: 'media' };
+      }
+    }
+  }
+
+  console.log('[Trips] Could not infer location');
+  return { destination: '', source: 'none' };
+};
+
 const getDefaultIntent = (prefs?: { budget: number; tripType: string | null; travelStyles: string[] }): TripIntentDraft => ({
   destination: '',
   startDate: '',
@@ -189,6 +282,10 @@ export default function TripsScreen() {
   const [tripIntentDraft, setTripIntentDraft] = useState<TripIntentDraft>(
     getDefaultIntent(preferences)
   );
+  const [extraNotes, setExtraNotes] = useState('');
+  const [destinationSource, setDestinationSource] = useState<DestinationSource>('none');
+  const [userEditedDestination, setUserEditedDestination] = useState(false);
+  const detectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
@@ -199,8 +296,58 @@ export default function TripsScreen() {
         setTripIntentDraft(getDefaultIntent(preferences));
       }
       console.log('[Trips] Media selected, showing travel intent:', selectedMedia);
+
+      if (!userEditedDestination) {
+        void runLocationDetection(selectedMedia, extraNotes);
+      }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMedia]);
+
+  const runLocationDetection = useCallback(async (media: SelectedMedia | null, notes: string) => {
+    if (userEditedDestination) return;
+    setDestinationSource('detecting');
+    console.log('[Trips] Running location detection...');
+    try {
+      const result = await inferLocationFromMedia(media, notes);
+      if (result.destination) {
+        setTripIntentDraft(prev => ({ ...prev, destination: result.destination }));
+        setDestinationSource(result.source);
+        console.log('[Trips] Destination auto-filled:', result.destination, 'source:', result.source);
+      } else {
+        setDestinationSource('failed');
+        console.log('[Trips] Location detection failed');
+      }
+    } catch (err) {
+      console.error('[Trips] Location detection error:', err);
+      setDestinationSource('failed');
+    }
+  }, [userEditedDestination]);
+
+  const handleRedetect = useCallback(() => {
+    setUserEditedDestination(false);
+    setTripIntentDraft(prev => ({ ...prev, destination: '' }));
+    void runLocationDetection(selectedMedia, extraNotes);
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+  }, [selectedMedia, extraNotes, runLocationDetection]);
+
+  const handleExtraNotesBlur = useCallback(() => {
+    if (!userEditedDestination && selectedMedia && !tripIntentDraft.destination.trim()) {
+      void runLocationDetection(selectedMedia, extraNotes);
+    }
+  }, [userEditedDestination, selectedMedia, tripIntentDraft.destination, extraNotes, runLocationDetection]);
+
+  const handleExtraNotesChange = useCallback((text: string) => {
+    setExtraNotes(text);
+    if (!userEditedDestination && selectedMedia && !tripIntentDraft.destination.trim()) {
+      if (detectTimerRef.current) clearTimeout(detectTimerRef.current);
+      detectTimerRef.current = setTimeout(() => {
+        void runLocationDetection(selectedMedia, text);
+      }, 1200);
+    }
+  }, [userEditedDestination, selectedMedia, tripIntentDraft.destination, runLocationDetection]);
 
   useEffect(() => {
     if (params.newTrip === 'true') {
@@ -208,7 +355,7 @@ export default function TripsScreen() {
       setShowNewTripBanner(true);
 
       if (Platform.OS !== 'web') {
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
 
       Animated.spring(bannerAnim, {
@@ -228,6 +375,7 @@ export default function TripsScreen() {
 
       return () => clearTimeout(timer);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.newTrip]);
 
   const handleImportGallery = useCallback(async () => {
@@ -249,7 +397,7 @@ export default function TripsScreen() {
         });
         console.log('[Trips] Gallery media selected:', mediaType, asset.uri);
         if (Platform.OS !== 'web') {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         }
       }
     } catch (error) {
@@ -281,7 +429,7 @@ export default function TripsScreen() {
     setMediaError('');
     console.log('[Trips] Paste link set:', trimmed);
     if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   }, [pasteInput]);
 
@@ -295,7 +443,7 @@ export default function TripsScreen() {
     setMediaError('');
     console.log('[Trips] Social link set:', trimmed);
     if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   }, [socialInput]);
 
@@ -306,6 +454,10 @@ export default function TripsScreen() {
     setPasteInput('');
     setShowPasteField(false);
     setMediaError('');
+    setExtraNotes('');
+    setDestinationSource('none');
+    setUserEditedDestination(false);
+    if (detectTimerRef.current) clearTimeout(detectTimerRef.current);
     console.log('[Trips] Media cleared');
   }, []);
 
@@ -314,7 +466,7 @@ export default function TripsScreen() {
     setUseDefaults(true);
     console.log('[Trips] Reset to defaults');
     if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   }, [preferences]);
 
@@ -335,7 +487,7 @@ export default function TripsScreen() {
     }
 
     if (Platform.OS !== 'web') {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
 
     const newTripId = `draft-${Date.now()}`;
@@ -353,7 +505,7 @@ export default function TripsScreen() {
         ? `${tripIntentDraft.startDate} - ${tripIntentDraft.endDate}`
         : undefined,
       duration: durationDays,
-      budgetEstimate: `$${tripIntentDraft.budget.toLocaleString()}`,
+      budgetEstimate: `${tripIntentDraft.budget.toLocaleString()}`,
       completionPercent: 5,
       nextAction: 'continue',
       nextActionLabel: 'Continue Planning',
@@ -362,12 +514,18 @@ export default function TripsScreen() {
     };
 
     console.log('[Trips] Generated stub trip:', newTrip);
+    console.log('[Trips] Trip intent:', {
+      ...tripIntentDraft,
+      notes: extraNotes,
+      media: selectedMedia,
+    });
     setTripsData(prev => [newTrip, ...prev]);
 
+    const tripId = newTripId;
     handleClearMedia();
 
-    router.push(`/(tabs)/(trips)/${newTripId}`);
-  }, [tripIntentDraft, selectedMedia, router, handleClearMedia]);
+    router.push(`/(tabs)/(trips)/${tripId}`);
+  }, [tripIntentDraft, selectedMedia, extraNotes, router, handleClearMedia]);
 
   const getStatusConfig = useCallback((status: TripStatus) => {
     switch (status) {
@@ -425,7 +583,7 @@ export default function TripsScreen() {
 
   const handleTripAction = useCallback((trip: Trip) => {
     if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
 
     switch (trip.nextAction) {
@@ -726,6 +884,26 @@ export default function TripsScreen() {
                 <Text style={styles.mediaErrorText}>{mediaError}</Text>
               </View>
             ) : null}
+
+            {selectedMedia && (
+              <View style={styles.extraNotesContainer}>
+                <View style={styles.extraNotesLabelRow}>
+                  <FileText size={14} color={colors.textSecondary} />
+                  <Text style={styles.intentLabel}>Anything else for this trip?</Text>
+                </View>
+                <TextInput
+                  style={styles.extraNotesInput}
+                  placeholder="Trip idea, location name, must-haves, budget, vibe, dietary needs…"
+                  placeholderTextColor={colors.textMuted}
+                  value={extraNotes}
+                  onChangeText={handleExtraNotesChange}
+                  onBlur={handleExtraNotesBlur}
+                  multiline
+                  numberOfLines={3}
+                  textAlignVertical="top"
+                />
+              </View>
+            )}
           </View>
 
           {/* TRAVEL INTENT */}
@@ -762,20 +940,43 @@ export default function TripsScreen() {
               </View>
 
               <View style={styles.intentField}>
-                <Text style={styles.intentLabel}>Destination *</Text>
+                <View style={styles.destinationLabelRow}>
+                  <Text style={styles.intentLabel}>Destination *</Text>
+                  {selectedMedia && destinationSource !== 'detecting' && (
+                    <TouchableOpacity
+                      style={styles.redetectButton}
+                      onPress={handleRedetect}
+                      activeOpacity={0.7}
+                    >
+                      <RefreshCw size={12} color={colors.primary} />
+                      <Text style={styles.redetectText}>Re-detect</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
                 <View style={styles.intentInputContainer}>
-                  <MapPin size={16} color={colors.textMuted} />
+                  <MapPin size={16} color={destinationSource === 'detecting' ? colors.primary : colors.textMuted} />
                   <TextInput
                     style={styles.intentInput}
-                    placeholder="Where to?"
-                    placeholderTextColor={colors.textMuted}
+                    placeholder={destinationSource === 'detecting' ? 'Detecting location…' : destinationSource === 'failed' ? "Couldn't detect — enter manually" : 'Where to?'}
+                    placeholderTextColor={destinationSource === 'detecting' ? colors.primary : colors.textMuted}
                     value={tripIntentDraft.destination}
                     onChangeText={(val) => {
                       setUseDefaults(false);
+                      setUserEditedDestination(true);
+                      setDestinationSource('manual');
                       setTripIntentDraft(prev => ({ ...prev, destination: val }));
                     }}
                   />
                 </View>
+                {destinationSource === 'media' && (
+                  <Text style={styles.destinationHelperText}>Detected from media</Text>
+                )}
+                {destinationSource === 'notes' && (
+                  <Text style={styles.destinationHelperText}>Detected using your notes</Text>
+                )}
+                {destinationSource === 'detecting' && (
+                  <Text style={[styles.destinationHelperText, { color: colors.primary }]}>Analyzing image/video…</Text>
+                )}
               </View>
 
               <View style={styles.intentDateRow}>
@@ -1233,6 +1434,50 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     color: colors.textTertiary,
     fontWeight: '500' as const,
   },
+  extraNotesContainer: {
+    marginTop: 14,
+  },
+  extraNotesLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  extraNotesInput: {
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: colors.text,
+    borderWidth: 1,
+    borderColor: colors.border,
+    minHeight: 80,
+  },
+  destinationLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  redetectButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  redetectText: {
+    fontSize: 12,
+    fontWeight: '500' as const,
+    color: colors.primary,
+  },
+  destinationHelperText: {
+    fontSize: 11,
+    color: colors.textTertiary,
+    marginTop: 4,
+    marginLeft: 2,
+  },
   intentField: {
     marginBottom: 14,
   },
@@ -1240,7 +1485,7 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     fontSize: 13,
     fontWeight: '600' as const,
     color: colors.textSecondary,
-    marginBottom: 8,
+    marginBottom: 0,
   },
   intentInputContainer: {
     flexDirection: 'row',
