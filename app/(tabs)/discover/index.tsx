@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, TextInput, PanResponder, Modal, KeyboardAvoidingView, ScrollView } from "react-native";
+import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, TextInput, ScrollView, Modal, KeyboardAvoidingView } from "react-native";
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
@@ -14,6 +14,7 @@ import ErrorState from '@/components/ErrorState';
 import type { Destination } from '@/types/destination';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
+const CARD_WIDTH = SCREEN_WIDTH - 24;
 
 export default function DiscoverScreen() {
   const router = useRouter();
@@ -25,11 +26,15 @@ export default function DiscoverScreen() {
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
+  const [showFullDetailsModal, setShowFullDetailsModal] = useState(false);
   const [infoDestination, setInfoDestination] = useState<Destination | null>(null);
+  const [fullDetailsDestination, setFullDetailsDestination] = useState<Destination | null>(null);
   const [planDestination, setPlanDestination] = useState<Destination | null>(null);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+
+  const photoScrollRef = useRef<ScrollView>(null);
 
   const { data: destinations = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['destinations'],
@@ -80,61 +85,6 @@ export default function DiscoverScreen() {
     extrapolate: 'clamp',
   });
 
-  const isHorizontalSwipe = useRef(false);
-  const isVerticalSwipe = useRef(false);
-  const gestureDecided = useRef(false);
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gesture) => {
-        return Math.abs(gesture.dx) > 8 || Math.abs(gesture.dy) > 8;
-      },
-      onPanResponderGrant: () => {
-        isHorizontalSwipe.current = false;
-        isVerticalSwipe.current = false;
-        gestureDecided.current = false;
-      },
-      onPanResponderMove: (_, gesture) => {
-        if (!gestureDecided.current) {
-          if (Math.abs(gesture.dx) > 15 || Math.abs(gesture.dy) > 15) {
-            gestureDecided.current = true;
-            if (Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5) {
-              isHorizontalSwipe.current = true;
-            } else if (Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.5) {
-              isVerticalSwipe.current = true;
-            } else {
-              isHorizontalSwipe.current = true;
-            }
-          }
-          return;
-        }
-
-        if (isHorizontalSwipe.current) {
-          deckPosition.setValue({ x: gesture.dx, y: gesture.dy * 0.15 });
-        }
-      },
-      onPanResponderRelease: (_, gesture) => {
-        if (isHorizontalSwipe.current) {
-          if (gesture.dx > 120 || (gesture.dx > 50 && gesture.vx > 0.5)) {
-            handleSwipeRight();
-          } else if (gesture.dx < -120 || (gesture.dx < -50 && gesture.vx < -0.5)) {
-            handleSwipeLeft();
-          } else {
-            Animated.spring(deckPosition, {
-              toValue: { x: 0, y: 0 },
-              friction: 7,
-              tension: 80,
-              useNativeDriver: false,
-            }).start();
-          }
-        } else {
-          deckPosition.setValue({ x: 0, y: 0 });
-        }
-      },
-    })
-  ).current;
-
   const handleSwipeRight = useCallback(() => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -146,6 +96,7 @@ export default function DiscoverScreen() {
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
       setCurrentPhotoIndex(0);
+      photoScrollRef.current?.scrollTo({ x: 0, animated: false });
       setCurrentDeckIndex(prev => destinations.length > 0 ? (prev + 1) % destinations.length : 0);
     });
     console.log('[Discover] Swiped right - saved');
@@ -162,6 +113,7 @@ export default function DiscoverScreen() {
     }).start(() => {
       deckPosition.setValue({ x: 0, y: 0 });
       setCurrentPhotoIndex(0);
+      photoScrollRef.current?.scrollTo({ x: 0, animated: false });
       setCurrentDeckIndex(prev => destinations.length > 0 ? (prev + 1) % destinations.length : 0);
     });
     console.log('[Discover] Swiped left - passed');
@@ -227,79 +179,23 @@ export default function DiscoverScreen() {
     console.log('[Discover] Showing info modal for:', destination.name);
   }, []);
 
-  const handleNextPhoto = useCallback((destination: Destination) => {
-    const photos = destination.images ?? [destination.image];
-    if (currentPhotoIndex < photos.length - 1) {
-      if (Platform.OS !== 'web') {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
-      setCurrentPhotoIndex(prev => prev + 1);
+  const handleViewFullDetails = useCallback((destination: Destination) => {
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setShowInfoModal(false);
+    setFullDetailsDestination(destination);
+    setShowFullDetailsModal(true);
+    console.log('[Discover] Opening full details for:', destination.name);
+  }, []);
+
+  const handlePhotoScroll = useCallback((event: any) => {
+    const offsetX = event.nativeEvent.contentOffset.x;
+    const idx = Math.round(offsetX / CARD_WIDTH);
+    if (idx !== currentPhotoIndex && idx >= 0) {
+      setCurrentPhotoIndex(idx);
     }
   }, [currentPhotoIndex]);
-
-  const handlePrevPhoto = useCallback((_destination: Destination) => {
-    if (currentPhotoIndex > 0) {
-      if (Platform.OS !== 'web') {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
-      setCurrentPhotoIndex(prev => prev - 1);
-    }
-  }, [currentPhotoIndex]);
-
-  const lastTap = useRef<number>(0);
-  const singleTapTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const handleCardTap = useCallback((destination: Destination, tapX: number) => {
-    const now = Date.now();
-    const timeSinceLastTap = now - lastTap.current;
-
-    if (timeSinceLastTap < 300) {
-      if (singleTapTimeout.current) {
-        clearTimeout(singleTapTimeout.current);
-        singleTapTimeout.current = null;
-      }
-      if (Platform.OS !== 'web') {
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-      }
-      heartOpacity.setValue(1);
-      Animated.sequence([
-        Animated.spring(heartScale, {
-          toValue: 1.4,
-          friction: 3,
-          tension: 100,
-          useNativeDriver: true,
-        }),
-        Animated.timing(heartScale, {
-          toValue: 1,
-          duration: 150,
-          useNativeDriver: true,
-        }),
-        Animated.delay(300),
-        Animated.timing(heartOpacity, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        handleSwipeRight();
-      });
-    } else {
-      singleTapTimeout.current = setTimeout(() => {
-        const photos = destination.images ?? [destination.image];
-        const cardWidth = SCREEN_WIDTH - 24;
-        const tapZone = tapX / cardWidth;
-
-        if (photos.length > 1) {
-          if (tapZone < 0.3) {
-            handlePrevPhoto(destination);
-          } else if (tapZone > 0.7) {
-            handleNextPhoto(destination);
-          }
-        }
-      }, 300);
-    }
-    lastTap.current = now;
-  }, [heartOpacity, heartScale, handleSwipeRight, handleNextPhoto, handlePrevPhoto]);
 
   useEffect(() => {
     if (destinations.length > 0 && currentDeckIndex >= destinations.length) {
@@ -344,43 +240,54 @@ export default function DiscoverScreen() {
     return (
       <TouchableOpacity
         style={styles.browseCard}
-        activeOpacity={0.85}
+        activeOpacity={0.9}
         onPress={() => handleShowInfo(item)}
         testID={`discover-card-${item.id}`}
       >
-        <Image source={{ uri: photos[0] }} style={styles.browseCardImage} />
-        <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.65)']}
-          style={styles.browseCardGradient}
-        />
-        {item.trending && (
-          <View style={styles.browseCardTrending}>
-            <TrendingUp size={10} color="#fff" />
-            <Text style={styles.browseCardTrendingText}>Trending</Text>
+        <View style={styles.browseCardImageContainer}>
+          <Image source={{ uri: photos[0] }} style={styles.browseCardImage} />
+          <LinearGradient
+            colors={['transparent', 'rgba(0,0,0,0.04)']}
+            style={styles.browseCardImageOverlay}
+          />
+          {item.trending && (
+            <View style={styles.browseCardTrending}>
+              <TrendingUp size={9} color="#fff" />
+              <Text style={styles.browseCardTrendingText}>Trending</Text>
+            </View>
+          )}
+          <View style={styles.browseCardMatchBadge}>
+            <Sparkles size={9} color="#fff" />
+            <Text style={styles.browseCardMatchText}>{item.matchScore}%</Text>
           </View>
-        )}
-        <View style={styles.browseCardMatchBadge}>
-          <Sparkles size={10} color="#fff" />
-          <Text style={styles.browseCardMatchText}>{item.matchScore}%</Text>
         </View>
         <View style={styles.browseCardContent}>
-          <Text style={styles.browseCardName}>{item.name}</Text>
+          <Text style={styles.browseCardName} numberOfLines={1}>{item.name}</Text>
           <View style={styles.browseCardLocationRow}>
-            <MapPin size={12} color="rgba(255,255,255,0.85)" />
-            <Text style={styles.browseCardCountry}>{item.country}</Text>
+            <MapPin size={11} color={colors.textTertiary} />
+            <Text style={styles.browseCardCountry} numberOfLines={1}>{item.country}</Text>
             <View style={styles.browseCardRating}>
-              <Star size={11} color="#FBBF24" fill="#FBBF24" />
+              <Star size={10} color="#FBBF24" fill="#FBBF24" />
               <Text style={styles.browseCardRatingText}>{item.rating}</Text>
             </View>
           </View>
-          <View style={styles.browseCardMeta}>
+          {item.tags.length > 0 && (
+            <View style={styles.browseCardTagRow}>
+              {item.tags.slice(0, 2).map((tag, idx) => (
+                <View key={idx} style={styles.browseCardTag}>
+                  <Text style={styles.browseCardTagText}>{tag}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+          <View style={styles.browseCardFooter}>
             <Text style={styles.browseCardPrice}>{item.priceRange}</Text>
             <Text style={styles.browseCardDuration}>{item.duration}</Text>
           </View>
         </View>
       </TouchableOpacity>
     );
-  }, [styles, handleShowInfo]);
+  }, [styles, handleShowInfo, colors.textTertiary]);
 
   const renderPhotoIndicators = (destination: Destination) => {
     const photos = destination.images ?? [destination.image];
@@ -408,34 +315,59 @@ export default function DiscoverScreen() {
 
     return (
       <View style={[styles.immersiveCard, { height: CARD_HEIGHT }]}>
-        <Image source={{ uri: currentPhoto }} style={styles.immersiveImage} />
+        {isTop && photos.length > 1 ? (
+          <ScrollView
+            ref={photoScrollRef}
+            horizontal
+            pagingEnabled={Platform.OS !== 'web'}
+            snapToInterval={Platform.OS === 'web' ? CARD_WIDTH : undefined}
+            decelerationRate={Platform.OS === 'web' ? 'fast' : undefined}
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onMomentumScrollEnd={handlePhotoScroll}
+            style={StyleSheet.absoluteFill}
+            bounces={false}
+          >
+            {photos.map((photo, idx) => (
+              <Image
+                key={idx}
+                source={{ uri: photo }}
+                style={{ width: CARD_WIDTH, height: '100%' }}
+                resizeMode="cover"
+              />
+            ))}
+          </ScrollView>
+        ) : (
+          <Image source={{ uri: currentPhoto }} style={styles.immersiveImage} />
+        )}
 
         <LinearGradient
           colors={['rgba(0,0,0,0.3)', 'transparent', 'transparent', 'rgba(0,0,0,0.75)']}
           locations={[0, 0.2, 0.45, 1]}
           style={styles.immersiveGradient}
+          pointerEvents="none"
         />
 
         {isTop && renderPhotoIndicators(destination)}
 
         {isTop && (
           <>
-            <Animated.View style={[styles.swipeStamp, styles.savedStamp, { opacity: swipeOpacitySaved }]}>
+            <Animated.View style={[styles.swipeStamp, styles.savedStamp, { opacity: swipeOpacitySaved }]} pointerEvents="none">
               <Text style={styles.savedStampText}>SAVED</Text>
             </Animated.View>
-            <Animated.View style={[styles.swipeStamp, styles.nopeStamp, { opacity: swipeOpacityNope }]}>
+            <Animated.View style={[styles.swipeStamp, styles.nopeStamp, { opacity: swipeOpacityNope }]} pointerEvents="none">
               <Text style={styles.nopeStampText}>NOPE</Text>
             </Animated.View>
             <Animated.View style={[
               styles.doubleTapHeart,
               { opacity: heartOpacity, transform: [{ scale: heartScale }] }
-            ]}>
+            ]} pointerEvents="none">
               <Heart size={80} color="#fff" fill="#fff" />
             </Animated.View>
           </>
         )}
 
-        <View style={styles.cardBadgeRow}>
+        <View style={styles.cardBadgeRow} pointerEvents="none">
           <View style={styles.matchBadge}>
             <Sparkles size={11} color="#fff" />
             <Text style={styles.matchBadgeText}>{destination.matchScore}% Match</Text>
@@ -458,7 +390,7 @@ export default function DiscoverScreen() {
           </TouchableOpacity>
         )}
 
-        <View style={styles.overlayContent}>
+        <View style={styles.overlayContent} pointerEvents="box-none">
           <View style={styles.overlayTop}>
             <View style={styles.destinationInfo}>
               <Text style={styles.destinationName}>{destination.name}</Text>
@@ -517,11 +449,11 @@ export default function DiscoverScreen() {
           <View style={{ width: 40 }} />
         </View>
 
-        <View style={[styles.cardStack, { height: CARD_HEIGHT - 60 }]}>
+        <View style={[styles.cardStack, { height: CARD_HEIGHT - 120 }]}>
           {nextDestination && nextDestination.id !== currentDestination.id && (
             <Animated.View style={[
               styles.backCard,
-              { height: CARD_HEIGHT - 60, transform: [{ scale: nextCardScale }], opacity: nextCardOpacity },
+              { height: CARD_HEIGHT - 120, transform: [{ scale: nextCardScale }], opacity: nextCardOpacity },
             ]}>
               {renderImmersiveCard(nextDestination, false)}
             </Animated.View>
@@ -530,7 +462,7 @@ export default function DiscoverScreen() {
           <Animated.View
             style={[
               styles.frontCard,
-              { height: CARD_HEIGHT - 60 },
+              { height: CARD_HEIGHT - 120 },
               {
                 transform: [
                   { translateX: deckPosition.x },
@@ -539,53 +471,47 @@ export default function DiscoverScreen() {
                 ],
               },
             ]}
-            {...panResponder.panHandlers}
           >
-            <TouchableOpacity
-              activeOpacity={1}
-              style={{ flex: 1 }}
-              onPress={(e) => {
-                const tapX = e.nativeEvent.locationX;
-                handleCardTap(currentDestination, tapX);
-              }}
-            >
-              {renderImmersiveCard(currentDestination, true)}
-            </TouchableOpacity>
+            {renderImmersiveCard(currentDestination, true)}
           </Animated.View>
         </View>
 
-        <View style={styles.actionBar}>
+        <View style={styles.frostedDock}>
           <TouchableOpacity
-            style={[styles.actionButton, styles.passButton]}
+            style={styles.dockButtonPass}
             onPress={handleSwipeLeft}
+            activeOpacity={0.7}
           >
-            <X size={26} color="#FF6B6B" strokeWidth={2.5} />
+            <X size={22} color="#FF6B6B" strokeWidth={2.5} />
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionButton, styles.bookmarkButton]}
+            style={styles.dockButtonSecondary}
             onPress={() => {
               if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               handleSwipeRight();
             }}
+            activeOpacity={0.7}
           >
-            <Bookmark size={22} color={colors.primary} strokeWidth={2} />
+            <Bookmark size={19} color={colors.primary} strokeWidth={2} />
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionButton, styles.planButtonLarge]}
+            style={styles.dockPlanButton}
             onPress={() => currentDestination && handlePlanTrip(currentDestination)}
+            activeOpacity={0.8}
           >
-            <ArrowRight size={20} color="#fff" strokeWidth={2.5} />
-            <Text style={styles.planButtonLargeText}>Plan</Text>
+            <ArrowRight size={18} color="#fff" strokeWidth={2.5} />
+            <Text style={styles.dockPlanText}>Plan</Text>
           </TouchableOpacity>
 
           <Animated.View style={{ transform: [{ scale: heartScale }] }}>
             <TouchableOpacity
-              style={[styles.actionButton, styles.likeButton]}
+              style={styles.dockButtonLike}
               onPress={handleHeartPress}
+              activeOpacity={0.7}
             >
-              <Heart size={26} color="#10B981" strokeWidth={2.5} />
+              <Heart size={22} color="#10B981" strokeWidth={2.5} />
             </TouchableOpacity>
           </Animated.View>
         </View>
@@ -754,30 +680,6 @@ export default function DiscoverScreen() {
                   ))}
                 </View>
 
-                {infoDestination.highlights && infoDestination.highlights.length > 0 && (
-                  <View style={styles.infoModalHighlights}>
-                    <Text style={styles.infoModalSectionTitle}>Highlights</Text>
-                    {infoDestination.highlights.map((h, idx) => (
-                      <View key={idx} style={styles.infoModalHighlightItem}>
-                        <View style={styles.infoModalHighlightDot} />
-                        <Text style={styles.infoModalHighlightText}>{h}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
-                {infoDestination.activities && infoDestination.activities.length > 0 && (
-                  <View style={styles.infoModalHighlights}>
-                    <Text style={styles.infoModalSectionTitle}>Activities</Text>
-                    {infoDestination.activities.map((a, idx) => (
-                      <View key={idx} style={styles.infoModalHighlightItem}>
-                        <View style={[styles.infoModalHighlightDot, { backgroundColor: colors.accent ?? '#10B981' }]} />
-                        <Text style={styles.infoModalHighlightText}>{a}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-
                 <View style={styles.infoModalPlannedRow}>
                   <Users size={14} color={colors.textTertiary} />
                   <Text style={styles.infoModalPlannedText}>{infoDestination.plannedCount.toLocaleString()} travelers planned this</Text>
@@ -787,10 +689,7 @@ export default function DiscoverScreen() {
               <View style={styles.infoModalActions}>
                 <TouchableOpacity
                   style={styles.infoModalViewFull}
-                  onPress={() => {
-                    setShowInfoModal(false);
-                    router.push(`/(tabs)/discover/${infoDestination.id}`);
-                  }}
+                  onPress={() => handleViewFullDetails(infoDestination)}
                 >
                   <Text style={styles.infoModalViewFullText}>View Full Details</Text>
                 </TouchableOpacity>
@@ -812,6 +711,167 @@ export default function DiscoverScreen() {
       </View>
     </Modal>
   );
+
+  const renderFullDetailsModal = () => {
+    if (!fullDetailsDestination) return null;
+    const photos = fullDetailsDestination.images ?? [fullDetailsDestination.image];
+
+    return (
+      <Modal
+        visible={showFullDetailsModal}
+        animationType="slide"
+        presentationStyle="fullScreen"
+        onRequestClose={() => setShowFullDetailsModal(false)}
+      >
+        <View style={[styles.fullDetailsContainer, { paddingTop: insets.top }]}>
+          <View style={styles.fullDetailsHeader}>
+            <TouchableOpacity
+              style={styles.fullDetailsCloseButton}
+              onPress={() => setShowFullDetailsModal(false)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <ChevronLeft size={24} color={colors.text} />
+            </TouchableOpacity>
+            <Text style={styles.fullDetailsHeaderTitle} numberOfLines={1}>{fullDetailsDestination.name}</Text>
+            <View style={{ width: 40 }} />
+          </View>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.fullDetailsScrollContent}
+          >
+            <View style={styles.fullDetailsGallery}>
+              <ScrollView
+                horizontal
+                pagingEnabled={Platform.OS !== 'web'}
+                snapToInterval={Platform.OS === 'web' ? SCREEN_WIDTH : undefined}
+                decelerationRate={Platform.OS === 'web' ? 'fast' : undefined}
+                showsHorizontalScrollIndicator={false}
+              >
+                {photos.map((photo, idx) => (
+                  <Image
+                    key={idx}
+                    source={{ uri: photo }}
+                    style={styles.fullDetailsHeroImage}
+                    resizeMode="cover"
+                  />
+                ))}
+              </ScrollView>
+              {photos.length > 1 && (
+                <View style={styles.fullDetailsPhotoCount}>
+                  <Text style={styles.fullDetailsPhotoCountText}>{photos.length} photos</Text>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.fullDetailsBody}>
+              <View style={styles.fullDetailsTitleSection}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fullDetailsName}>{fullDetailsDestination.name}</Text>
+                  <View style={styles.fullDetailsLocationRow}>
+                    <MapPin size={15} color={colors.textTertiary} />
+                    <Text style={styles.fullDetailsCountry}>{fullDetailsDestination.country}</Text>
+                  </View>
+                </View>
+                <View style={styles.fullDetailsRatingBadge}>
+                  <Star size={14} color="#FBBF24" fill="#FBBF24" />
+                  <Text style={styles.fullDetailsRatingText}>{fullDetailsDestination.rating}</Text>
+                </View>
+              </View>
+
+              <View style={styles.fullDetailsMatchRow}>
+                <Sparkles size={14} color="#fff" />
+                <Text style={styles.fullDetailsMatchText}>{fullDetailsDestination.matchScore}% Match</Text>
+              </View>
+
+              <View style={styles.fullDetailsStatsGrid}>
+                <View style={styles.fullDetailsStat}>
+                  <DollarSign size={18} color={colors.primary} />
+                  <Text style={styles.fullDetailsStatLabel}>Price Range</Text>
+                  <Text style={styles.fullDetailsStatValue}>{fullDetailsDestination.priceRange}</Text>
+                </View>
+                <View style={styles.fullDetailsStat}>
+                  <Calendar size={18} color={colors.primary} />
+                  <Text style={styles.fullDetailsStatLabel}>Duration</Text>
+                  <Text style={styles.fullDetailsStatValue}>{fullDetailsDestination.duration}</Text>
+                </View>
+                <View style={styles.fullDetailsStat}>
+                  <Clock size={18} color={colors.primary} />
+                  <Text style={styles.fullDetailsStatLabel}>Best Season</Text>
+                  <Text style={styles.fullDetailsStatValue}>{fullDetailsDestination.bestSeason}</Text>
+                </View>
+              </View>
+
+              {fullDetailsDestination.description && (
+                <View style={styles.fullDetailsSection}>
+                  <Text style={styles.fullDetailsSectionTitle}>About</Text>
+                  <Text style={styles.fullDetailsDescription}>{fullDetailsDestination.description}</Text>
+                </View>
+              )}
+
+              <View style={styles.fullDetailsSection}>
+                <Text style={styles.fullDetailsSectionTitle}>Tags</Text>
+                <View style={styles.fullDetailsTags}>
+                  {fullDetailsDestination.tags.map((tag, idx) => (
+                    <View key={idx} style={styles.fullDetailsTag}>
+                      <Text style={styles.fullDetailsTagText}>{tag}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+
+              {fullDetailsDestination.highlights && fullDetailsDestination.highlights.length > 0 && (
+                <View style={styles.fullDetailsSection}>
+                  <Text style={styles.fullDetailsSectionTitle}>Highlights</Text>
+                  {fullDetailsDestination.highlights.map((h, idx) => (
+                    <View key={idx} style={styles.fullDetailsListItem}>
+                      <View style={styles.fullDetailsListDot} />
+                      <Text style={styles.fullDetailsListText}>{h}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {fullDetailsDestination.activities && fullDetailsDestination.activities.length > 0 && (
+                <View style={styles.fullDetailsSection}>
+                  <Text style={styles.fullDetailsSectionTitle}>Activities</Text>
+                  {fullDetailsDestination.activities.map((a, idx) => (
+                    <View key={idx} style={styles.fullDetailsListItem}>
+                      <View style={[styles.fullDetailsListDot, { backgroundColor: colors.accent ?? '#10B981' }]} />
+                      <Text style={styles.fullDetailsListText}>{a}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <View style={styles.fullDetailsTravelersRow}>
+                <Users size={16} color={colors.textTertiary} />
+                <Text style={styles.fullDetailsTravelersText}>
+                  {fullDetailsDestination.plannedCount.toLocaleString()} travelers have planned this trip
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ height: 120 }} />
+          </ScrollView>
+
+          <View style={[styles.fullDetailsCTA, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
+            <TouchableOpacity
+              style={styles.fullDetailsPlanButton}
+              onPress={() => {
+                setShowFullDetailsModal(false);
+                handlePlanTrip(fullDetailsDestination);
+              }}
+              activeOpacity={0.85}
+            >
+              <ArrowRight size={20} color="#fff" />
+              <Text style={styles.fullDetailsPlanText}>Plan This Trip</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    );
+  };
 
   const renderPlanModal = () => (
     <Modal
@@ -933,6 +993,7 @@ export default function DiscoverScreen() {
 
       {renderPlanModal()}
       {renderInfoModal()}
+      {renderFullDetailsModal()}
     </View>
   );
 }
@@ -940,7 +1001,7 @@ export default function DiscoverScreen() {
 const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: isDarkMode ? '#0A0A0B' : '#F5F3F1',
+    backgroundColor: isDarkMode ? '#0A0A0B' : '#F8F7F5',
   },
 
   baselineContainer: {
@@ -990,7 +1051,7 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
     gap: 10,
   },
   searchInput: {
@@ -1066,109 +1127,133 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
   browseGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
+    gap: 14,
   },
   browseGridItem: {
-    width: (SCREEN_WIDTH - 52) / 2,
+    width: (SCREEN_WIDTH - 54) / 2,
   },
   browseCard: {
-    borderRadius: 16,
+    borderRadius: 18,
     overflow: 'hidden',
     backgroundColor: isDarkMode ? colors.surface : '#fff',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: isDarkMode ? 0.2 : 0.06,
     shadowRadius: 12,
     elevation: 3,
+    borderWidth: isDarkMode ? 0 : 1,
+    borderColor: 'rgba(0,0,0,0.04)',
+  },
+  browseCardImageContainer: {
+    position: 'relative',
   },
   browseCardImage: {
     width: '100%',
-    height: 180,
+    height: 150,
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0EEEC',
   },
-  browseCardGradient: {
+  browseCardImageOverlay: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: 100,
+    height: 40,
   },
   browseCardTrending: {
     position: 'absolute',
-    top: 10,
-    left: 10,
+    top: 8,
+    left: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(239, 68, 68, 0.85)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
+    backgroundColor: 'rgba(239, 68, 68, 0.88)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
     gap: 3,
   },
   browseCardTrendingText: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '700' as const,
     color: '#fff',
+    letterSpacing: 0.2,
   },
   browseCardMatchBadge: {
     position: 'absolute',
-    top: 10,
-    right: 10,
+    top: 8,
+    right: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.85)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
+    backgroundColor: 'rgba(16, 185, 129, 0.88)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
     gap: 3,
   },
   browseCardMatchText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700' as const,
     color: '#fff',
   },
   browseCardContent: {
     padding: 12,
+    gap: 6,
   },
   browseCardName: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700' as const,
     color: colors.text,
-    marginBottom: 4,
+    letterSpacing: -0.2,
   },
   browseCardLocationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginBottom: 8,
+    gap: 3,
   },
   browseCardCountry: {
-    fontSize: 13,
-    color: colors.textSecondary,
+    fontSize: 12,
+    color: colors.textTertiary,
     flex: 1,
   },
   browseCardRating: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
   },
   browseCardRatingText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600' as const,
-    color: colors.text,
+    color: colors.textSecondary,
   },
-  browseCardMeta: {
+  browseCardTagRow: {
+    flexDirection: 'row',
+    gap: 4,
+    flexWrap: 'wrap',
+  },
+  browseCardTag: {
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F5F3F0',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  browseCardTagText: {
+    fontSize: 10,
+    fontWeight: '500' as const,
+    color: colors.textTertiary,
+  },
+  browseCardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginTop: 2,
   },
   browseCardPrice: {
-    fontSize: 12,
-    fontWeight: '600' as const,
+    fontSize: 13,
+    fontWeight: '700' as const,
     color: colors.primary,
   },
   browseCardDuration: {
     fontSize: 11,
-    color: colors.textTertiary,
+    color: colors.textMuted,
   },
 
   noResults: {
@@ -1462,64 +1547,76 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     color: 'rgba(255,255,255,0.95)',
   },
 
-  actionBar: {
+  frostedDock: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 12,
-  },
-  actionButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: isDarkMode ? 'rgba(30, 30, 36, 0.9)' : 'rgba(255, 255, 255, 0.92)',
+    borderRadius: 32,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginHorizontal: 28,
+    marginTop: 14,
+    marginBottom: 8,
+    gap: 14,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: isDarkMode ? 0.3 : 0.12,
+    shadowRadius: 20,
+    elevation: 10,
+    borderWidth: 1,
+    borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
   },
-  passButton: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: isDarkMode ? colors.surface : '#fff',
-    borderWidth: 2,
-    borderColor: '#FF6B6B',
-  },
-  bookmarkButton: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: isDarkMode ? colors.surface : '#fff',
+  dockButtonPass: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: isDarkMode ? 'rgba(255,107,107,0.12)' : 'rgba(255,107,107,0.08)',
     borderWidth: 1.5,
-    borderColor: colors.primary,
+    borderColor: isDarkMode ? 'rgba(255,107,107,0.25)' : 'rgba(255,107,107,0.2)',
   },
-  planButtonLarge: {
-    width: 84,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.primary,
+  dockButtonSecondary: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.03)',
+    borderWidth: 1,
+    borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+  },
+  dockPlanButton: {
     flexDirection: 'row',
-    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    paddingHorizontal: 22,
+    paddingVertical: 13,
+    borderRadius: 25,
+    gap: 6,
     shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
-    shadowRadius: 12,
+    shadowRadius: 10,
+    elevation: 6,
   },
-  planButtonLargeText: {
-    fontSize: 15,
+  dockPlanText: {
+    fontSize: 16,
     fontWeight: '800' as const,
     color: '#fff',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
-  likeButton: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: isDarkMode ? colors.surface : '#fff',
-    borderWidth: 2,
-    borderColor: '#10B981',
+  dockButtonLike: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: isDarkMode ? 'rgba(16,185,129,0.12)' : 'rgba(16,185,129,0.08)',
+    borderWidth: 1.5,
+    borderColor: isDarkMode ? 'rgba(16,185,129,0.25)' : 'rgba(16,185,129,0.2)',
   },
 
   infoModalOverlay: {
@@ -1639,30 +1736,6 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     fontWeight: '600' as const,
     color: colors.primary,
   },
-  infoModalHighlights: {
-    gap: 8,
-  },
-  infoModalSectionTitle: {
-    fontSize: 16,
-    fontWeight: '700' as const,
-    color: colors.text,
-    marginBottom: 2,
-  },
-  infoModalHighlightItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  infoModalHighlightDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.primary,
-  },
-  infoModalHighlightText: {
-    fontSize: 14,
-    color: colors.textSecondary,
-  },
   infoModalPlannedRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1704,6 +1777,236 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     elevation: 5,
   },
   infoModalPlanText: {
+    fontSize: 17,
+    fontWeight: '700' as const,
+    color: '#fff',
+  },
+
+  fullDetailsContainer: {
+    flex: 1,
+    backgroundColor: isDarkMode ? '#0A0A0B' : '#fff',
+  },
+  fullDetailsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: isDarkMode ? colors.border : '#F0EEEC',
+  },
+  fullDetailsCloseButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: isDarkMode ? colors.surface : '#F5F3F1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fullDetailsHeaderTitle: {
+    fontSize: 17,
+    fontWeight: '700' as const,
+    color: colors.text,
+    flex: 1,
+    textAlign: 'center' as const,
+    marginHorizontal: 12,
+  },
+  fullDetailsScrollContent: {
+    paddingBottom: 24,
+  },
+  fullDetailsGallery: {
+    position: 'relative',
+  },
+  fullDetailsHeroImage: {
+    width: SCREEN_WIDTH,
+    height: 280,
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0EEEC',
+  },
+  fullDetailsPhotoCount: {
+    position: 'absolute',
+    bottom: 12,
+    right: 16,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  fullDetailsPhotoCountText: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: '#fff',
+  },
+  fullDetailsBody: {
+    paddingHorizontal: 20,
+    paddingTop: 20,
+  },
+  fullDetailsTitleSection: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 12,
+  },
+  fullDetailsName: {
+    fontSize: 26,
+    fontWeight: '800' as const,
+    color: colors.text,
+    letterSpacing: -0.5,
+  },
+  fullDetailsLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 4,
+  },
+  fullDetailsCountry: {
+    fontSize: 15,
+    color: colors.textSecondary,
+  },
+  fullDetailsRatingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: isDarkMode ? colors.surface : '#FEF9E7',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#FDE68A',
+  },
+  fullDetailsRatingText: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: isDarkMode ? '#FBBF24' : '#B45309',
+  },
+  fullDetailsMatchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#10B981',
+    alignSelf: 'flex-start' as const,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    gap: 6,
+    marginBottom: 20,
+  },
+  fullDetailsMatchText: {
+    fontSize: 14,
+    fontWeight: '700' as const,
+    color: '#fff',
+  },
+  fullDetailsStatsGrid: {
+    flexDirection: 'row',
+    backgroundColor: isDarkMode ? colors.surface : '#F8F7F5',
+    borderRadius: 16,
+    padding: 16,
+    justifyContent: 'space-around',
+    marginBottom: 24,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
+  },
+  fullDetailsStat: {
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  fullDetailsStatLabel: {
+    fontSize: 11,
+    color: colors.textTertiary,
+    fontWeight: '500' as const,
+  },
+  fullDetailsStatValue: {
+    fontSize: 14,
+    fontWeight: '700' as const,
+    color: colors.text,
+  },
+  fullDetailsSection: {
+    marginBottom: 24,
+  },
+  fullDetailsSectionTitle: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: colors.text,
+    marginBottom: 10,
+  },
+  fullDetailsDescription: {
+    fontSize: 15,
+    color: colors.textSecondary,
+    lineHeight: 24,
+  },
+  fullDetailsTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  fullDetailsTag: {
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0ECFF',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  fullDetailsTagText: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: colors.primary,
+  },
+  fullDetailsListItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 6,
+  },
+  fullDetailsListDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
+  },
+  fullDetailsListText: {
+    fontSize: 15,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  fullDetailsTravelersRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: isDarkMode ? colors.surface : '#F8F7F5',
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
+  },
+  fullDetailsTravelersText: {
+    fontSize: 14,
+    color: colors.textSecondary,
+    flex: 1,
+  },
+  fullDetailsCTA: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    backgroundColor: isDarkMode ? 'rgba(10,10,11,0.95)' : 'rgba(255,255,255,0.95)',
+    borderTopWidth: 1,
+    borderTopColor: isDarkMode ? colors.border : '#F0EEEC',
+  },
+  fullDetailsPlanButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    paddingVertical: 16,
+    borderRadius: 16,
+    gap: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  fullDetailsPlanText: {
     fontSize: 17,
     fontWeight: '700' as const,
     color: '#fff',
