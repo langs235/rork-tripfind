@@ -548,6 +548,22 @@ export default function DiscoverScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={styles.dockButtonSecondary}
+            onPress={() => {
+              if (currentDestination) {
+                console.log('[Discover] Info dock button pressed for:', currentDestination.name);
+                setFullDetailsDestination(currentDestination);
+                setFullDetailsPhotoIndex(0);
+                setShowFullDetailsModal(true);
+                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }
+            }}
+            activeOpacity={0.7}
+          >
+            <Info size={19} color={colors.primary} strokeWidth={2} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={styles.dockPlanButton}
             onPress={() => currentDestination && handlePlanTrip(currentDestination)}
             activeOpacity={0.8}
