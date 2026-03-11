@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, TextInput, ScrollView, Modal, KeyboardAvoidingView } from "react-native";
+import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, TextInput, ScrollView, Modal, KeyboardAvoidingView, PanResponder } from "react-native";
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack, useRouter } from "expo-router";
@@ -108,6 +108,7 @@ export default function DiscoverScreen() {
   const deckPosition = useRef(new Animated.ValueXY()).current;
   const heartScale = useRef(new Animated.Value(1)).current;
   const heartOpacity = useRef(new Animated.Value(0)).current;
+  const swipeGestureActive = useRef(false);
 
   const deckRotation = deckPosition.x.interpolate({
     inputRange: [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
@@ -137,6 +138,52 @@ export default function DiscoverScreen() {
     outputRange: [1, 0.5, 1],
     extrapolate: 'clamp',
   });
+
+  const SWIPE_THRESHOLD = 120;
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        const isHorizontal = Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.5;
+        const hasMoved = Math.abs(gestureState.dx) > 10;
+        return isHorizontal && hasMoved;
+      },
+      onPanResponderGrant: () => {
+        swipeGestureActive.current = true;
+        console.log('[Discover] Swipe gesture started');
+      },
+      onPanResponderMove: (_, gestureState) => {
+        deckPosition.setValue({ x: gestureState.dx, y: gestureState.dy * 0.3 });
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        swipeGestureActive.current = false;
+        if (gestureState.dx > SWIPE_THRESHOLD) {
+          console.log('[Discover] Swipe right detected');
+          handleSwipeRight();
+        } else if (gestureState.dx < -SWIPE_THRESHOLD) {
+          console.log('[Discover] Swipe left detected');
+          handleSwipeLeft();
+        } else {
+          Animated.spring(deckPosition, {
+            toValue: { x: 0, y: 0 },
+            friction: 6,
+            tension: 80,
+            useNativeDriver: false,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        swipeGestureActive.current = false;
+        Animated.spring(deckPosition, {
+          toValue: { x: 0, y: 0 },
+          friction: 6,
+          tension: 80,
+          useNativeDriver: false,
+        }).start();
+      },
+    })
+  ).current;
 
   const advanceDeck = useCallback(() => {
     deckPosition.setValue({ x: 0, y: 0 });
@@ -450,7 +497,7 @@ export default function DiscoverScreen() {
         )}
 
         <View style={[styles.overlayContent, { paddingBottom: isTop ? 0 : 20 }]} pointerEvents="box-none">
-          <View style={styles.destinationInfo}>
+          <View style={styles.destinationInfo} pointerEvents="none">
             <Text style={styles.destinationName}>{destination.name}</Text>
             <View style={styles.locationRow}>
               <MapPin size={14} color="rgba(255,255,255,0.85)" />
@@ -463,10 +510,10 @@ export default function DiscoverScreen() {
           </View>
 
           {destination.description && (
-            <Text style={styles.hookText} numberOfLines={1}>{destination.description}</Text>
+            <Text style={styles.hookText} numberOfLines={1} pointerEvents="none">{destination.description}</Text>
           )}
 
-          <View style={styles.cardInfoRow}>
+          <View style={styles.cardInfoRow} pointerEvents="none">
             <View style={styles.metaPill}>
               <DollarSign size={13} color="rgba(255,255,255,0.9)" />
               <Text style={styles.metaPillText}>{destination.priceRange}</Text>
@@ -484,6 +531,7 @@ export default function DiscoverScreen() {
                 style={styles.dockButtonPass}
                 onPress={handleSwipeLeft}
                 activeOpacity={0.7}
+                testID="tinder-pass"
               >
                 <X size={22} color="#FF6B6B" strokeWidth={2.5} />
               </TouchableOpacity>
@@ -493,16 +541,24 @@ export default function DiscoverScreen() {
                 onPress={() => {
                   if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                   handleSwipeRight();
+                  console.log('[Discover] Save/bookmark pressed');
                 }}
                 activeOpacity={0.7}
+                testID="tinder-save"
               >
                 <Bookmark size={19} color="#fff" strokeWidth={2} />
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.dockPlanButton}
-                onPress={() => currentDestination && handlePlanTrip(currentDestination)}
+                onPress={() => {
+                  if (currentDestination) {
+                    handlePlanTrip(currentDestination);
+                    console.log('[Discover] Plan pressed');
+                  }
+                }}
                 activeOpacity={0.8}
+                testID="tinder-plan"
               >
                 <ArrowRight size={18} color="#fff" strokeWidth={2.5} />
                 <Text style={styles.dockPlanText}>Plan</Text>
@@ -513,10 +569,28 @@ export default function DiscoverScreen() {
                   style={styles.dockButtonLike}
                   onPress={handleHeartPress}
                   activeOpacity={0.7}
+                  testID="tinder-like"
                 >
                   <Heart size={22} color="#10B981" strokeWidth={2.5} />
                 </TouchableOpacity>
               </Animated.View>
+
+              <TouchableOpacity
+                style={styles.dockButtonInfo}
+                onPress={() => {
+                  if (currentDestination) {
+                    console.log('[Discover] Info dock button pressed for:', currentDestination.name);
+                    setFullDetailsDestination(currentDestination);
+                    setFullDetailsPhotoIndex(0);
+                    setShowFullDetailsModal(true);
+                    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  }
+                }}
+                activeOpacity={0.7}
+                testID="tinder-info"
+              >
+                <Info size={19} color="#60A5FA" strokeWidth={2} />
+              </TouchableOpacity>
             </View>
           )}
         </View>
@@ -566,6 +640,7 @@ export default function DiscoverScreen() {
                 ],
               },
             ]}
+            {...panResponder.panHandlers}
           >
             {renderImmersiveCard(currentDestination, true)}
           </Animated.View>
@@ -1629,7 +1704,11 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
   },
 
   photoTapZones: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: '45%',
     flexDirection: 'row',
     zIndex: 8,
   },
@@ -1748,7 +1827,7 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     left: 0,
     right: 0,
     paddingHorizontal: 18,
-    zIndex: 5,
+    zIndex: 10,
   },
   cardInfoRow: {
     flexDirection: 'row',
@@ -1760,7 +1839,7 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 14,
+    gap: 12,
     paddingTop: 8,
   },
   destinationInfo: {
@@ -1888,16 +1967,28 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.primary,
+    backgroundColor: 'rgba(139, 115, 210, 0.75)',
     paddingHorizontal: 22,
     paddingVertical: 13,
     borderRadius: 25,
     gap: 6,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 6,
+    borderWidth: 1,
+    borderColor: 'rgba(180, 160, 230, 0.4)',
+    shadowColor: 'rgba(139, 115, 210, 0.5)',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  dockButtonInfo: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(96, 165, 250, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(96, 165, 250, 0.3)',
   },
   dockPlanText: {
     fontSize: 16,
