@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Animated, Platform, Linking } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, Animated, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ExternalLink, Shield, ArrowLeft, Check, X, HelpCircle, MessageCircle } from 'lucide-react-native';
@@ -46,28 +46,26 @@ export default function BookingRedirectScreen() {
 
       return () => clearTimeout(timer);
     }
-  }, [stage]);
+  }, [stage, pulseAnim, progressAnim]);
 
   const handleContinueToProvider = () => {
     if (Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
     setStage('redirecting');
   };
 
   const handleBookingConfirmation = (booked: boolean) => {
     if (Platform.OS !== 'web') {
-      Haptics.notificationAsync(
+      void Haptics.notificationAsync(
         booked ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning
       );
     }
     setHasBooked(booked);
     
     setTimeout(() => {
-      router.replace({
-        pathname: '/(tabs)/(trips)',
-        params: booked ? { bookingConfirmed: 'true', tripId: params.tripId } : {}
-      });
+      console.log('[BookingRedirect] Dismissing modal, booked:', booked);
+      router.back();
     }, 1500);
   };
 

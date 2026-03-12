@@ -304,7 +304,7 @@ export default function TripsScreen() {
         router.push({ pathname: '/(tabs)/(trips)/booking-options', params: { tripId: trip.id } });
         break;
       case 'book':
-        router.push({ pathname: '/(tabs)/(trips)/booking-redirect', params: { tripId: trip.id } });
+        router.push({ pathname: '/(tabs)/(trips)/booking-options', params: { tripId: trip.id, destination: trip.title, budget: trip.budgetEstimate, duration: trip.duration } });
         break;
       case 'view':
         router.push(`/(tabs)/(trips)/${trip.id}`);
