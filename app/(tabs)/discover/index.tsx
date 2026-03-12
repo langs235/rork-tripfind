@@ -715,15 +715,8 @@ export default function DiscoverScreen() {
       <View style={[styles.baselineHeader, { paddingTop: insets.top + 8 }]}>
         <View>
           <Text style={styles.baselineTitle}>Discover</Text>
-          <Text style={styles.baselineSubtitle}>Find your next adventure</Text>
+          <Text style={styles.baselineSubtitle}>Browse destinations</Text>
         </View>
-        <TouchableOpacity
-          style={styles.tinderEntryButton}
-          onPress={handleEnterTinderMode}
-          testID="enter-tinder-mode"
-        >
-          <Heart size={20} color="#fff" fill="#fff" />
-        </TouchableOpacity>
       </View>
 
       <View style={styles.searchRow}>
@@ -755,33 +748,20 @@ export default function DiscoverScreen() {
         contentContainerStyle={styles.baselineScrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity
-          style={styles.swipeBanner}
-          onPress={handleEnterTinderMode}
-          activeOpacity={0.85}
-        >
-          <LinearGradient
-            colors={[colors.primary, colors.primaryLight ?? colors.primary]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.swipeBannerGradient}
-          >
-            <View style={styles.swipeBannerContent}>
-              <View style={styles.swipeBannerLeft}>
-                <Heart size={28} color="#fff" fill="rgba(255,255,255,0.3)" />
-              </View>
-              <View style={styles.swipeBannerText}>
-                <Text style={styles.swipeBannerTitle}>Swipe Mode</Text>
-                <Text style={styles.swipeBannerDesc}>Discover destinations Tinder-style</Text>
-              </View>
-              <ArrowRight size={20} color="rgba(255,255,255,0.8)" />
-            </View>
-          </LinearGradient>
-        </TouchableOpacity>
-
         {filteredDestinations.length > 0 && (
           <View style={styles.featuredSection}>
-            <Text style={styles.sectionTitle}>Destinations</Text>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Destinations</Text>
+              <TouchableOpacity
+                style={styles.swipeEntryChip}
+                onPress={handleEnterTinderMode}
+                activeOpacity={0.7}
+                testID="enter-tinder-mode"
+              >
+                <Heart size={12} color={colors.primary} />
+                <Text style={styles.swipeEntryText}>Swipe</Text>
+              </TouchableOpacity>
+            </View>
 
             {filteredDestinations.slice(0, 6).map((item) => (
               <TouchableOpacity
@@ -1478,10 +1458,10 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     paddingBottom: 12,
   },
   baselineTitle: {
-    fontSize: 28,
-    fontWeight: '800' as const,
+    fontSize: 26,
+    fontWeight: '700' as const,
     color: colors.text,
-    letterSpacing: -0.5,
+    letterSpacing: -0.3,
   },
   baselineSubtitle: {
     fontSize: 14,
@@ -1489,17 +1469,14 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     marginTop: 2,
   },
   tinderEntryButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.primary,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: isDarkMode ? colors.surface : '#F5F3F0',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
   },
 
   searchRow: {
@@ -1631,39 +1608,26 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
   },
 
   swipeBanner: {
-    marginBottom: 20,
-    borderRadius: 16,
+    marginBottom: 16,
+    borderRadius: 12,
     overflow: 'hidden',
   },
-  swipeBannerGradient: {
-    borderRadius: 16,
-  },
-  swipeBannerContent: {
+  swipeBannerCompact: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 16,
-    gap: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
+    gap: 8,
   },
-  swipeBannerLeft: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swipeBannerText: {
+  swipeBannerCompactText: {
     flex: 1,
-  },
-  swipeBannerTitle: {
-    fontSize: 17,
-    fontWeight: '700' as const,
-    color: '#fff',
-  },
-  swipeBannerDesc: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 2,
+    fontWeight: '500' as const,
+    color: colors.textSecondary,
   },
 
   featuredSection: {
@@ -1677,9 +1641,26 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     zIndex: 10,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700' as const,
     color: colors.text,
+    letterSpacing: -0.2,
+  },
+  swipeEntryChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.12)' : '#F3EEFF',
+    borderWidth: 1,
+    borderColor: isDarkMode ? 'rgba(139,92,246,0.2)' : '#E4D9FD',
+  },
+  swipeEntryText: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: colors.primary,
   },
 
   browseGrid: {

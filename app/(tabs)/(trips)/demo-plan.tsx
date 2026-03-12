@@ -533,10 +533,11 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E5E7EB',
   },
   destinationTitle: {
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '700' as const,
     color: '#1F2937',
     marginBottom: 12,
+    letterSpacing: -0.5,
   },
   metaRow: {
     flexDirection: 'row',
@@ -563,8 +564,9 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: '600' as const,
+    fontWeight: '700' as const,
     color: '#1F2937',
+    letterSpacing: -0.2,
   },
   editButton: {
     flexDirection: 'row',
@@ -655,18 +657,20 @@ const styles = StyleSheet.create({
   },
   activityTitle: {
     fontSize: 14,
-    fontWeight: '600' as const,
+    fontWeight: '700' as const,
     color: '#1F2937',
     marginBottom: 2,
+    letterSpacing: -0.1,
   },
   activityDescription: {
     fontSize: 13,
     color: '#6B7280',
+    lineHeight: 18,
   },
   activityCost: {
     fontSize: 12,
     color: '#10B981',
-    fontWeight: '600' as const,
+    fontWeight: '700' as const,
     marginTop: 4,
   },
   budgetCard: {

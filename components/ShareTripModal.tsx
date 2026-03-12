@@ -10,6 +10,7 @@ import {
   Alert,
   Platform,
   ScrollView,
+  Dimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -20,8 +21,11 @@ import {
   Calendar,
   DollarSign,
   Sparkles,
+  MapPin,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
+
+const { width: _SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface ShareTripData {
   id: string;
@@ -92,64 +96,76 @@ export default function ShareTripModal({ visible, onClose, trip }: ShareTripModa
         <View style={styles.sheet}>
           <View style={styles.handle} />
           <View style={styles.headerRow}>
-            <Text style={styles.sheetTitle}>Share Trip</Text>
+            <View>
+              <Text style={styles.sheetTitle}>Share Trip</Text>
+              <Text style={styles.sheetSubtitle}>Share your trip as a reveal card</Text>
+            </View>
             <TouchableOpacity style={styles.closeButton} onPress={onClose}>
               <X size={20} color="#6B7280" />
             </TouchableOpacity>
           </View>
 
           <ScrollView showsVerticalScrollIndicator={false}>
-            <View style={styles.cardPreview}>
-              <Image source={{ uri: trip.image }} style={styles.cardImage} />
-              <LinearGradient
-                colors={['transparent', 'rgba(0,0,0,0.7)']}
-                style={styles.cardGradient}
-              />
-              <View style={styles.cardContent}>
+            <View style={styles.revealCard}>
+              <View style={styles.cardImageWrap}>
+                <Image source={{ uri: trip.image }} style={styles.cardImage} />
+                <LinearGradient
+                  colors={['transparent', 'rgba(0,0,0,0.65)']}
+                  style={styles.cardGradient}
+                />
+                <View style={styles.cardBadge}>
+                  <Sparkles size={9} color="#fff" />
+                  <Text style={styles.cardBadgeText}>Made with TripFind</Text>
+                </View>
+              </View>
+
+              <View style={styles.cardBody}>
+                <Text style={styles.revealLabel}>This reel becomes...</Text>
                 <Text style={styles.cardTitle}>{trip.title}</Text>
-                <View style={styles.cardMeta}>
+                <View style={styles.cardLocationRow}>
+                  <MapPin size={12} color="#8B7AA8" />
+                  <Text style={styles.cardLocationText}>{trip.destination}</Text>
+                </View>
+
+                <View style={styles.cardMetaRow}>
                   <View style={styles.cardMetaItem}>
-                    <Calendar size={12} color="rgba(255,255,255,0.85)" />
+                    <Calendar size={13} color="#7C5AE2" />
                     <Text style={styles.cardMetaText}>{trip.duration}</Text>
                   </View>
+                  <View style={styles.cardMetaDot} />
                   <View style={styles.cardMetaItem}>
-                    <DollarSign size={12} color="rgba(255,255,255,0.85)" />
+                    <DollarSign size={13} color="#7C5AE2" />
                     <Text style={styles.cardMetaText}>{trip.budget}</Text>
                   </View>
                 </View>
-              </View>
-              <View style={styles.cardBadge}>
-                <Sparkles size={10} color="#fff" />
-                <Text style={styles.cardBadgeText}>TripFind</Text>
+
+                {trip.highlights.length > 0 && (
+                  <View style={styles.highlightsBlock}>
+                    {trip.highlights.slice(0, 3).map((h, idx) => (
+                      <View key={idx} style={styles.highlightRow}>
+                        <View style={styles.highlightDot} />
+                        <Text style={styles.highlightText}>{h}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                {trip.vibes.length > 0 && (
+                  <View style={styles.vibesRow}>
+                    {trip.vibes.slice(0, 4).map((v, idx) => (
+                      <View key={idx} style={styles.vibePill}>
+                        <Text style={styles.vibePillText}>{v}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
             </View>
 
-            {trip.highlights.length > 0 && (
-              <View style={styles.highlightsSection}>
-                <Text style={styles.highlightsLabel}>Itinerary Preview</Text>
-                {trip.highlights.slice(0, 3).map((h, idx) => (
-                  <View key={idx} style={styles.highlightRow}>
-                    <View style={styles.highlightDot} />
-                    <Text style={styles.highlightText}>{h}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {trip.vibes.length > 0 && (
-              <View style={styles.vibesRow}>
-                {trip.vibes.slice(0, 4).map((v, idx) => (
-                  <View key={idx} style={styles.vibePill}>
-                    <Text style={styles.vibePillText}>{v}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-
             <View style={styles.shareActions}>
               <TouchableOpacity style={styles.shareAction} onPress={handleCopyLink}>
-                <View style={[styles.shareIconWrap, { backgroundColor: '#EDE9FE' }]}>
-                  <Copy size={20} color="#7C3AED" />
+                <View style={[styles.shareIconWrap, { backgroundColor: '#F0ECFF' }]}>
+                  <Copy size={20} color="#7C5AE2" />
                 </View>
                 <Text style={styles.shareActionLabel}>Copy Link</Text>
               </TouchableOpacity>
@@ -191,7 +207,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.55)',
   },
   sheet: {
     backgroundColor: '#fff',
@@ -200,7 +216,7 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingHorizontal: 20,
     paddingBottom: 40,
-    maxHeight: '85%',
+    maxHeight: '88%',
   },
   handle: {
     width: 36,
@@ -213,13 +229,19 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 20,
   },
   sheetTitle: {
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '700' as const,
     color: '#111827',
+    letterSpacing: -0.4,
+  },
+  sheetSubtitle: {
+    fontSize: 13,
+    color: '#9CA3AF',
+    marginTop: 2,
   },
   closeButton: {
     width: 36,
@@ -229,11 +251,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cardPreview: {
-    borderRadius: 16,
+  revealCard: {
+    borderRadius: 20,
     overflow: 'hidden',
+    backgroundColor: '#FAFAFA',
+    borderWidth: 1,
+    borderColor: '#EDE8F5',
+    marginBottom: 20,
+    shadowColor: '#7C5AE2',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    elevation: 5,
+  },
+  cardImageWrap: {
     height: 200,
-    marginBottom: 16,
     position: 'relative',
   },
   cardImage: {
@@ -243,35 +275,6 @@ const styles = StyleSheet.create({
   cardGradient: {
     ...StyleSheet.absoluteFillObject,
   },
-  cardContent: {
-    position: 'absolute',
-    bottom: 16,
-    left: 16,
-    right: 16,
-  },
-  cardTitle: {
-    fontSize: 22,
-    fontWeight: '800' as const,
-    color: '#fff',
-    marginBottom: 6,
-    textShadowColor: 'rgba(0,0,0,0.3)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-  },
-  cardMeta: {
-    flexDirection: 'row',
-    gap: 14,
-  },
-  cardMetaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  cardMetaText: {
-    fontSize: 13,
-    fontWeight: '600' as const,
-    color: 'rgba(255,255,255,0.9)',
-  },
   cardBadge: {
     position: 'absolute',
     top: 12,
@@ -279,63 +282,109 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(124,58,237,0.85)',
+    backgroundColor: 'rgba(124,90,226,0.88)',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 12,
   },
   cardBadgeText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700' as const,
     color: '#fff',
+    letterSpacing: 0.2,
   },
-  highlightsSection: {
+  cardBody: {
+    padding: 18,
+  },
+  revealLabel: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+    color: '#9B91AC',
+    textTransform: 'uppercase' as const,
+    letterSpacing: 0.8,
+    marginBottom: 6,
+  },
+  cardTitle: {
+    fontSize: 24,
+    fontWeight: '700' as const,
+    color: '#111827',
+    letterSpacing: -0.6,
+    marginBottom: 4,
+  },
+  cardLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     marginBottom: 14,
   },
-  highlightsLabel: {
+  cardLocationText: {
+    fontSize: 13,
+    color: '#8B7AA8',
+    fontWeight: '500' as const,
+  },
+  cardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 14,
+  },
+  cardMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  cardMetaDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#D1CBD9',
+  },
+  cardMetaText: {
     fontSize: 13,
     fontWeight: '600' as const,
-    color: '#6B7280',
-    marginBottom: 8,
+    color: '#4B5563',
+  },
+  highlightsBlock: {
+    marginBottom: 12,
+    gap: 6,
   },
   highlightRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 5,
   },
   highlightDot: {
-    width: 6,
-    height: 6,
+    width: 5,
+    height: 5,
     borderRadius: 3,
-    backgroundColor: '#7C3AED',
+    backgroundColor: '#7C5AE2',
   },
   highlightText: {
-    fontSize: 14,
+    fontSize: 13,
     color: '#374151',
     flex: 1,
+    lineHeight: 18,
   },
   vibesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    marginBottom: 20,
   },
   vibePill: {
-    backgroundColor: '#F3E8FF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 10,
+    backgroundColor: '#F0ECFF',
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: 8,
   },
   vibePillText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600' as const,
-    color: '#7C3AED',
+    color: '#7C5AE2',
   },
   shareActions: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingTop: 8,
+    paddingTop: 4,
     paddingBottom: 8,
   },
   shareAction: {
@@ -343,8 +392,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   shareIconWrap: {
-    width: 56,
-    height: 56,
+    width: 54,
+    height: 54,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',

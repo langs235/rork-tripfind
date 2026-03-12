@@ -10,6 +10,7 @@ import {
   Platform,
   Alert,
   KeyboardAvoidingView,
+  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -33,15 +34,15 @@ export default function CreateScreen() {
   const { colors, isDarkMode } = useAppSettings();
 
   const headlineOpacity = useRef(new Animated.Value(0)).current;
-  const headlineTranslate = useRef(new Animated.Value(18)).current;
+  const headlineTranslate = useRef(new Animated.Value(14)).current;
   const subtitleOpacity = useRef(new Animated.Value(0)).current;
   const cardAnimations = useRef(
     [0, 1, 2].map(() => ({
       opacity: new Animated.Value(0),
-      translate: new Animated.Value(24),
+      translate: new Animated.Value(20),
     }))
   ).current;
-  const discoverOpacity = useRef(new Animated.Value(0)).current;
+  const footerOpacity = useRef(new Animated.Value(0)).current;
 
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkInput, setLinkInput] = useState('');
@@ -53,44 +54,44 @@ export default function CreateScreen() {
       Animated.parallel([
         Animated.timing(headlineOpacity, {
           toValue: 1,
-          duration: 400,
+          duration: 500,
           useNativeDriver: true,
         }),
         Animated.timing(headlineTranslate, {
           toValue: 0,
-          duration: 400,
+          duration: 500,
           useNativeDriver: true,
         }),
       ]),
       Animated.timing(subtitleOpacity, {
         toValue: 1,
-        duration: 300,
+        duration: 350,
         useNativeDriver: true,
       }),
       Animated.stagger(
-        100,
+        90,
         cardAnimations.map((anim) =>
           Animated.parallel([
             Animated.timing(anim.opacity, {
               toValue: 1,
-              duration: 350,
+              duration: 300,
               useNativeDriver: true,
             }),
             Animated.timing(anim.translate, {
               toValue: 0,
-              duration: 350,
+              duration: 300,
               useNativeDriver: true,
             }),
           ])
         )
       ),
-      Animated.timing(discoverOpacity, {
+      Animated.timing(footerOpacity, {
         toValue: 1,
-        duration: 300,
+        duration: 350,
         useNativeDriver: true,
       }),
     ]).start();
-  }, [headlineOpacity, headlineTranslate, subtitleOpacity, cardAnimations, discoverOpacity]);
+  }, [headlineOpacity, headlineTranslate, subtitleOpacity, cardAnimations, footerOpacity]);
 
   const handlePasteLink = useCallback(() => {
     console.log('Create: opening link input modal');
@@ -184,8 +185,8 @@ export default function CreateScreen() {
   }, [router]);
 
   const handleSwipeMode = useCallback(() => {
-    console.log('Navigate to Swipe Mode via Discover');
-    router.push('/(tabs)/discover');
+    console.log('Navigate to Swipe Mode');
+    router.push({ pathname: '/(tabs)/discover', params: { openSwipe: 'true' } });
   }, [router]);
 
   const ACTION_ITEMS = [
@@ -194,8 +195,8 @@ export default function CreateScreen() {
       label: 'Paste Reel / Link',
       subtitle: 'From Instagram, TikTok, or any URL',
       icon: Link2,
-      color: '#FF6B6B',
-      bg: isDarkMode ? '#2A1A1A' : '#FFF0F0',
+      accentColor: '#E8475F',
+      iconBg: isDarkMode ? '#2A1418' : '#FEF1F2',
       onPress: handlePasteLink,
     },
     {
@@ -203,8 +204,8 @@ export default function CreateScreen() {
       label: 'Upload Photo',
       subtitle: 'A place that caught your eye',
       icon: ImagePlus,
-      color: '#0EA5E9',
-      bg: isDarkMode ? '#1A2230' : '#EFF8FF',
+      accentColor: '#0E8FD2',
+      iconBg: isDarkMode ? '#0F1D2C' : '#EEF7FD',
       onPress: handleUploadPhoto,
     },
     {
@@ -212,8 +213,8 @@ export default function CreateScreen() {
       label: 'Describe a Vibe',
       subtitle: '"Cozy village with great food"',
       icon: Sparkles,
-      color: '#F59E0B',
-      bg: isDarkMode ? '#2A2210' : '#FFFBEB',
+      accentColor: '#D4810B',
+      iconBg: isDarkMode ? '#251C0E' : '#FDF8EF',
       onPress: handleDescribeVibe,
     },
   ] as const;
@@ -221,132 +222,148 @@ export default function CreateScreen() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={isDarkMode ? [colors.backgroundColor, colors.backgroundColor] : ['#F7F5FF', '#EFEAFF']}
+        colors={isDarkMode
+          ? [colors.backgroundColor, '#110B1E', '#160F24', '#0E0A18']
+          : ['#E8DEFF', '#DDD2FC', '#E6DCFF', '#F2EDFF', '#F8F5FF']
+        }
         style={StyleSheet.absoluteFill}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0.5, y: 1 }}
+        start={{ x: 0.2, y: 0 }}
+        end={{ x: 0.8, y: 1 }}
       />
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <View style={styles.content}>
-          <View style={styles.brandRow}>
-            <Animated.Text
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <View style={styles.content}>
+            <Animated.View
               style={[
-                styles.brand,
-                { color: colors.primary, opacity: headlineOpacity },
+                styles.brandContainer,
+                { opacity: headlineOpacity },
               ]}
             >
-              TripFind
-            </Animated.Text>
-          </View>
+              <Sparkles size={13} color={isDarkMode ? colors.primary : '#7C5AE2'} strokeWidth={2} />
+              <Text
+                style={[
+                  styles.brand,
+                  { color: isDarkMode ? colors.primary : '#7C5AE2' },
+                ]}
+              >
+                TripFind
+              </Text>
+            </Animated.View>
 
-          <View style={styles.header}>
-            <Animated.Text
-              style={[
-                styles.headline,
-                { color: colors.text },
-                {
-                  opacity: headlineOpacity,
-                  transform: [{ translateY: headlineTranslate }],
-                },
-              ]}
-            >
-              Turn inspiration{'\n'}into a trip
-            </Animated.Text>
-            <Animated.Text
-              style={[
-                styles.subtitle,
-                { color: colors.textTertiary, opacity: subtitleOpacity },
-              ]}
-            >
-              Paste a reel, upload a photo, or describe your vibe.
-            </Animated.Text>
-          </View>
+            <View style={styles.headlineBlock}>
+              <Animated.Text
+                style={[
+                  styles.headline,
+                  { color: colors.text },
+                  {
+                    opacity: headlineOpacity,
+                    transform: [{ translateY: headlineTranslate }],
+                  },
+                ]}
+              >
+                Turn inspiration{'\n'}into a trip
+              </Animated.Text>
+              <Animated.Text
+                style={[
+                  styles.subtitle,
+                  { color: isDarkMode ? colors.textTertiary : '#6B6087' },
+                  { opacity: subtitleOpacity },
+                ]}
+              >
+                Paste a reel, upload a photo, or describe your vibe.
+              </Animated.Text>
+            </View>
 
-          <View style={styles.actions}>
-            {ACTION_ITEMS.map((item, index) => {
-              const IconComp = item.icon;
-              const anim = cardAnimations[index];
-              return (
-                <Animated.View
-                  key={item.id}
-                  style={{
-                    opacity: anim.opacity,
-                    transform: [{ translateY: anim.translate }],
-                  }}
-                >
-                  <TouchableOpacity
-                    style={[
-                      styles.actionRow,
-                      {
-                        backgroundColor: isDarkMode ? colors.surface : '#FFFFFF',
-                        borderColor: isDarkMode ? colors.border : '#F0EDF7',
-                      },
-                    ]}
-                    activeOpacity={0.7}
-                    onPress={item.onPress}
-                    testID={`create-action-${item.id}`}
+            <View style={styles.actions}>
+              {ACTION_ITEMS.map((item, index) => {
+                const IconComp = item.icon;
+                const anim = cardAnimations[index];
+                return (
+                  <Animated.View
+                    key={item.id}
+                    style={{
+                      opacity: anim.opacity,
+                      transform: [{ translateY: anim.translate }],
+                    }}
                   >
-                    <View
+                    <TouchableOpacity
                       style={[
-                        styles.actionIconWrap,
-                        { backgroundColor: item.bg },
+                        styles.actionRow,
+                        {
+                          backgroundColor: isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.82)',
+                          borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(124,90,226,0.08)',
+                        },
                       ]}
+                      activeOpacity={0.7}
+                      onPress={item.onPress}
+                      testID={`create-action-${item.id}`}
                     >
-                      <IconComp size={20} color={item.color} strokeWidth={2} />
-                    </View>
-                    <View style={styles.actionText}>
-                      <Text
-                        style={[styles.actionLabel, { color: colors.text }]}
-                      >
-                        {item.label}
-                      </Text>
-                      <Text
+                      <View
                         style={[
-                          styles.actionSubtitle,
-                          { color: colors.textMuted },
+                          styles.actionIconWrap,
+                          { backgroundColor: item.iconBg },
                         ]}
                       >
-                        {item.subtitle}
-                      </Text>
-                    </View>
-                    <ChevronRight size={18} color={colors.textMuted} />
-                  </TouchableOpacity>
-                </Animated.View>
-              );
-            })}
-          </View>
+                        <IconComp size={20} color={item.accentColor} strokeWidth={2} />
+                      </View>
+                      <View style={styles.actionText}>
+                        <Text
+                          style={[styles.actionLabel, { color: colors.text }]}
+                        >
+                          {item.label}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.actionSubtitle,
+                            { color: isDarkMode ? colors.textMuted : '#8C829E' },
+                          ]}
+                        >
+                          {item.subtitle}
+                        </Text>
+                      </View>
+                      <ChevronRight size={16} color={isDarkMode ? colors.textMuted : '#B5ADC4'} />
+                    </TouchableOpacity>
+                  </Animated.View>
+                );
+              })}
+            </View>
 
-          <Animated.View style={[styles.bottomLinks, { opacity: discoverOpacity }]}>
-            <TouchableOpacity
-              style={styles.discoverButton}
-              onPress={handleDiscover}
-              activeOpacity={0.6}
-              testID="create-discover-link"
-            >
-              <Compass size={15} color={colors.textMuted} strokeWidth={1.8} />
-              <Text style={[styles.discoverText, { color: colors.textMuted }]}>
-                Need inspiration?{' '}
-                <Text style={[styles.discoverLink, { color: colors.primary }]}>
-                  Discover
+            <Animated.View style={[styles.footerLinks, { opacity: footerOpacity }]}>
+              <TouchableOpacity
+                style={styles.footerButton}
+                onPress={handleDiscover}
+                activeOpacity={0.6}
+                testID="create-discover-link"
+              >
+                <Compass size={14} color={isDarkMode ? colors.textMuted : '#9B91AC'} strokeWidth={1.8} />
+                <Text style={[styles.footerText, { color: isDarkMode ? colors.textMuted : '#9B91AC' }]}>
+                  Need inspiration?{' '}
+                  <Text style={[styles.footerLink, { color: isDarkMode ? colors.primary : '#7C5AE2' }]}>
+                    Discover
+                  </Text>
                 </Text>
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.swipeButton}
-              onPress={handleSwipeMode}
-              activeOpacity={0.6}
-              testID="create-swipe-link"
-            >
-              <Heart size={13} color={colors.textMuted} strokeWidth={1.8} />
-              <Text style={[styles.discoverText, { color: colors.textMuted }]}>
-                Try{' '}
-                <Text style={[styles.discoverLink, { color: colors.primary }]}>
-                  Swipe Mode
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.footerButton}
+                onPress={handleSwipeMode}
+                activeOpacity={0.6}
+                testID="create-swipe-link"
+              >
+                <Heart size={12} color={isDarkMode ? colors.textMuted : '#9B91AC'} strokeWidth={1.8} />
+                <Text style={[styles.footerText, { color: isDarkMode ? colors.textMuted : '#9B91AC' }]}>
+                  Try{' '}
+                  <Text style={[styles.footerLink, { color: isDarkMode ? colors.primary : '#7C5AE2' }]}>
+                    Swipe Mode
+                  </Text>
                 </Text>
-              </Text>
-            </TouchableOpacity>
-          </Animated.View>
-        </View>
+              </TouchableOpacity>
+            </Animated.View>
+          </View>
+        </ScrollView>
       </SafeAreaView>
 
       <Modal
@@ -368,7 +385,7 @@ export default function CreateScreen() {
             <View style={styles.modalHandle} />
             <View style={styles.modalHeaderRow}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Paste Reel / Link</Text>
-              <TouchableOpacity onPress={() => setShowLinkModal(false)} style={styles.modalClose}>
+              <TouchableOpacity onPress={() => setShowLinkModal(false)} style={[styles.modalClose, { backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F3F4F6' }]}>
                 <X size={20} color={colors.textTertiary} />
               </TouchableOpacity>
             </View>
@@ -429,7 +446,7 @@ export default function CreateScreen() {
             <View style={styles.modalHandle} />
             <View style={styles.modalHeaderRow}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Describe a Vibe</Text>
-              <TouchableOpacity onPress={() => setShowVibeModal(false)} style={styles.modalClose}>
+              <TouchableOpacity onPress={() => setShowVibeModal(false)} style={[styles.modalClose, { backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F3F4F6' }]}>
                 <X size={20} color={colors.textTertiary} />
               </TouchableOpacity>
             </View>
@@ -466,12 +483,12 @@ export default function CreateScreen() {
                     style={[
                       styles.suggestionChip,
                       {
-                        backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F5F3FF',
-                        borderColor: isDarkMode ? colors.border : '#EDE9FE',
+                        backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F8F5FF',
+                        borderColor: isDarkMode ? colors.border : '#E8E0FD',
                       },
                       vibeInput === s && {
-                        backgroundColor: isDarkMode ? '#3B2A6E' : '#EDE9FE',
-                        borderColor: colors.primary,
+                        backgroundColor: isDarkMode ? '#3B2A6E' : '#EDE5FF',
+                        borderColor: isDarkMode ? colors.primary : '#7C5AE2',
                       },
                     ]}
                     onPress={() => handleVibeSuggestion(s)}
@@ -481,7 +498,7 @@ export default function CreateScreen() {
                     <Text
                       style={[
                         styles.suggestionText,
-                        { color: vibeInput === s ? colors.primary : colors.textSecondary },
+                        { color: vibeInput === s ? (isDarkMode ? colors.primary : '#7C5AE2') : colors.textSecondary },
                       ]}
                       numberOfLines={1}
                     >
@@ -517,56 +534,58 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
   },
-  content: {
-    flex: 1,
-    paddingHorizontal: 24,
+  scrollContent: {
+    flexGrow: 1,
     justifyContent: 'center',
   },
-  brandRow: {
-    marginBottom: 8,
+  content: {
+    paddingHorizontal: 28,
+    paddingVertical: 20,
+  },
+  brandContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 28,
   },
   brand: {
-    fontSize: 15,
+    fontSize: 11,
     fontWeight: '700' as const,
-    letterSpacing: 0.5,
+    letterSpacing: 2.5,
     textTransform: 'uppercase' as const,
   },
-  header: {
-    marginBottom: 32,
+  headlineBlock: {
+    marginBottom: 48,
   },
   headline: {
-    fontSize: 34,
+    fontSize: 36,
     fontWeight: '700' as const,
-    letterSpacing: -0.8,
+    letterSpacing: -1,
     lineHeight: 42,
   },
   subtitle: {
-    fontSize: 16,
-    lineHeight: 22,
-    marginTop: 12,
+    fontSize: 15,
+    lineHeight: 23,
+    marginTop: 14,
     fontWeight: '400' as const,
+    letterSpacing: 0.15,
   },
   actions: {
-    gap: 10,
+    gap: 12,
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 16,
+    borderRadius: 18,
     paddingVertical: 16,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     gap: 14,
     borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 1,
   },
   actionIconWrap: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -577,35 +596,31 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600' as const,
     marginBottom: 2,
+    letterSpacing: -0.15,
   },
   actionSubtitle: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '400' as const,
+    letterSpacing: 0.05,
   },
-  bottomLinks: {
+  footerLinks: {
     alignItems: 'center',
-    marginTop: 32,
-    gap: 8,
+    marginTop: 48,
+    gap: 14,
   },
-  discoverButton: {
+  footerButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingVertical: 6,
     paddingHorizontal: 12,
   },
-  swipeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  discoverText: {
+  footerText: {
     fontSize: 13,
     fontWeight: '400' as const,
+    letterSpacing: 0.1,
   },
-  discoverLink: {
+  footerLink: {
     fontWeight: '600' as const,
   },
   modalOverlay: {
@@ -614,7 +629,7 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   modalSheet: {
     borderTopLeftRadius: 24,
@@ -641,12 +656,12 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: '700' as const,
+    letterSpacing: -0.3,
   },
   modalClose: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -656,7 +671,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   modalInput: {
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 15,
@@ -664,7 +679,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   modalTextarea: {
-    borderRadius: 12,
+    borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 15,
@@ -703,12 +718,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#6B4EFF',
+    backgroundColor: '#7C5AE2',
     borderRadius: 14,
     paddingVertical: 16,
+    shadowColor: '#7C5AE2',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 4,
   },
   modalSubmitDisabled: {
-    opacity: 0.5,
+    opacity: 0.45,
   },
   modalSubmitText: {
     fontSize: 16,

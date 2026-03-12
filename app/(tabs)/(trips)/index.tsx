@@ -9,14 +9,12 @@ import {
   Animated,
   Platform,
   TextInput,
-  KeyboardAvoidingView,
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
-  Plus,
   ChevronRight,
   MapPin,
   Calendar,
@@ -30,14 +28,6 @@ import {
   AlertCircle,
   Users,
   Clock,
-  ImageIcon,
-  Link,
-  Instagram,
-  Zap,
-  X,
-  Minus,
-  RefreshCw,
-  FileText,
   Plane,
   Hotel,
   Activity,
@@ -47,9 +37,7 @@ import {
 } from 'lucide-react-native';
 import { Modal } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import * as ImagePicker from 'expo-image-picker';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
-import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -57,25 +45,6 @@ import ErrorState from '@/components/ErrorState';
 
 type TripStatus = 'draft' | 'planned' | 'options_selected' | 'booked' | 'completed';
 type FilterTab = 'all' | 'exploring' | 'planned' | 'completed';
-type MediaType = 'image' | 'video' | 'link';
-type MediaSource = 'gallery' | 'clipboard' | 'social';
-type PaceType = 'chill' | 'balanced' | 'packed';
-
-interface SelectedMedia {
-  type: MediaType;
-  uri: string;
-  source: MediaSource;
-}
-
-interface TripIntentDraft {
-  destination: string;
-  startDate: string;
-  endDate: string;
-  travelers: number;
-  budget: number;
-  vibeTags: string[];
-  pace: PaceType;
-}
 
 interface Trip {
   id: string;
@@ -158,118 +127,9 @@ const INITIAL_TRIPS_DATA: Trip[] = [
   },
 ];
 
-const _VIBE_OPTIONS = ['Adventure', 'Relaxation', 'Culture', 'Nightlife', 'Food', 'Nature', 'Romance', 'Family'];
-const _PACE_OPTIONS: { id: PaceType; label: string }[] = [
-  { id: 'chill', label: 'Chill' },
-  { id: 'balanced', label: 'Balanced' },
-  { id: 'packed', label: 'Packed' },
-];
-
-const LOCATION_KEYWORDS: Record<string, string> = {
-  'tokyo': 'Tokyo, Japan',
-  'japan': 'Tokyo, Japan',
-  'paris': 'Paris, France',
-  'france': 'Paris, France',
-  'bali': 'Bali, Indonesia',
-  'indonesia': 'Bali, Indonesia',
-  'rome': 'Rome, Italy',
-  'italy': 'Rome, Italy',
-  'barcelona': 'Barcelona, Spain',
-  'spain': 'Barcelona, Spain',
-  'london': 'London, UK',
-  'england': 'London, UK',
-  'new york': 'New York, USA',
-  'nyc': 'New York, USA',
-  'santorini': 'Santorini, Greece',
-  'greece': 'Greece',
-  'thailand': 'Thailand',
-  'bangkok': 'Bangkok, Thailand',
-  'dubai': 'Dubai, UAE',
-  'maldives': 'Maldives',
-  'iceland': 'Iceland',
-  'amsterdam': 'Amsterdam, Netherlands',
-  'lisbon': 'Lisbon, Portugal',
-  'portugal': 'Portugal',
-  'hawaii': 'Hawaii, USA',
-  'mexico': 'Mexico',
-  'cancun': 'Cancun, Mexico',
-  'morocco': 'Morocco',
-  'marrakech': 'Marrakech, Morocco',
-  'sydney': 'Sydney, Australia',
-  'australia': 'Australia',
-  'vietnam': 'Vietnam',
-  'seoul': 'Seoul, South Korea',
-  'berlin': 'Berlin, Germany',
-  'germany': 'Germany',
-  'switzerland': 'Switzerland',
-  'croatia': 'Croatia',
-  'turkey': 'Turkey',
-  'istanbul': 'Istanbul, Turkey',
-  'costa rica': 'Costa Rica',
-  'colombia': 'Colombia',
-  'peru': 'Peru',
-  'argentina': 'Argentina',
-  'brazil': 'Brazil',
-  'egypt': 'Egypt',
-  'kenya': 'Kenya',
-  'south africa': 'South Africa',
-  'new zealand': 'New Zealand',
-  'singapore': 'Singapore',
-  'malaysia': 'Malaysia',
-  'philippines': 'Philippines',
-  'cuba': 'Cuba',
-  'prague': 'Prague, Czech Republic',
-  'vienna': 'Vienna, Austria',
-  'budapest': 'Budapest, Hungary',
-};
-
-type DestinationSource = 'none' | 'detecting' | 'media' | 'notes' | 'manual' | 'failed';
-
-const inferLocationFromMedia = async (
-  media: SelectedMedia | null,
-  notes: string,
-): Promise<{ destination: string; source: 'media' | 'notes' | 'none' }> => {
-  await new Promise(resolve => setTimeout(resolve, 800));
-
-  const combined = `${notes} ${media?.uri ?? ''}`.toLowerCase();
-
-  if (notes.trim()) {
-    for (const [keyword, location] of Object.entries(LOCATION_KEYWORDS)) {
-      if (combined.includes(keyword)) {
-        console.log('[Trips] Location inferred from notes/media:', location);
-        return { destination: location, source: notes.toLowerCase().includes(keyword) ? 'notes' : 'media' };
-      }
-    }
-  }
-
-  if (media?.uri) {
-    const uriLower = media.uri.toLowerCase();
-    for (const [keyword, location] of Object.entries(LOCATION_KEYWORDS)) {
-      if (uriLower.includes(keyword)) {
-        console.log('[Trips] Location inferred from media URI:', location);
-        return { destination: location, source: 'media' };
-      }
-    }
-  }
-
-  console.log('[Trips] Could not infer location');
-  return { destination: '', source: 'none' };
-};
-
-const getDefaultIntent = (prefs?: { budget: number; tripType: string | null; travelStyles: string[] }): TripIntentDraft => ({
-  destination: '',
-  startDate: '',
-  endDate: '',
-  travelers: prefs?.tripType === 'couple' ? 2 : prefs?.tripType === 'family' ? 4 : 1,
-  budget: prefs?.budget ?? 1500,
-  vibeTags: prefs?.travelStyles ?? [],
-  pace: 'balanced' as PaceType,
-});
-
 export default function TripsScreen() {
   const router = useRouter();
   const { colors, isDarkMode } = useAppSettings();
-  const { preferences } = useUserPreferences();
   const params = useLocalSearchParams<{ newTrip?: string; destinationName?: string }>();
   const [showNewTripBanner, setShowNewTripBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
@@ -278,86 +138,12 @@ export default function TripsScreen() {
   const bannerAnim = useRef(new Animated.Value(0)).current;
 
   const [tripsData, setTripsData] = useState<Trip[]>(INITIAL_TRIPS_DATA);
-  const [selectedMedia, setSelectedMedia] = useState<SelectedMedia | null>(null);
-  const [pasteInput, setPasteInput] = useState('');
-  const [socialInput, setSocialInput] = useState('');
-  const [showPasteField, setShowPasteField] = useState(false);
-  const [mediaError, setMediaError] = useState('');
-  const [showTravelIntent, setShowTravelIntent] = useState(false);
-  const [useDefaults, setUseDefaults] = useState(true);
-  const [tripIntentDraft, setTripIntentDraft] = useState<TripIntentDraft>(
-    getDefaultIntent(preferences)
-  );
-  const [extraNotes, setExtraNotes] = useState('');
-  const [destinationSource, setDestinationSource] = useState<DestinationSource>('none');
-  const [userEditedDestination, setUserEditedDestination] = useState(false);
-  const detectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [breakdownTrip, setBreakdownTrip] = useState<Trip | null>(null);
   const [menuTrip, setMenuTrip] = useState<Trip | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [showRenameInput, setShowRenameInput] = useState(false);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
-
-  useEffect(() => {
-    if (selectedMedia) {
-      setShowTravelIntent(true);
-      if (useDefaults) {
-        setTripIntentDraft(getDefaultIntent(preferences));
-      }
-      console.log('[Trips] Media selected, showing travel intent:', selectedMedia);
-
-      if (!userEditedDestination) {
-        void runLocationDetection(selectedMedia, extraNotes);
-      }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedMedia]);
-
-  const runLocationDetection = useCallback(async (media: SelectedMedia | null, notes: string) => {
-    if (userEditedDestination) return;
-    setDestinationSource('detecting');
-    console.log('[Trips] Running location detection...');
-    try {
-      const result = await inferLocationFromMedia(media, notes);
-      if (result.destination) {
-        setTripIntentDraft(prev => ({ ...prev, destination: result.destination }));
-        setDestinationSource(result.source);
-        console.log('[Trips] Destination auto-filled:', result.destination, 'source:', result.source);
-      } else {
-        setDestinationSource('failed');
-        console.log('[Trips] Location detection failed');
-      }
-    } catch (err) {
-      console.error('[Trips] Location detection error:', err);
-      setDestinationSource('failed');
-    }
-  }, [userEditedDestination]);
-
-  const handleRedetect = useCallback(() => {
-    setUserEditedDestination(false);
-    setTripIntentDraft(prev => ({ ...prev, destination: '' }));
-    void runLocationDetection(selectedMedia, extraNotes);
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-  }, [selectedMedia, extraNotes, runLocationDetection]);
-
-  const handleExtraNotesBlur = useCallback(() => {
-    if (!userEditedDestination && selectedMedia && !tripIntentDraft.destination.trim()) {
-      void runLocationDetection(selectedMedia, extraNotes);
-    }
-  }, [userEditedDestination, selectedMedia, tripIntentDraft.destination, extraNotes, runLocationDetection]);
-
-  const handleExtraNotesChange = useCallback((text: string) => {
-    setExtraNotes(text);
-    if (!userEditedDestination && selectedMedia && !tripIntentDraft.destination.trim()) {
-      if (detectTimerRef.current) clearTimeout(detectTimerRef.current);
-      detectTimerRef.current = setTimeout(() => {
-        void runLocationDetection(selectedMedia, text);
-      }, 1200);
-    }
-  }, [userEditedDestination, selectedMedia, tripIntentDraft.destination, runLocationDetection]);
 
   useEffect(() => {
     if (params.newTrip === 'true') {
@@ -387,155 +173,6 @@ export default function TripsScreen() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.newTrip]);
-
-  const handleImportGallery = useCallback(async () => {
-    try {
-      setMediaError('');
-      console.log('[Trips] Opening gallery picker...');
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images', 'videos'],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const mediaType: MediaType = asset.type === 'video' ? 'video' : 'image';
-        setSelectedMedia({
-          type: mediaType,
-          uri: asset.uri,
-          source: 'gallery',
-        });
-        console.log('[Trips] Gallery media selected:', mediaType, asset.uri);
-        if (Platform.OS !== 'web') {
-          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        }
-      }
-    } catch (error) {
-      console.error('[Trips] Gallery picker error:', error);
-      setMediaError('Could not open gallery. Please try again.');
-    }
-  }, []);
-
-  const handlePasteLink = useCallback(() => {
-    setMediaError('');
-    setShowPasteField(true);
-    console.log('[Trips] Showing paste field');
-  }, []);
-
-  const handlePasteSubmit = useCallback(() => {
-    const trimmed = pasteInput.trim();
-    if (!trimmed) {
-      setMediaError('Please enter a link.');
-      return;
-    }
-    const urlPattern = /^https?:\/\/.+/i;
-    if (!urlPattern.test(trimmed)) {
-      setMediaError("That doesn't look like a link. Please enter a valid URL.");
-      return;
-    }
-    setSelectedMedia({ type: 'link', uri: trimmed, source: 'clipboard' });
-    setShowPasteField(false);
-    setPasteInput('');
-    setMediaError('');
-    console.log('[Trips] Paste link set:', trimmed);
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-  }, [pasteInput]);
-
-  const handleSocialContinue = useCallback(() => {
-    const trimmed = socialInput.trim();
-    if (!trimmed) {
-      setMediaError('Please enter a link or username.');
-      return;
-    }
-    setSelectedMedia({ type: 'link', uri: trimmed, source: 'social' });
-    setMediaError('');
-    console.log('[Trips] Social link set:', trimmed);
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-  }, [socialInput]);
-
-  const handleClearMedia = useCallback(() => {
-    setSelectedMedia(null);
-    setShowTravelIntent(false);
-    setSocialInput('');
-    setPasteInput('');
-    setShowPasteField(false);
-    setMediaError('');
-    setExtraNotes('');
-    setDestinationSource('none');
-    setUserEditedDestination(false);
-    if (detectTimerRef.current) clearTimeout(detectTimerRef.current);
-    console.log('[Trips] Media cleared');
-  }, []);
-
-  const _handleResetDefaults = useCallback(() => {
-    setTripIntentDraft(getDefaultIntent(preferences));
-    setUseDefaults(true);
-    console.log('[Trips] Reset to defaults');
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-  }, [preferences]);
-
-  const _handleToggleVibe = useCallback((vibe: string) => {
-    setUseDefaults(false);
-    setTripIntentDraft(prev => ({
-      ...prev,
-      vibeTags: prev.vibeTags.includes(vibe)
-        ? prev.vibeTags.filter(v => v !== vibe)
-        : [...prev.vibeTags, vibe],
-    }));
-  }, []);
-
-  const handleGenerateTrip = useCallback(() => {
-    if (!tripIntentDraft.destination.trim()) {
-      Alert.alert('Missing destination', 'Please enter a destination to generate your trip.');
-      return;
-    }
-
-    if (Platform.OS !== 'web') {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }
-
-    const newTripId = `draft-${Date.now()}`;
-    const durationDays = tripIntentDraft.startDate && tripIntentDraft.endDate
-      ? 'Custom'
-      : `${Math.round(tripIntentDraft.budget / 200)} days`;
-
-    const newTrip: Trip = {
-      id: newTripId,
-      title: `${tripIntentDraft.destination} Trip`,
-      country: tripIntentDraft.destination,
-      image: selectedMedia?.type === 'image' ? selectedMedia.uri : 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=800',
-      status: 'draft',
-      dates: tripIntentDraft.startDate && tripIntentDraft.endDate
-        ? `${tripIntentDraft.startDate} - ${tripIntentDraft.endDate}`
-        : undefined,
-      duration: durationDays,
-      budgetEstimate: `${tripIntentDraft.budget.toLocaleString()}`,
-      completionPercent: 5,
-      nextAction: 'continue',
-      nextActionLabel: 'Continue Planning',
-      updatedAt: 'Just now',
-      travelers: tripIntentDraft.travelers,
-    };
-
-    console.log('[Trips] Generated stub trip:', newTrip);
-    console.log('[Trips] Trip intent:', {
-      ...tripIntentDraft,
-      notes: extraNotes,
-      media: selectedMedia,
-    });
-    setTripsData(prev => [newTrip, ...prev]);
-
-    const tripId = newTripId;
-    handleClearMedia();
-
-    router.push(`/(tabs)/(trips)/${tripId}`);
-  }, [tripIntentDraft, selectedMedia, extraNotes, router, handleClearMedia]);
 
   const handleOpenBreakdown = useCallback((trip: Trip) => {
     setBreakdownTrip(trip);
@@ -809,433 +446,83 @@ export default function TripsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
-      >
-        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.pageTitle}>TripFind</Text>
-            </View>
-          </View>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <Text style={styles.pageTitle}>My Trips</Text>
+          <Text style={styles.pageSubtitle}>{tripsData.length} trip{tripsData.length !== 1 ? 's' : ''}</Text>
+        </View>
 
-          <View style={styles.heroSection}>
+        {showNewTripBanner && (
+          <Animated.View
+            style={[
+              styles.newTripBanner,
+              {
+                opacity: bannerAnim,
+                transform: [{
+                  translateY: bannerAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-20, 0],
+                  })
+                }]
+              }
+            ]}
+          >
             <LinearGradient
-              colors={isDarkMode ? ['#1a2744', '#162038'] : ['#EEF2FF', '#E0E7FF']}
-              style={styles.heroGradient}
+              colors={['#10B981', '#059669']}
               start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.newTripBannerGradient}
             >
-              <View style={styles.heroContent}>
-                <View style={styles.heroIconCircle}>
-                  <Sparkles size={20} color="#fff" />
-                </View>
-                <Text style={styles.heroTitle}>Turn inspiration{"\n"}into a real trip</Text>
-                <Text style={styles.heroSubtitle}>
-                  Paste a reel, upload a photo, or describe your vibe — AI builds your trip.
+              <CheckCircle2 size={20} color="#fff" />
+              <View style={styles.newTripBannerContent}>
+                <Text style={styles.newTripBannerTitle}>Trip Created!</Text>
+                <Text style={styles.newTripBannerText}>
+                  Your {params.destinationName} trip is ready to plan
                 </Text>
               </View>
             </LinearGradient>
-          </View>
+          </Animated.View>
+        )}
 
-          {showNewTripBanner && (
-            <Animated.View
-              style={[
-                styles.newTripBanner,
-                {
-                  opacity: bannerAnim,
-                  transform: [{
-                    translateY: bannerAnim.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [-20, 0],
-                    })
-                  }]
-                }
-              ]}
+        <View style={styles.tabsContainer}>
+          {(['all', 'exploring', 'planned', 'completed'] as FilterTab[]).map((tab) => (
+            <TouchableOpacity
+              key={tab}
+              style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
+              onPress={() => setActiveTab(tab)}
             >
-              <LinearGradient
-                colors={['#10B981', '#059669']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.newTripBannerGradient}
-              >
-                <CheckCircle2 size={20} color="#fff" />
-                <View style={styles.newTripBannerContent}>
-                  <Text style={styles.newTripBannerTitle}>Trip Created!</Text>
-                  <Text style={styles.newTripBannerText}>
-                    Your {params.destinationName} trip is ready to plan
-                  </Text>
-                </View>
-              </LinearGradient>
-            </Animated.View>
-          )}
+              <Text style={[styles.tabButtonText, activeTab === tab && styles.tabButtonTextActive]}>
+                {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
-          {/* CREATE FROM INSPIRATION */}
-          <View style={styles.createSection}>
-            <View style={styles.createSectionHeader}>
-              <Sparkles size={18} color={colors.primary} />
-              <Text style={styles.createSectionTitle}>Create from inspiration</Text>
-            </View>
-            <Text style={styles.createSectionSubtitle}>
-              Turn screenshots, photos, or videos into a real trip in seconds.
-            </Text>
-
-            {selectedMedia ? (
-              <View style={styles.mediaPreview}>
-                <View style={styles.mediaPreviewRow}>
-                  <View style={[styles.mediaBadge, { backgroundColor: isDarkMode ? colors.surfaceSecondary : colors.backgroundSecondary }]}>
-                    {selectedMedia.type === 'link' ? (
-                      <Link size={14} color={colors.primary} />
-                    ) : (
-                      <ImageIcon size={14} color={colors.primary} />
-                    )}
-                    <Text style={styles.mediaBadgeText} numberOfLines={1}>
-                      {selectedMedia.type === 'link' ? selectedMedia.uri : `${selectedMedia.type} from ${selectedMedia.source}`}
-                    </Text>
-                  </View>
-                  <TouchableOpacity onPress={handleClearMedia} style={styles.mediaClearButton}>
-                    <X size={16} color={colors.textTertiary} />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : (
-              <View style={styles.mediaButtons}>
-                <TouchableOpacity
-                  style={styles.mediaButton}
-                  onPress={handleImportGallery}
-                  activeOpacity={0.8}
-                >
-                  <ImageIcon size={18} color={colors.primary} />
-                  <Text style={styles.mediaButtonText}>Import from Gallery</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.mediaButton}
-                  onPress={handlePasteLink}
-                  activeOpacity={0.8}
-                >
-                  <Link size={18} color={colors.primary} />
-                  <Text style={styles.mediaButtonText}>Paste link</Text>
-                </TouchableOpacity>
-
-                {showPasteField && (
-                  <View style={styles.inlineInputRow}>
-                    <TextInput
-                      style={styles.inlineInput}
-                      placeholder="https://..."
-                      placeholderTextColor={colors.textMuted}
-                      value={pasteInput}
-                      onChangeText={setPasteInput}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="url"
-                    />
-                    <TouchableOpacity style={styles.inlineSubmitButton} onPress={handlePasteSubmit}>
-                      <Text style={styles.inlineSubmitText}>Go</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                <View style={styles.socialInputRow}>
-                  <View style={styles.socialInputContainer}>
-                    <Instagram size={16} color={colors.textMuted} />
-                    <TextInput
-                      style={styles.socialInput}
-                      placeholder="Instagram/TikTok link or username"
-                      placeholderTextColor={colors.textMuted}
-                      value={socialInput}
-                      onChangeText={setSocialInput}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                    />
-                  </View>
-                  <TouchableOpacity
-                    style={[styles.socialContinueButton, !socialInput.trim() && styles.socialContinueDisabled]}
-                    onPress={handleSocialContinue}
-                    activeOpacity={socialInput.trim() ? 0.8 : 1}
-                  >
-                    <Text style={[styles.socialContinueText, !socialInput.trim() && styles.socialContinueTextDisabled]}>
-                      Continue
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
-
-            {mediaError ? (
-              <View style={styles.mediaErrorRow}>
-                <AlertCircle size={13} color={colors.error} />
-                <Text style={styles.mediaErrorText}>{mediaError}</Text>
-              </View>
-            ) : null}
-
-            {selectedMedia && (
-              <View style={styles.extraNotesContainer}>
-                <View style={styles.extraNotesLabelRow}>
-                  <FileText size={14} color={colors.textSecondary} />
-                  <Text style={styles.intentLabel}>Anything else for this trip?</Text>
-                </View>
-                <TextInput
-                  style={styles.extraNotesInput}
-                  placeholder="Trip idea, location name, must-haves, budget, vibe, dietary needs…"
-                  placeholderTextColor={colors.textMuted}
-                  value={extraNotes}
-                  onChangeText={handleExtraNotesChange}
-                  onBlur={handleExtraNotesBlur}
-                  multiline
-                  numberOfLines={3}
-                  textAlignVertical="top"
-                />
-              </View>
-            )}
-          </View>
-
-          {/* TRAVEL INTENT */}
-          {showTravelIntent && selectedMedia && (
-            <View style={styles.intentSection}>
-              <View style={styles.intentHeaderRow}>
-                <View style={styles.intentHeaderLeft}>
-                  <Zap size={16} color={colors.primary} />
-                  <Text style={styles.intentSectionTitle}>Quick Setup</Text>
-                </View>
-              </View>
-
-              {destinationSource !== 'none' && destinationSource !== 'detecting' && tripIntentDraft.destination.trim() ? (
-                <View style={styles.aiInterpretationCard}>
-                  <View style={styles.aiCardHeader}>
-                    <Sparkles size={14} color={colors.primary} />
-                    <Text style={styles.aiCardTitle}>AI Interpretation</Text>
-                    <View style={[styles.confidenceBadge, {
-                      backgroundColor: destinationSource === 'media' || destinationSource === 'notes'
-                        ? (isDarkMode ? '#064E3B' : '#D1FAE5')
-                        : (isDarkMode ? '#78350F' : '#FEF3C7'),
-                    }]}>
-                      <Text style={[styles.confidenceText, {
-                        color: destinationSource === 'media' || destinationSource === 'notes' ? '#059669' : '#D97706',
-                      }]}>
-                        {destinationSource === 'media' || destinationSource === 'notes' ? 'High confidence' : 'Manual entry'}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.aiDetectedRow}>
-                    <MapPin size={14} color={colors.primary} />
-                    <Text style={styles.aiDetectedDestination}>{tripIntentDraft.destination}</Text>
-                  </View>
-                  <View style={styles.aiSuggestionsRow}>
-                    <View style={styles.aiSuggestionItem}>
-                      <Calendar size={12} color={colors.textTertiary} />
-                      <Text style={styles.aiSuggestionText}>{Math.max(3, Math.round(tripIntentDraft.budget / 300))}–{Math.max(5, Math.round(tripIntentDraft.budget / 200))} days</Text>
-                    </View>
-                    <View style={styles.aiSuggestionItem}>
-                      <DollarSign size={12} color={colors.textTertiary} />
-                      <Text style={styles.aiSuggestionText}>${Math.round(tripIntentDraft.budget * 0.8).toLocaleString()}–${Math.round(tripIntentDraft.budget * 1.2).toLocaleString()}</Text>
-                    </View>
-                    <View style={styles.aiSuggestionItem}>
-                      <Users size={12} color={colors.textTertiary} />
-                      <Text style={styles.aiSuggestionText}>{tripIntentDraft.travelers} traveler{tripIntentDraft.travelers > 1 ? 's' : ''}</Text>
-                    </View>
-                  </View>
-                </View>
-              ) : null}
-
-              <View style={styles.intentField}>
-                <View style={styles.destinationLabelRow}>
-                  <Text style={styles.intentLabel}>Destination *</Text>
-                  {selectedMedia && destinationSource !== 'detecting' && (
-                    <TouchableOpacity
-                      style={styles.redetectButton}
-                      onPress={handleRedetect}
-                      activeOpacity={0.7}
-                    >
-                      <RefreshCw size={12} color={colors.primary} />
-                      <Text style={styles.redetectText}>Re-detect</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-                <View style={styles.intentInputContainer}>
-                  <MapPin size={16} color={destinationSource === 'detecting' ? colors.primary : colors.textMuted} />
-                  <TextInput
-                    style={styles.intentInput}
-                    placeholder={destinationSource === 'detecting' ? 'Detecting location…' : destinationSource === 'failed' ? "Couldn't detect — enter manually" : 'Where to?'}
-                    placeholderTextColor={destinationSource === 'detecting' ? colors.primary : colors.textMuted}
-                    value={tripIntentDraft.destination}
-                    onChangeText={(val) => {
-                      setUseDefaults(false);
-                      setUserEditedDestination(true);
-                      setDestinationSource('manual');
-                      setTripIntentDraft(prev => ({ ...prev, destination: val }));
-                    }}
-                  />
-                </View>
-                {destinationSource === 'media' && (
-                  <Text style={styles.destinationHelperText}>Detected from media</Text>
-                )}
-                {destinationSource === 'notes' && (
-                  <Text style={styles.destinationHelperText}>Detected using your notes</Text>
-                )}
-                {destinationSource === 'detecting' && (
-                  <Text style={[styles.destinationHelperText, { color: colors.primary }]}>Analyzing image/video…</Text>
-                )}
-              </View>
-
-              <View style={styles.intentDateRow}>
-                <View style={styles.intentDateField}>
-                  <Text style={styles.intentLabel}>Start date</Text>
-                  <View style={styles.intentInputContainer}>
-                    <Calendar size={14} color={colors.textMuted} />
-                    <TextInput
-                      style={styles.intentInput}
-                      placeholder="e.g. Jul 15"
-                      placeholderTextColor={colors.textMuted}
-                      value={tripIntentDraft.startDate}
-                      onChangeText={(val) => {
-                        setUseDefaults(false);
-                        setTripIntentDraft(prev => ({ ...prev, startDate: val }));
-                      }}
-                    />
-                  </View>
-                </View>
-                <View style={styles.intentDateField}>
-                  <Text style={styles.intentLabel}>End date</Text>
-                  <View style={styles.intentInputContainer}>
-                    <Calendar size={14} color={colors.textMuted} />
-                    <TextInput
-                      style={styles.intentInput}
-                      placeholder="e.g. Jul 22"
-                      placeholderTextColor={colors.textMuted}
-                      value={tripIntentDraft.endDate}
-                      onChangeText={(val) => {
-                        setUseDefaults(false);
-                        setTripIntentDraft(prev => ({ ...prev, endDate: val }));
-                      }}
-                    />
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.intentField}>
-                <Text style={styles.intentLabel}>Travelers</Text>
-                <View style={styles.travelersStepperRow}>
-                  <TouchableOpacity
-                    style={styles.stepperButton}
-                    onPress={() => {
-                      setUseDefaults(false);
-                      setTripIntentDraft(prev => ({ ...prev, travelers: Math.max(1, prev.travelers - 1) }));
-                    }}
-                  >
-                    <Minus size={16} color={colors.text} />
-                  </TouchableOpacity>
-                  <Text style={styles.stepperValue}>{tripIntentDraft.travelers}</Text>
-                  <TouchableOpacity
-                    style={styles.stepperButton}
-                    onPress={() => {
-                      setUseDefaults(false);
-                      setTripIntentDraft(prev => ({ ...prev, travelers: prev.travelers + 1 }));
-                    }}
-                  >
-                    <Plus size={16} color={colors.text} />
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={styles.intentField}>
-                <Text style={styles.intentLabel}>Budget</Text>
-                <View style={styles.intentInputContainer}>
-                  <DollarSign size={16} color={colors.textMuted} />
-                  <TextInput
-                    style={styles.intentInput}
-                    placeholder="1500"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="numeric"
-                    value={String(tripIntentDraft.budget)}
-                    onChangeText={(val) => {
-                      setUseDefaults(false);
-                      const num = parseInt(val, 10);
-                      setTripIntentDraft(prev => ({ ...prev, budget: isNaN(num) ? 0 : num }));
-                    }}
-                  />
-                </View>
-              </View>
-
+        <View style={styles.tripsSection}>
+          {filteredTrips.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <EmptyState
+                title="No trips yet"
+                message="Start planning your first adventure"
+                icon="map"
+              />
               <TouchableOpacity
-                style={[
-                  styles.generateButton,
-                  !tripIntentDraft.destination.trim() && styles.generateButtonDisabled,
-                ]}
-                onPress={handleGenerateTrip}
-                activeOpacity={tripIntentDraft.destination.trim() ? 0.8 : 1}
+                style={styles.emptyCreateButton}
+                onPress={() => router.push('/(tabs)/create')}
+                activeOpacity={0.8}
+                testID="empty-create-trip"
               >
                 <Sparkles size={18} color="#fff" />
-                <Text style={styles.generateButtonText}>Generate Trip</Text>
+                <Text style={styles.emptyCreateText}>Create your first trip</Text>
               </TouchableOpacity>
             </View>
+          ) : (
+            filteredTrips.map((trip) => renderTripCard(trip))
           )}
+        </View>
 
-          {/* YOUR TRIPS */}
-          <View style={styles.yourTripsSection}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Your Trips</Text>
-            </View>
-
-            <View style={styles.tabsContainer}>
-              {(['all', 'exploring', 'planned', 'completed'] as FilterTab[]).map((tab) => (
-                <TouchableOpacity
-                  key={tab}
-                  style={[styles.tabButton, activeTab === tab && styles.tabButtonActive]}
-                  onPress={() => setActiveTab(tab)}
-                >
-                  <Text style={[styles.tabButtonText, activeTab === tab && styles.tabButtonTextActive]}>
-                    {tab.charAt(0).toUpperCase() + tab.slice(1)}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={styles.tripsSection}>
-              <View style={styles.tripListHeader}>
-                <Text style={styles.tripListTitle}>
-                  {activeTab === 'all' ? 'All Trips' : `${activeTab.charAt(0).toUpperCase() + activeTab.slice(1)} Trips`}
-                </Text>
-                <Text style={styles.tripCount}>{filteredTrips.length} trips</Text>
-              </View>
-
-              {filteredTrips.length === 0 ? (
-                <View style={styles.emptyContainer}>
-                  <EmptyState
-                    title="No trips yet"
-                    message="Start planning your first adventure"
-                    icon="map"
-                  />
-                  <TouchableOpacity
-                    style={styles.emptyCreateButton}
-                    onPress={() => router.push('/(tabs)/create')}
-                    activeOpacity={0.8}
-                    testID="empty-create-trip"
-                  >
-                    <Sparkles size={18} color="#fff" />
-                    <Text style={styles.emptyCreateText}>Create your first trip</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                filteredTrips.map((trip) => renderTripCard(trip))
-              )}
-            </View>
-          </View>
-
-          <View style={styles.trustFooter}>
-            <View style={styles.trustItem}>
-              <AlertCircle size={14} color={colors.textMuted} />
-              <Text style={styles.trustText}>
-                Price estimates updated daily from trusted partners
-              </Text>
-            </View>
-          </View>
-
-          <View style={{ height: 100 }} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+        <View style={{ height: 100 }} />
+      </ScrollView>
 
       <Modal
         visible={breakdownTrip !== null}
@@ -1389,34 +676,24 @@ export default function TripsScreen() {
 const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.backgroundColor,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 16,
+    paddingBottom: 20,
   },
   pageTitle: {
-    fontSize: 28,
-    fontWeight: '700' as const,
+    fontSize: 30,
+    fontWeight: '800' as const,
     color: colors.text,
-    letterSpacing: -0.5,
+    letterSpacing: -0.8,
   },
   pageSubtitle: {
     fontSize: 14,
     color: colors.textTertiary,
-    marginTop: 2,
-  },
-  addButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.text,
-    justifyContent: 'center',
-    alignItems: 'center',
+    marginTop: 4,
+    fontWeight: '500' as const,
   },
   newTripBanner: {
     marginHorizontal: 20,
@@ -1442,397 +719,6 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     fontSize: 13,
     color: 'rgba(255,255,255,0.9)',
     marginTop: 2,
-  },
-  createSection: {
-    paddingHorizontal: 20,
-    marginBottom: 8,
-  },
-  createSectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 6,
-  },
-  createSectionTitle: {
-    fontSize: 18,
-    fontWeight: '700' as const,
-    color: colors.text,
-  },
-  createSectionSubtitle: {
-    fontSize: 13,
-    color: colors.textTertiary,
-    marginBottom: 16,
-    lineHeight: 18,
-  },
-  mediaButtons: {
-    gap: 10,
-  },
-  mediaButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  mediaButtonText: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: colors.text,
-  },
-  inlineInputRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  inlineInput: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: colors.text,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  inlineSubmitButton: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingHorizontal: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  inlineSubmitText: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#fff',
-  },
-  socialInputRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  socialInputContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  socialInput: {
-    flex: 1,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: colors.text,
-  },
-  socialContinueButton: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  socialContinueDisabled: {
-    backgroundColor: colors.backgroundSecondary,
-  },
-  socialContinueText: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#fff',
-  },
-  socialContinueTextDisabled: {
-    color: colors.textMuted,
-  },
-  mediaPreview: {
-    marginTop: 4,
-  },
-  mediaPreviewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderWidth: 1,
-    borderColor: colors.primary,
-  },
-  mediaBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-    marginRight: 8,
-  },
-  mediaBadgeText: {
-    fontSize: 13,
-    color: colors.text,
-    flex: 1,
-  },
-  mediaClearButton: {
-    padding: 4,
-  },
-  mediaErrorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-  },
-  mediaErrorText: {
-    fontSize: 12,
-    color: colors.error,
-  },
-  intentSection: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    marginBottom: 8,
-  },
-  intentHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  intentHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  intentSectionTitle: {
-    fontSize: 18,
-    fontWeight: '700' as const,
-    color: colors.text,
-  },
-  intentToggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  intentToggle: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  intentToggleActive: {
-    backgroundColor: colors.text,
-    borderColor: colors.text,
-  },
-  intentToggleText: {
-    fontSize: 13,
-    fontWeight: '600' as const,
-    color: colors.textSecondary,
-  },
-  intentToggleTextActive: {
-    color: colors.textInverse,
-  },
-  resetButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  resetButtonText: {
-    fontSize: 13,
-    color: colors.textTertiary,
-    fontWeight: '500' as const,
-  },
-  extraNotesContainer: {
-    marginTop: 14,
-  },
-  extraNotesLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
-  },
-  extraNotesInput: {
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: colors.text,
-    borderWidth: 1,
-    borderColor: colors.border,
-    minHeight: 80,
-  },
-  destinationLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  redetectButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  redetectText: {
-    fontSize: 12,
-    fontWeight: '500' as const,
-    color: colors.primary,
-  },
-  destinationHelperText: {
-    fontSize: 11,
-    color: colors.textTertiary,
-    marginTop: 4,
-    marginLeft: 2,
-  },
-  intentField: {
-    marginBottom: 14,
-  },
-  intentLabel: {
-    fontSize: 13,
-    fontWeight: '600' as const,
-    color: colors.textSecondary,
-    marginBottom: 0,
-  },
-  intentInputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  intentInput: {
-    flex: 1,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: colors.text,
-  },
-  intentDateRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  intentDateField: {
-    flex: 1,
-    marginBottom: 14,
-  },
-  travelersStepperRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignSelf: 'flex-start',
-  },
-  stepperButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.backgroundSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  stepperValue: {
-    fontSize: 16,
-    fontWeight: '700' as const,
-    color: colors.text,
-    minWidth: 24,
-    textAlign: 'center',
-  },
-  chipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipSelected: {
-    backgroundColor: colors.text,
-    borderColor: colors.text,
-  },
-  chipText: {
-    fontSize: 13,
-    fontWeight: '600' as const,
-    color: colors.textSecondary,
-  },
-  chipTextSelected: {
-    color: colors.textInverse,
-  },
-  paceRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  paceChip: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
-  paceChipSelected: {
-    backgroundColor: colors.text,
-    borderColor: colors.text,
-  },
-  paceChipText: {
-    fontSize: 13,
-    fontWeight: '600' as const,
-    color: colors.textSecondary,
-  },
-  paceChipTextSelected: {
-    color: colors.textInverse,
-  },
-  generateButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.primary,
-    borderRadius: 14,
-    paddingVertical: 16,
-    marginTop: 8,
-  },
-  generateButtonDisabled: {
-    opacity: 0.5,
-  },
-  generateButtonText: {
-    fontSize: 16,
-    fontWeight: '700' as const,
-    color: '#fff',
-  },
-  yourTripsSection: {
-    paddingTop: 20,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 14,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700' as const,
-    color: colors.text,
   },
   tabsContainer: {
     flexDirection: 'row',
@@ -1862,21 +748,6 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   },
   tripsSection: {
     paddingHorizontal: 20,
-  },
-  tripListHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  tripListTitle: {
-    fontSize: 16,
-    fontWeight: '600' as const,
-    color: colors.text,
-  },
-  tripCount: {
-    fontSize: 13,
-    color: colors.textTertiary,
   },
   tripCard: {
     backgroundColor: colors.surface,
@@ -2082,19 +953,25 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   actionButtonTextHighlight: {
     color: '#fff',
   },
-  trustFooter: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
+  emptyContainer: {
+    alignItems: 'center' as const,
+    paddingVertical: 40,
   },
-  trustItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+  emptyCreateButton: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
     gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 28,
+    marginTop: 12,
   },
-  trustText: {
-    fontSize: 12,
-    color: colors.textMuted,
+  emptyCreateText: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: '#fff',
   },
   modalOverlay: {
     flex: 1,
@@ -2292,114 +1169,6 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     alignItems: 'center',
   },
   renameSaveText: {
-    fontSize: 15,
-    fontWeight: '600' as const,
-    color: '#fff',
-  },
-  heroSection: {
-    paddingHorizontal: 20,
-    marginBottom: 20,
-  },
-  heroGradient: {
-    borderRadius: 20,
-    overflow: 'hidden' as const,
-  },
-  heroContent: {
-    padding: 24,
-    gap: 10,
-  },
-  heroIconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-    marginBottom: 4,
-  },
-  heroTitle: {
-    fontSize: 24,
-    fontWeight: '800' as const,
-    color: colors.text,
-    letterSpacing: -0.5,
-    lineHeight: 30,
-  },
-  heroSubtitle: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    lineHeight: 20,
-  },
-  aiInterpretationCard: {
-    backgroundColor: isDarkMode ? colors.surfaceSecondary : '#F0F4FF',
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: isDarkMode ? colors.border : '#D4DFFA',
-  },
-  aiCardHeader: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 8,
-    marginBottom: 12,
-  },
-  aiCardTitle: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: colors.text,
-    flex: 1,
-  },
-  confidenceBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  confidenceText: {
-    fontSize: 11,
-    fontWeight: '600' as const,
-  },
-  aiDetectedRow: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 8,
-    marginBottom: 10,
-  },
-  aiDetectedDestination: {
-    fontSize: 17,
-    fontWeight: '700' as const,
-    color: colors.text,
-  },
-  aiSuggestionsRow: {
-    flexDirection: 'row' as const,
-    flexWrap: 'wrap' as const,
-    gap: 12,
-  },
-  aiSuggestionItem: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 4,
-  },
-  aiSuggestionText: {
-    fontSize: 12,
-    color: colors.textTertiary,
-    fontWeight: '500' as const,
-  },
-  emptyContainer: {
-    alignItems: 'center' as const,
-    paddingVertical: 20,
-  },
-  emptyCreateButton: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    gap: 8,
-    backgroundColor: colors.primary,
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    marginTop: 8,
-  },
-  emptyCreateText: {
     fontSize: 15,
     fontWeight: '600' as const,
     color: '#fff',

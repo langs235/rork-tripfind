@@ -431,7 +431,15 @@ export default function TripPlannerScreen() {
         {index < total - 1 && <View style={styles.timelineLine} />}
       </View>
       <View style={styles.activityContent}>
-        <Text style={styles.activityTitle}>{activity.title}</Text>
+        <View style={styles.activityTopRow}>
+          <View style={styles.activityTitleBlock}>
+            <Text style={styles.activityTitle}>{activity.title}</Text>
+            <Text style={styles.activityCategoryLabel}>{CATEGORY_LABELS[activity.category]}</Text>
+          </View>
+          <Text style={styles.activityCost}>
+            {activity.cost > 0 ? `${activity.cost}` : "Free"}
+          </Text>
+        </View>
         <View style={styles.activityMeta}>
           <View style={styles.metaItem}>
             <MapPin size={11} color="#9CA3AF" />
@@ -443,9 +451,6 @@ export default function TripPlannerScreen() {
           </View>
         </View>
         <View style={styles.activityActions}>
-          <Text style={styles.activityCost}>
-            {activity.cost > 0 ? `${activity.cost}` : "Free"}
-          </Text>
           <View style={styles.activityButtons}>
             <TouchableOpacity
               style={styles.moveBtn}
@@ -928,6 +933,7 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: "700" as const,
     color: "#1F2937",
+    letterSpacing: -0.3,
   },
   headerSubtitle: {
     fontSize: 14,
@@ -1158,15 +1164,35 @@ const styles = StyleSheet.create({
   activityContent: {
     flex: 1,
     backgroundColor: "#F9FAFB",
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: 12,
+    padding: 14,
     marginLeft: 10,
+    borderWidth: 1,
+    borderColor: "#F0F0F3",
+  },
+  activityTopRow: {
+    flexDirection: "row" as const,
+    justifyContent: "space-between" as const,
+    alignItems: "flex-start" as const,
+    marginBottom: 6,
+  },
+  activityTitleBlock: {
+    flex: 1,
+    marginRight: 8,
   },
   activityTitle: {
     fontSize: 15,
-    fontWeight: "600" as const,
+    fontWeight: "700" as const,
     color: "#1F2937",
-    marginBottom: 4,
+    marginBottom: 3,
+    letterSpacing: -0.2,
+  },
+  activityCategoryLabel: {
+    fontSize: 10,
+    fontWeight: "600" as const,
+    color: "#9CA3AF",
+    textTransform: "uppercase" as const,
+    letterSpacing: 0.5,
   },
   activityMeta: {
     flexDirection: "row",
@@ -1185,16 +1211,16 @@ const styles = StyleSheet.create({
   },
   activityActions: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     alignItems: "center",
-    marginTop: 10,
-    paddingTop: 10,
+    marginTop: 8,
+    paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "#F0F0F0",
+    borderTopColor: "#F0F0F3",
   },
   activityCost: {
     fontSize: 15,
-    fontWeight: "600" as const,
+    fontWeight: "700" as const,
     color: "#10B981",
   },
   activityButtons: {
