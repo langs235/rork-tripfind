@@ -25,11 +25,13 @@ import {
   Sun,
   Moon,
   Sparkles,
-  Check,
   Edit3,
+  Share2,
 } from 'lucide-react-native';
+import ShareTripModal from '@/components/ShareTripModal';
+import type { ShareTripData } from '@/components/ShareTripModal';
 
-const { width } = Dimensions.get('window');
+const _width = Dimensions.get('window').width;
 
 interface DemoDestination {
   name: string;
@@ -320,6 +322,20 @@ export default function DemoPlanScreen() {
     : DEFAULT_DESTINATION;
 
   const [expandedDay, setExpandedDay] = React.useState<number>(1);
+  const [showShareModal, setShowShareModal] = React.useState(false);
+
+  const shareTripData: ShareTripData = {
+    id: destination?.toLowerCase().replace(/[\s,]+/g, '-') ?? 'trip',
+    title: destinationData.name,
+    destination: destinationData.name,
+    image: destinationData.image,
+    duration: `${destinationData.days} days`,
+    budget: destinationData.budget,
+    highlights: destinationData.itinerary.slice(0, 3).map(d =>
+      `Day ${d.day}: ${d.activities[0]?.title ?? d.title}`
+    ),
+    vibes: ['Adventure', 'Culture', 'Foodie'],
+  };
 
   return (
     <View style={styles.container}>
@@ -331,6 +347,9 @@ export default function DemoPlanScreen() {
         <View style={styles.headerOverlay}>
           <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
             <ChevronLeft size={24} color="#fff" />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.shareButton} onPress={() => setShowShareModal(true)}>
+            <Share2 size={20} color="#fff" />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -427,8 +446,12 @@ export default function DemoPlanScreen() {
 
         <View style={styles.actionsSection}>
           <TouchableOpacity style={styles.primaryButton} onPress={() => router.push('/(tabs)/(trips)/planner')}>
-            <Check size={20} color="#fff" />
-            <Text style={styles.primaryButtonText}>Save to My Trips</Text>
+            <Sparkles size={20} color="#fff" />
+            <Text style={styles.primaryButtonText}>Build My Trip</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.shareActionButton} onPress={() => setShowShareModal(true)}>
+            <Share2 size={18} color="#7C3AED" />
+            <Text style={styles.shareActionButtonText}>Share Trip</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.secondaryButton} onPress={() => router.back()}>
             <Text style={styles.secondaryButtonText}>Back to Exploring</Text>
@@ -441,6 +464,12 @@ export default function DemoPlanScreen() {
           </Text>
         </View>
       </ScrollView>
+
+      <ShareTripModal
+        visible={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        trip={shareTripData}
+      />
     </View>
   );
 }
@@ -470,6 +499,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingTop: 8,
+  },
+  shareButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backButton: {
     width: 40,
@@ -554,7 +591,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   dayBadge: {
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#7C3AED',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 6,
@@ -690,9 +727,30 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#3B82F6',
+    backgroundColor: '#7C3AED',
     paddingVertical: 16,
     borderRadius: 12,
+    shadowColor: '#7C3AED',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  shareActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#7C3AED',
+    backgroundColor: '#F5F3FF',
+  },
+  shareActionButtonText: {
+    color: '#7C3AED',
+    fontSize: 15,
+    fontWeight: '600' as const,
   },
   primaryButtonText: {
     color: '#fff',

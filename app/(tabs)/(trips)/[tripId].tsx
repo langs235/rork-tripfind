@@ -1,28 +1,36 @@
-import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity, Share, Alert, Platform } from "react-native";
+import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity, Alert } from "react-native";
 import { useLocalSearchParams, Stack, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { Share2, Heart, MapPin, Star, Camera, Wine, Calendar, DollarSign, Sparkles } from "lucide-react-native";
 import { useState, useCallback } from "react";
+import ShareTripModal from '@/components/ShareTripModal';
+import type { ShareTripData } from '@/components/ShareTripModal';
 
 export default function TripDetailsScreen() {
   const { tripId: _tripId } = useLocalSearchParams();
   const router = useRouter();
   const [isSaved, setIsSaved] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
 
-  const handleShare = useCallback(async () => {
+  const shareTripData: ShareTripData = {
+    id: 'santorini-trip',
+    title: 'Santorini Getaway',
+    destination: 'Santorini, Greece',
+    image: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800',
+    duration: '6 days',
+    budget: '$2,200 – $3,500',
+    highlights: [
+      'Sunset at Oia Castle',
+      'Wine tasting with caldera views',
+      'Catamaran cruise around the caldera',
+    ],
+    vibes: ['Romantic', 'Photography', 'Culture', 'Beach'],
+  };
+
+  const handleShare = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    try {
-      if (Platform.OS === 'web') {
-        Alert.alert('Share', 'Link copied to clipboard!');
-      } else {
-        await Share.share({
-          title: 'Santorini, Greece - TripFind',
-          message: 'Check out this amazing trip to Santorini, Greece on TripFind! tripfind.com/trip/santorini',
-        });
-      }
-    } catch (e) {
-      console.log('Share error:', e);
-    }
+    setShowShareModal(true);
+    console.log('[TripDetail] Opening share modal');
   }, []);
 
   const handleSave = useCallback(() => {
@@ -246,6 +254,11 @@ export default function TripDetailsScreen() {
           </View>
         </View>
       </ScrollView>
+      <ShareTripModal
+        visible={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        trip={shareTripData}
+      />
     </View>
   );
 }

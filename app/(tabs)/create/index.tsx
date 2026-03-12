@@ -8,7 +8,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Link2, ImagePlus, Sparkles, Compass } from 'lucide-react-native';
+import { Link2, ImagePlus, Sparkles, Compass, Heart, MapPin, DollarSign, Calendar } from 'lucide-react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 
 const ACTION_ITEMS = [
@@ -48,6 +49,8 @@ export default function CreateScreen() {
   const headlineOpacity = useRef(new Animated.Value(0)).current;
   const headlineTranslate = useRef(new Animated.Value(18)).current;
   const subtitleOpacity = useRef(new Animated.Value(0)).current;
+  const exampleOpacity = useRef(new Animated.Value(0)).current;
+  const exampleTranslate = useRef(new Animated.Value(14)).current;
   const cardAnimations = useRef(
     ACTION_ITEMS.map(() => ({
       opacity: new Animated.Value(0),
@@ -75,6 +78,18 @@ export default function CreateScreen() {
         duration: 300,
         useNativeDriver: true,
       }),
+      Animated.parallel([
+        Animated.timing(exampleOpacity, {
+          toValue: 1,
+          duration: 350,
+          useNativeDriver: true,
+        }),
+        Animated.timing(exampleTranslate, {
+          toValue: 0,
+          duration: 350,
+          useNativeDriver: true,
+        }),
+      ]),
       Animated.stagger(
         100,
         cardAnimations.map((anim) =>
@@ -98,7 +113,7 @@ export default function CreateScreen() {
         useNativeDriver: true,
       }),
     ]).start();
-  }, []);
+  }, [headlineOpacity, headlineTranslate, subtitleOpacity, exampleOpacity, exampleTranslate, cardAnimations, discoverOpacity]);
 
   const handleAction = (id: string) => {
     console.log('Create action tapped:', id);
@@ -110,8 +125,13 @@ export default function CreateScreen() {
     router.push('/(tabs)/discover');
   };
 
+  const handleSwipeMode = () => {
+    console.log('Navigate to Swipe Mode via Discover');
+    router.push('/(tabs)/discover');
+  };
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.backgroundColor }]}>
+    <View style={[styles.container, { backgroundColor: isDarkMode ? colors.backgroundColor : '#F7F5FF' }]}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.content}>
           <View style={styles.header}>
@@ -136,6 +156,49 @@ export default function CreateScreen() {
               Paste a reel, upload a photo, or describe your vibe.
             </Animated.Text>
           </View>
+
+          <Animated.View
+            style={[
+              styles.exampleCard,
+              {
+                opacity: exampleOpacity,
+                transform: [{ translateY: exampleTranslate }],
+              },
+            ]}
+          >
+            <LinearGradient
+              colors={isDarkMode ? ['#2A2440', '#1E1B30'] : ['#EDE9FE', '#F3EEFF']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.exampleGradient}
+            >
+              <View style={styles.exampleHeader}>
+                <Sparkles size={14} color={isDarkMode ? '#A78BFA' : '#7C3AED'} />
+                <Text style={[styles.exampleLabel, { color: isDarkMode ? '#A78BFA' : '#7C3AED' }]}>
+                  Example
+                </Text>
+              </View>
+              <Text style={[styles.exampleSource, { color: colors.textTertiary }]}>
+                TikTok Reel → Santorini Cave Beach
+              </Text>
+              <View style={styles.exampleRow}>
+                <MapPin size={12} color={isDarkMode ? '#A78BFA' : '#7C3AED'} />
+                <Text style={[styles.exampleDetected, { color: colors.text }]}>
+                  Santorini, Greece
+                </Text>
+              </View>
+              <View style={styles.exampleMeta}>
+                <View style={styles.exampleMetaItem}>
+                  <Calendar size={11} color={colors.textTertiary} />
+                  <Text style={[styles.exampleMetaText, { color: colors.textSecondary }]}>6-day romantic trip</Text>
+                </View>
+                <View style={styles.exampleMetaItem}>
+                  <DollarSign size={11} color={colors.textTertiary} />
+                  <Text style={[styles.exampleMetaText, { color: colors.textSecondary }]}>~$1,900</Text>
+                </View>
+              </View>
+            </LinearGradient>
+          </Animated.View>
 
           <View style={styles.actions}>
             {ACTION_ITEMS.map((item, index) => {
@@ -191,18 +254,32 @@ export default function CreateScreen() {
             })}
           </View>
 
-          <Animated.View style={[styles.discoverRow, { opacity: discoverOpacity }]}>
+          <Animated.View style={[styles.bottomLinks, { opacity: discoverOpacity }]}>
             <TouchableOpacity
               style={styles.discoverButton}
               onPress={handleDiscover}
               activeOpacity={0.6}
               testID="create-discover-link"
             >
-              <Compass size={16} color={colors.textMuted} strokeWidth={1.8} />
+              <Compass size={15} color={colors.textMuted} strokeWidth={1.8} />
               <Text style={[styles.discoverText, { color: colors.textMuted }]}>
                 Need inspiration?{' '}
                 <Text style={[styles.discoverLink, { color: colors.primary }]}>
                   Discover
+                </Text>
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.swipeButton}
+              onPress={handleSwipeMode}
+              activeOpacity={0.6}
+              testID="create-swipe-link"
+            >
+              <Heart size={13} color={colors.textMuted} strokeWidth={1.8} />
+              <Text style={[styles.discoverText, { color: colors.textMuted }]}>
+                Try{' '}
+                <Text style={[styles.discoverLink, { color: colors.primary }]}>
+                  Swipe Mode
                 </Text>
               </Text>
             </TouchableOpacity>
@@ -226,7 +303,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   header: {
-    marginBottom: 40,
+    marginBottom: 20,
   },
   headline: {
     fontSize: 34,
@@ -240,20 +317,67 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontWeight: '400' as const,
   },
+  exampleCard: {
+    marginBottom: 24,
+  },
+  exampleGradient: {
+    borderRadius: 14,
+    padding: 16,
+  },
+  exampleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  exampleLabel: {
+    fontSize: 11,
+    fontWeight: '700' as const,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase' as const,
+  },
+  exampleSource: {
+    fontSize: 13,
+    fontWeight: '400' as const,
+    marginBottom: 6,
+  },
+  exampleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 8,
+  },
+  exampleDetected: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+  },
+  exampleMeta: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  exampleMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  exampleMetaText: {
+    fontSize: 12,
+    fontWeight: '500' as const,
+  },
   actions: {
-    gap: 14,
+    gap: 12,
   },
   actionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 16,
-    paddingVertical: 18,
+    paddingVertical: 16,
     paddingHorizontal: 18,
     gap: 16,
   },
   actionIconWrap: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
@@ -270,19 +394,27 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '400' as const,
   },
-  discoverRow: {
+  bottomLinks: {
     alignItems: 'center',
-    marginTop: 48,
+    marginTop: 32,
+    gap: 8,
   },
   discoverButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  swipeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 6,
     paddingHorizontal: 12,
   },
   discoverText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '400' as const,
   },
   discoverLink: {

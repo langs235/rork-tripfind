@@ -191,6 +191,7 @@ function RootLayoutNav() {
       <Stack.Screen name="upgrade-confirmation" options={{ presentation: "modal", headerShown: false }} />
       <Stack.Screen name="creator-tools" options={{ presentation: "modal", title: "Creator Tools" }} />
       <Stack.Screen name="agency-onboarding" options={{ presentation: "modal", title: "Agency Onboarding" }} />
+      <Stack.Screen name="shared-trip" options={{ headerShown: false, presentation: "modal" }} />
     </Stack>
   );
 }

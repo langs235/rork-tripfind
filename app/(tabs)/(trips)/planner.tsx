@@ -13,7 +13,7 @@ import {
   Dimensions,
   Image,
 } from "react-native";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import {
   Plus,
@@ -36,10 +36,12 @@ import {
   TrendingUp,
   Zap,
   Save,
-  RotateCcw,
+  Share2,
 } from "lucide-react-native";
+import ShareTripModal from '@/components/ShareTripModal';
+import type { ShareTripData } from '@/components/ShareTripModal';
 
-const { width } = Dimensions.get("window");
+const _width = Dimensions.get("window").width;
 
 interface Activity {
   id: string;
@@ -135,6 +137,18 @@ export default function TripPlannerScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+
+  const getShareTripData = useCallback((): ShareTripData => ({
+    id: 'tokyo-adventure',
+    title: 'Tokyo Adventure',
+    destination: 'Tokyo, Japan',
+    image: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800',
+    duration: `${days.length} days`,
+    budget: `${days.reduce((s, d) => s + d.activities.reduce((ds, a) => ds + a.cost, 0), 0).toLocaleString()}`,
+    highlights: days.slice(0, 3).map(d => `Day ${d.dayNumber}: ${d.activities[0]?.title ?? 'Free day'}`),
+    vibes: ['Urban', 'Culture', 'Foodie'],
+  }), [days]);
 
   const [activityForm, setActivityForm] = useState({
     title: "",
@@ -175,7 +189,7 @@ export default function TripPlannerScreen() {
   }, [days]);
 
   const handleAddDay = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const newDayNumber = days.length + 1;
     const newDay: Day = {
       id: `day${Date.now()}`,
@@ -189,7 +203,7 @@ export default function TripPlannerScreen() {
   }, [days.length]);
 
   const handleAddActivity = useCallback(() => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setEditingActivity(null);
     setActivityForm({
       title: "",
@@ -204,7 +218,7 @@ export default function TripPlannerScreen() {
   }, []);
 
   const handleEditActivity = useCallback((activity: Activity) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setEditingActivity(activity);
     setActivityForm({
       title: activity.title,
@@ -224,7 +238,7 @@ export default function TripPlannerScreen() {
       return;
     }
 
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const activityData: Activity = {
       id: editingActivity?.id || `act${Date.now()}`,
       title: activityForm.title,
@@ -259,7 +273,7 @@ export default function TripPlannerScreen() {
   }, [activityForm, editingActivity, selectedDayId]);
 
   const handleDeleteActivity = useCallback((activityId: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Alert.alert(
       "Delete Activity",
       "Are you sure you want to remove this activity?",
@@ -283,7 +297,7 @@ export default function TripPlannerScreen() {
   }, []);
 
   const handleMoveActivity = useCallback((activityId: string, direction: "up" | "down") => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setDays((prev) =>
       prev.map((day) => {
         if (day.id !== selectedDayId) return day;
@@ -299,7 +313,7 @@ export default function TripPlannerScreen() {
   }, [selectedDayId]);
 
   const handleAIOptimize = useCallback(async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     setIsOptimizing(true);
     setOptimizationComplete(false);
     optimizeProgressAnim.setValue(0);
@@ -325,18 +339,18 @@ export default function TripPlannerScreen() {
 
     setIsOptimizing(false);
     setOptimizationComplete(true);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     console.log("AI optimization complete");
 
     setTimeout(() => setOptimizationComplete(false), 3000);
   }, [optimizeProgressAnim]);
 
   const handleSaveTrip = useCallback(async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setIsSaving(true);
     await new Promise((resolve) => setTimeout(resolve, 1500));
     setIsSaving(false);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     Alert.alert("Success", "Trip saved successfully!");
     console.log("Trip saved");
   }, []);
@@ -346,7 +360,7 @@ export default function TripPlannerScreen() {
       Alert.alert("Error", "Please enter an email address");
       return;
     }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     Alert.alert("Invitation Sent", `Invitation sent to ${inviteEmail}`);
     setInviteEmail("");
     setShowInviteModal(false);
@@ -376,7 +390,7 @@ export default function TripPlannerScreen() {
         key={day.id}
         style={[styles.dayTab, isSelected && styles.dayTabSelected]}
         onPress={() => {
-          Haptics.selectionAsync();
+          void Haptics.selectionAsync();
           setSelectedDayId(day.id);
         }}
         testID={`day-tab-${day.dayNumber}`}
@@ -464,6 +478,12 @@ export default function TripPlannerScreen() {
             <Text style={styles.headerSubtitle}>Mar 15-22, 2024 • {days.length} days</Text>
           </View>
           <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.shareHeaderBtn}
+              onPress={() => setShowShareModal(true)}
+            >
+              <Share2 size={16} color="#3B82F6" />
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.saveBtn}
               onPress={handleSaveTrip}
@@ -872,6 +892,12 @@ export default function TripPlannerScreen() {
           </View>
         </View>
       </Modal>
+
+      <ShareTripModal
+        visible={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        trip={getShareTripData()}
+      />
     </View>
   );
 }
@@ -907,6 +933,15 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: "row",
     gap: 10,
+    alignItems: "center" as const,
+  },
+  shareHeaderBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: "#EFF6FF",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   saveBtn: {
     flexDirection: "row",
