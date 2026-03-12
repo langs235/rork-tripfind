@@ -757,13 +757,10 @@ export default function DiscoverScreen() {
           testID="enter-tinder-mode"
         >
           <View style={styles.swipeEntryIconWrap}>
-            <Heart size={14} color={colors.primary} />
+            <Heart size={13} color={colors.primary} />
           </View>
-          <View style={styles.swipeEntryContent}>
-            <Text style={styles.swipeEntryTitle}>Swipe Mode</Text>
-            <Text style={styles.swipeEntryDesc}>Quickly browse destinations</Text>
-          </View>
-          <ChevronDown size={16} color={colors.textMuted} style={{ transform: [{ rotate: '-90deg' }] }} />
+          <Text style={styles.swipeEntryTitle}>Swipe Mode</Text>
+          <ChevronDown size={14} color={colors.textMuted} style={{ transform: [{ rotate: '-90deg' }] }} />
         </TouchableOpacity>
 
         {filteredDestinations.length > 0 && (
@@ -1454,7 +1451,7 @@ export default function DiscoverScreen() {
 const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: isDarkMode ? '#0A0A0B' : '#F8F7F5',
+    backgroundColor: isDarkMode ? '#0A0A0B' : '#F8F6FD',
   },
 
   baselineContainer: {
@@ -1468,15 +1465,17 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     paddingBottom: 12,
   },
   baselineTitle: {
-    fontSize: 26,
-    fontWeight: '700' as const,
+    fontSize: 28,
+    fontWeight: '800' as const,
     color: colors.text,
-    letterSpacing: -0.3,
+    letterSpacing: -0.7,
   },
   baselineSubtitle: {
-    fontSize: 14,
+    fontSize: 13,
     color: colors.textTertiary,
-    marginTop: 2,
+    marginTop: 3,
+    fontWeight: '500' as const,
+    letterSpacing: 0.15,
   },
   tinderEntryButton: {
     width: 40,
@@ -1660,34 +1659,28 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: isDarkMode ? colors.surface : '#fff',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 16,
+    borderRadius: 12,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: isDarkMode ? colors.border : '#EEECEB',
-    gap: 12,
+    borderColor: isDarkMode ? colors.border : '#EAE6F2',
+    gap: 10,
   },
   swipeEntryIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
+    width: 30,
+    height: 30,
+    borderRadius: 8,
     backgroundColor: isDarkMode ? 'rgba(139,92,246,0.12)' : '#F3EEFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  swipeEntryContent: {
-    flex: 1,
-  },
   swipeEntryTitle: {
-    fontSize: 14,
+    flex: 1,
+    fontSize: 13,
     fontWeight: '600' as const,
-    color: colors.text,
+    color: colors.textSecondary,
     letterSpacing: -0.1,
-  },
-  swipeEntryDesc: {
-    fontSize: 12,
-    color: colors.textTertiary,
-    marginTop: 1,
   },
 
   browseGrid: {

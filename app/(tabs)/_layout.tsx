@@ -19,10 +19,10 @@ export default function TabLayout() {
           borderTopColor: colors.tabBarBorder,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: '600' as const,
-          letterSpacing: 0.1,
-          marginTop: 1,
+          letterSpacing: 0.3,
+          marginTop: 2,
         },
         ...(Platform.OS !== 'web' && {
           swipeEnabled: false,
@@ -93,8 +93,8 @@ export default function TabLayout() {
 
 const tabStyles = StyleSheet.create({
   iconWrapActive: {
-    backgroundColor: 'rgba(107,78,255,0.08)',
-    borderRadius: 10,
-    padding: 5,
+    backgroundColor: 'rgba(107,78,255,0.1)',
+    borderRadius: 12,
+    padding: 6,
   },
 });

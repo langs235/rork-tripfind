@@ -27,6 +27,8 @@ import {
   Sparkles,
   Edit3,
   Share2,
+  CheckCircle,
+  ShieldCheck,
 } from 'lucide-react-native';
 import ShareTripModal from '@/components/ShareTripModal';
 import type { ShareTripData } from '@/components/ShareTripModal';
@@ -444,15 +446,58 @@ export default function DemoPlanScreen() {
           </View>
         </View>
 
+        <View style={styles.trustSection}>
+          <View style={styles.trustCard}>
+            <ShieldCheck size={16} color="#10B981" />
+            <View style={styles.trustContent}>
+              <Text style={styles.trustTitle}>Ready to reserve flights, stay, and activities</Text>
+              <View style={styles.trustMetaRow}>
+                <View style={styles.trustMetaItem}>
+                  <Calendar size={12} color="#6B7280" />
+                  <Text style={styles.trustMetaText}>{destinationData.days} days</Text>
+                </View>
+                <View style={styles.trustMetaDot} />
+                <View style={styles.trustMetaItem}>
+                  <DollarSign size={12} color="#6B7280" />
+                  <Text style={styles.trustMetaText}>{destinationData.budget} estimated</Text>
+                </View>
+              </View>
+              <View style={styles.trustIncludes}>
+                <View style={styles.trustIncludeItem}>
+                  <CheckCircle size={11} color="#10B981" />
+                  <Text style={styles.trustIncludeText}>Flights</Text>
+                </View>
+                <View style={styles.trustIncludeItem}>
+                  <CheckCircle size={11} color="#10B981" />
+                  <Text style={styles.trustIncludeText}>Accommodation</Text>
+                </View>
+                <View style={styles.trustIncludeItem}>
+                  <CheckCircle size={11} color="#10B981" />
+                  <Text style={styles.trustIncludeText}>Activities</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </View>
+
         <View style={styles.actionsSection}>
-          <TouchableOpacity style={styles.primaryButton} onPress={() => router.push('/(tabs)/(trips)/planner')}>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={() => router.push({ pathname: '/(tabs)/(trips)/booking-options', params: { tripId: destination?.toLowerCase().replace(/[\s,]+/g, '-') ?? 'trip', destination: destinationData.name, budget: destinationData.budget, duration: String(destinationData.days) } })}
+          >
             <Sparkles size={20} color="#fff" />
-            <Text style={styles.primaryButtonText}>Build My Trip</Text>
+            <Text style={styles.primaryButtonText}>Book My Trip</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.shareActionButton} onPress={() => setShowShareModal(true)}>
-            <Share2 size={18} color="#7C3AED" />
-            <Text style={styles.shareActionButtonText}>Share Trip</Text>
-          </TouchableOpacity>
+          <View style={styles.secondaryActions}>
+            <TouchableOpacity style={styles.shareActionButton} onPress={() => setShowShareModal(true)}>
+              <Share2 size={18} color="#7C3AED" />
+              <Text style={styles.shareActionButtonText}>Share Trip</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.plannerButton} onPress={() => router.push('/(tabs)/(trips)/planner')}>
+              <Edit3 size={18} color="#6B7280" />
+              <Text style={styles.plannerButtonText}>Continue Planning</Text>
+            </TouchableOpacity>
+          </View>
           <TouchableOpacity style={styles.secondaryButton} onPress={() => router.back()}>
             <Text style={styles.secondaryButtonText}>Back to Exploring</Text>
           </TouchableOpacity>
@@ -722,9 +767,89 @@ const styles = StyleSheet.create({
     fontWeight: '600' as const,
     color: '#1F2937',
   },
+  trustSection: {
+    paddingHorizontal: 20,
+    paddingBottom: 4,
+  },
+  trustCard: {
+    flexDirection: 'row',
+    backgroundColor: '#F0FDF4',
+    borderRadius: 14,
+    padding: 14,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+  },
+  trustContent: {
+    flex: 1,
+  },
+  trustTitle: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: '#065F46',
+    marginBottom: 8,
+    lineHeight: 19,
+  },
+  trustMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  trustMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  trustMetaDot: {
+    width: 3,
+    height: 3,
+    borderRadius: 1.5,
+    backgroundColor: '#9CA3AF',
+  },
+  trustMetaText: {
+    fontSize: 12,
+    color: '#6B7280',
+    fontWeight: '500' as const,
+  },
+  trustIncludes: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  trustIncludeItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  trustIncludeText: {
+    fontSize: 11,
+    color: '#065F46',
+    fontWeight: '500' as const,
+  },
   actionsSection: {
     padding: 20,
     gap: 12,
+  },
+  secondaryActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  plannerButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    backgroundColor: '#fff',
+  },
+  plannerButtonText: {
+    color: '#6B7280',
+    fontSize: 14,
+    fontWeight: '600' as const,
   },
   primaryButton: {
     flexDirection: 'row',
@@ -741,6 +866,7 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   shareActionButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

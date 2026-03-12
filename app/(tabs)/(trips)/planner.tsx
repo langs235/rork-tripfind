@@ -694,7 +694,26 @@ export default function TripPlannerScreen() {
           )}
         </View>
 
+        <View style={styles.bookingQuickAction}>
+          <TouchableOpacity
+            style={styles.bookingQuickBtn}
+            onPress={() => router.push({ pathname: '/(tabs)/(trips)/booking-options', params: { tripId: '1', destination: 'Tokyo, Japan', budget: `${totalBudget.toLocaleString()}`, duration: String(days.length) } })}
+            activeOpacity={0.8}
+          >
+            <Sparkles size={18} color="#fff" />
+            <Text style={styles.bookingQuickBtnText}>Book My Trip</Text>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.quickLinks}>
+          <TouchableOpacity
+            style={styles.quickLink}
+            onPress={() => router.push({ pathname: '/(tabs)/(trips)/booking-options', params: { tripId: '1' } })}
+          >
+            <DollarSign size={18} color="#10B981" />
+            <Text style={styles.quickLinkText}>Reservations & Booking</Text>
+            <ChevronRight size={16} color="#9CA3AF" />
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.quickLink}
             onPress={() => router.push({ pathname: "/(tabs)/(trips)/trip-album", params: { tripId: '1' } })}
@@ -725,14 +744,6 @@ export default function TripPlannerScreen() {
           >
             <Users size={18} color="#8B5CF6" />
             <Text style={styles.quickLinkText}>Manage Collaborators</Text>
-            <ChevronRight size={16} color="#9CA3AF" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.quickLink}
-            onPress={() => router.push("/(tabs)/(trips)/ai-optimize")}
-          >
-            <Sparkles size={18} color="#F59E0B" />
-            <Text style={styles.quickLinkText}>Advanced AI Options</Text>
             <ChevronRight size={16} color="#9CA3AF" />
           </TouchableOpacity>
         </View>
@@ -932,15 +943,15 @@ export default function TripPlannerScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FAFC",
+    backgroundColor: "#F8F6FD",
   },
   header: {
-    backgroundColor: "#fff",
+    backgroundColor: "#FDFCFF",
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
+    borderBottomColor: "#EAE6F2",
   },
   headerTop: {
     flexDirection: "row",
@@ -949,9 +960,9 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 22,
-    fontWeight: "700" as const,
-    color: "#1F2937",
-    letterSpacing: -0.3,
+    fontWeight: "800" as const,
+    color: "#1C1B23",
+    letterSpacing: -0.4,
   },
   headerSubtitle: {
     fontSize: 14,
@@ -1052,7 +1063,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   daysSection: {
-    backgroundColor: "#fff",
+    backgroundColor: "#FDFCFF",
     paddingVertical: 16,
     marginBottom: 12,
   },
@@ -1119,7 +1130,7 @@ const styles = StyleSheet.create({
     color: "#BFDBFE",
   },
   activitiesSection: {
-    backgroundColor: "#fff",
+    backgroundColor: "#FDFCFF",
     paddingVertical: 16,
     marginBottom: 12,
   },
@@ -1461,6 +1472,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: "#10B981",
     fontWeight: "500" as const,
+  },
+  bookingQuickAction: {
+    paddingHorizontal: 16,
+    marginBottom: 12,
+  },
+  bookingQuickBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#6B4EFF',
+    paddingVertical: 16,
+    borderRadius: 14,
+    shadowColor: '#6B4EFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  bookingQuickBtnText: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: '#fff',
   },
   quickLinks: {
     backgroundColor: "#fff",

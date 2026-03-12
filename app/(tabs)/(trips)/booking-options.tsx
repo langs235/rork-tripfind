@@ -1,11 +1,8 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, Dimensions } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Star, Check, ChevronRight, Shield, Award, ExternalLink, MapPin, Wifi, Coffee, Car, Utensils, Info } from 'lucide-react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-
-const { width } = Dimensions.get('window');
+import { Star, Check, ChevronRight, Shield, ExternalLink, MapPin, Wifi, Coffee, Info, Plane, Hotel, Calendar, DollarSign, Activity } from 'lucide-react-native';
 
 const HOTEL_OPTIONS = [
   {
@@ -83,10 +80,10 @@ const EXPERIENCE_OPTIONS = [
 
 export default function BookingOptionsScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ tripId?: string }>();
+  const params = useLocalSearchParams<{ tripId?: string; destination?: string; budget?: string; duration?: string }>();
   const [selectedHotel, setSelectedHotel] = useState<string | null>(null);
   const [selectedExperiences, setSelectedExperiences] = useState<string[]>([]);
-  const [activeTab, setActiveTab] = useState<'hotels' | 'experiences'>('hotels');
+  const [activeTab, setActiveTab] = useState<'overview' | 'hotels' | 'experiences'>('overview');
 
   const toggleExperience = (id: string) => {
     setSelectedExperiences(prev => 
@@ -246,11 +243,23 @@ export default function BookingOptionsScreen() {
     </TouchableOpacity>
   );
 
+  const tripTitle = params.destination ?? 'Your Trip';
+  const tripBudget = params.budget ?? '$2,500';
+  const tripDuration = params.duration ? `${params.duration} days` : '7 days';
+
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
-      <Stack.Screen options={{ title: 'Booking Options' }} />
+      <Stack.Screen options={{ title: 'Book My Trip' }} />
       
       <View style={styles.tabs}>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'overview' && styles.tabActive]}
+          onPress={() => setActiveTab('overview')}
+        >
+          <Text style={[styles.tabText, activeTab === 'overview' && styles.tabTextActive]}>
+            Overview
+          </Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.tab, activeTab === 'hotels' && styles.tabActive]}
           onPress={() => setActiveTab('hotels')}
@@ -270,6 +279,103 @@ export default function BookingOptionsScreen() {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        {activeTab === 'overview' && (
+          <View style={styles.overviewSection}>
+            <View style={styles.overviewHeader}>
+              <Text style={styles.overviewTitle}>{tripTitle}</Text>
+              <View style={styles.overviewMeta}>
+                <View style={styles.overviewMetaItem}>
+                  <Calendar size={14} color="#6B7280" />
+                  <Text style={styles.overviewMetaText}>{tripDuration}</Text>
+                </View>
+                <View style={styles.overviewMetaItem}>
+                  <DollarSign size={14} color="#6B7280" />
+                  <Text style={styles.overviewMetaText}>{tripBudget} estimated</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.overviewTotalCard}>
+              <Text style={styles.overviewTotalLabel}>Estimated Total</Text>
+              <Text style={styles.overviewTotalValue}>{tripBudget}</Text>
+            </View>
+
+            <View style={styles.bookingSections}>
+              <TouchableOpacity style={styles.bookingCategoryCard} onPress={() => setActiveTab('hotels')} activeOpacity={0.8}>
+                <View style={[styles.bookingCategoryIcon, { backgroundColor: '#EFF6FF' }]}>
+                  <Hotel size={20} color="#3B82F6" />
+                </View>
+                <View style={styles.bookingCategoryContent}>
+                  <Text style={styles.bookingCategoryTitle}>Accommodation</Text>
+                  <Text style={styles.bookingCategoryDesc}>{HOTEL_OPTIONS.length} options available</Text>
+                </View>
+                <View style={styles.bookingCategoryAction}>
+                  <Text style={styles.bookingCategoryPrice}>from $165/night</Text>
+                  <ChevronRight size={16} color="#9CA3AF" />
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.bookingCategoryCard} onPress={() => setActiveTab('experiences')} activeOpacity={0.8}>
+                <View style={[styles.bookingCategoryIcon, { backgroundColor: '#FEF3C7' }]}>
+                  <Activity size={20} color="#F59E0B" />
+                </View>
+                <View style={styles.bookingCategoryContent}>
+                  <Text style={styles.bookingCategoryTitle}>Activities</Text>
+                  <Text style={styles.bookingCategoryDesc}>{EXPERIENCE_OPTIONS.length} experiences</Text>
+                </View>
+                <View style={styles.bookingCategoryAction}>
+                  <Text style={styles.bookingCategoryPrice}>from $85/person</Text>
+                  <ChevronRight size={16} color="#9CA3AF" />
+                </View>
+              </TouchableOpacity>
+
+              <View style={styles.bookingCategoryCard}>
+                <View style={[styles.bookingCategoryIcon, { backgroundColor: '#DBEAFE' }]}>
+                  <Plane size={20} color="#3B82F6" />
+                </View>
+                <View style={styles.bookingCategoryContent}>
+                  <Text style={styles.bookingCategoryTitle}>Flights</Text>
+                  <Text style={[styles.bookingCategoryDesc, { color: '#9CA3AF' }]}>Coming soon</Text>
+                </View>
+                <View style={[styles.unavailableBadge]}>
+                  <Text style={styles.unavailableText}>Soon</Text>
+                </View>
+              </View>
+
+              <View style={styles.bookingCategoryCard}>
+                <View style={[styles.bookingCategoryIcon, { backgroundColor: '#F3F4F6' }]}>
+                  <MapPin size={20} color="#6B7280" />
+                </View>
+                <View style={styles.bookingCategoryContent}>
+                  <Text style={styles.bookingCategoryTitle}>Local Transport</Text>
+                  <Text style={[styles.bookingCategoryDesc, { color: '#9CA3AF' }]}>Coming soon</Text>
+                </View>
+                <View style={[styles.unavailableBadge]}>
+                  <Text style={styles.unavailableText}>Soon</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.whatIncludedSection}>
+              <Text style={styles.whatIncludedTitle}>What's bookable now</Text>
+              <View style={styles.whatIncludedList}>
+                <View style={styles.whatIncludedItem}>
+                  <Check size={14} color="#10B981" />
+                  <Text style={styles.whatIncludedText}>Hotels & accommodation via partners</Text>
+                </View>
+                <View style={styles.whatIncludedItem}>
+                  <Check size={14} color="#10B981" />
+                  <Text style={styles.whatIncludedText}>Tours & activities via verified providers</Text>
+                </View>
+                <View style={styles.whatIncludedItem}>
+                  <Info size={14} color="#9CA3AF" />
+                  <Text style={[styles.whatIncludedText, { color: '#9CA3AF' }]}>Flights & transport coming soon</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        )}
+
         <View style={styles.trustBanner}>
           <Shield size={16} color="#10B981" />
           <Text style={styles.trustText}>
@@ -303,10 +409,138 @@ export default function BookingOptionsScreen() {
   );
 }
 
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
+  },
+  overviewSection: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 16,
+  },
+  overviewHeader: {
+    gap: 8,
+  },
+  overviewTitle: {
+    fontSize: 22,
+    fontWeight: '700' as const,
+    color: '#1A1A1A',
+    letterSpacing: -0.4,
+  },
+  overviewMeta: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  overviewMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  overviewMetaText: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '500' as const,
+  },
+  overviewTotalCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  overviewTotalLabel: {
+    fontSize: 14,
+    color: '#6B7280',
+    fontWeight: '500' as const,
+  },
+  overviewTotalValue: {
+    fontSize: 24,
+    fontWeight: '700' as const,
+    color: '#1A1A1A',
+  },
+  bookingSections: {
+    gap: 10,
+  },
+  bookingCategoryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    gap: 14,
+  },
+  bookingCategoryIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bookingCategoryContent: {
+    flex: 1,
+  },
+  bookingCategoryTitle: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: '#1A1A1A',
+    marginBottom: 2,
+  },
+  bookingCategoryDesc: {
+    fontSize: 12,
+    color: '#6B7280',
+  },
+  bookingCategoryAction: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  bookingCategoryPrice: {
+    fontSize: 12,
+    color: '#6B4EFF',
+    fontWeight: '600' as const,
+  },
+  unavailableBadge: {
+    backgroundColor: '#F3F4F6',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  unavailableText: {
+    fontSize: 11,
+    color: '#9CA3AF',
+    fontWeight: '600' as const,
+  },
+  whatIncludedSection: {
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  whatIncludedTitle: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: '#1A1A1A',
+    marginBottom: 12,
+  },
+  whatIncludedList: {
+    gap: 8,
+  },
+  whatIncludedItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  whatIncludedText: {
+    fontSize: 13,
+    color: '#374151',
+    flex: 1,
   },
   tabs: {
     flexDirection: 'row',

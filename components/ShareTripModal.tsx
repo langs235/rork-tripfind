@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
   sheet: {
-    backgroundColor: '#fff',
+    backgroundColor: '#FDFCFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 12,
@@ -234,14 +234,15 @@ const styles = StyleSheet.create({
   },
   sheetTitle: {
     fontSize: 22,
-    fontWeight: '700' as const,
+    fontWeight: '800' as const,
     color: '#1C1B23',
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
   },
   sheetSubtitle: {
     fontSize: 13,
     color: '#9E98AE',
-    marginTop: 2,
+    marginTop: 3,
+    fontWeight: '500' as const,
   },
   closeButton: {
     width: 36,
@@ -392,8 +393,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   shareIconWrap: {
-    width: 54,
-    height: 54,
+    width: 56,
+    height: 56,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',

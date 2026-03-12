@@ -13,10 +13,10 @@ export const Colors = {
     error: '#EF4444',
     errorLight: '#FCA5A5',
 
-    backgroundColor: '#F9F8FC',
-    backgroundSecondary: '#F1EFF6',
+    backgroundColor: '#F8F6FD',
+    backgroundSecondary: '#F0EDF7',
     surface: '#FFFFFF',
-    surfaceSecondary: '#F7F6FA',
+    surfaceSecondary: '#F6F4FB',
     surfaceElevated: '#FFFFFF',
 
     text: '#1C1B23',
@@ -25,17 +25,17 @@ export const Colors = {
     textMuted: '#9E98AE',
     textInverse: '#FFFFFF',
 
-    border: '#E6E3EE',
-    borderLight: '#F1EFF6',
-    divider: '#E6E3EE',
+    border: '#E8E4F0',
+    borderLight: '#F0EDF7',
+    divider: '#E8E4F0',
 
-    tabBar: '#FFFFFF',
+    tabBar: '#FDFCFF',
     tabBarBorder: '#EDE9F5',
     tabIconActive: '#6B4EFF',
     tabIconInactive: '#9E98AE',
 
     cardBackground: '#FFFFFF',
-    cardBorder: '#EBE8F2',
+    cardBorder: '#EAE6F2',
 
     overlay: 'rgba(0,0,0,0.5)',
     overlayLight: 'rgba(0,0,0,0.3)',

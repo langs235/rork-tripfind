@@ -217,7 +217,7 @@ export default function MyTripsScreen() {
   }, [fadeAnim]);
 
   useEffect(() => {
-    loadTrips();
+    void loadTrips();
   }, [loadTrips]);
 
   const handleStatusChange = useCallback(async (tripId: string, newStatus: TripStatus) => {
@@ -474,7 +474,8 @@ export default function MyTripsScreen() {
 
   const renderTripItem = useCallback(({ item }: { item: SavedTrip }) => (
     <TripCard trip={item} />
-  ), [viewMode, router]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [TripCard]);
 
   const renderFilterModal = () => (
     <Modal
@@ -624,7 +625,7 @@ export default function MyTripsScreen() {
                     ]}
                     onPress={() => {
                       if (selectedTripForStatus && !isCurrentStatus) {
-                        handleStatusChange(selectedTripForStatus.id, status);
+                        void handleStatusChange(selectedTripForStatus.id, status);
                       }
                     }}
                   >
@@ -672,22 +673,34 @@ export default function MyTripsScreen() {
     );
   }
 
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const headerHeight = scrollY.interpolate({
+    inputRange: [0, 60],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  const headerTranslate = scrollY.interpolate({
+    inputRange: [0, 60],
+    outputRange: [0, -20],
+    extrapolate: 'clamp',
+  });
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <View style={styles.headerTop}>
+        <Animated.View style={[styles.headerTop, { opacity: headerHeight, transform: [{ translateY: headerTranslate }] }]}>
           <View>
             <Text style={styles.title}>Saved Trips</Text>
             <Text style={styles.subtitle}>{trips.length} trips saved</Text>
           </View>
           <TouchableOpacity 
             style={styles.addButton}
-            onPress={() => router.push('/(tabs)/(trips)/create-trip')}
+            onPress={() => router.push('/(tabs)/create')}
           >
             <Plus size={16} color="#fff" />
             <Text style={styles.addButtonText}>New Trip</Text>
           </TouchableOpacity>
-        </View>
+        </Animated.View>
 
         <View style={styles.searchRow}>
           <View style={styles.searchContainer}>
@@ -764,6 +777,11 @@ export default function MyTripsScreen() {
           viewMode === 'grid' && styles.gridContainer,
         ]}
         showsVerticalScrollIndicator={false}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: false }
+        )}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -801,13 +819,13 @@ export default function MyTripsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: '#F8F6FD',
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8F9FA',
+    backgroundColor: '#F8F6FD',
   },
   loadingText: {
     marginTop: 12,
@@ -818,7 +836,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F8F9FA',
+    backgroundColor: '#F8F6FD',
     padding: 24,
   },
   errorIcon: {
@@ -852,10 +870,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   header: {
-    backgroundColor: '#fff',
+    backgroundColor: '#FDFCFF',
     paddingTop: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#E8E8E8',
+    borderBottomColor: '#EAE6F2',
   },
   headerTop: {
     flexDirection: 'row',
@@ -865,10 +883,10 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
-    color: '#1A1A1A',
-    letterSpacing: -0.5,
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#1C1B23',
+    letterSpacing: -0.7,
   },
   subtitle: {
     fontSize: 13,
@@ -1008,13 +1026,15 @@ const styles = StyleSheet.create({
   listCard: {
     backgroundColor: '#fff',
     borderRadius: 16,
-    marginBottom: 16,
+    marginBottom: 14,
     overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowRadius: 12,
+    elevation: 2,
+    borderWidth: 1,
+    borderColor: '#EAE6F2',
   },
   listImage: {
     width: '100%',
