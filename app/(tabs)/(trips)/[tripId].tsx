@@ -146,12 +146,6 @@ export default function TripDetailsScreen() {
             </TouchableOpacity>
           </View>
 
-          <View style={styles.section}>
-            <Text style={styles.overviewText}>
-              Stunning volcanic island with iconic white-washed villages, world-class sunsets, and crystal-clear waters.
-            </Text>
-          </View>
-
           <View style={styles.decisionBlock}>
             <View style={styles.decisionHeader}>
               <Sparkles size={16} color="#7C3AED" />
@@ -214,72 +208,6 @@ export default function TripDetailsScreen() {
                 </View>
               ))}
             </ScrollView>
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Trip Tools</Text>
-            <View style={styles.toolsGrid}>
-              <TouchableOpacity 
-                style={styles.toolCard}
-                onPress={() => router.push('/(tabs)/(trips)/planner')}
-              >
-                <View style={[styles.toolIcon, { backgroundColor: '#DBEAFE' }]}>
-                  <Text style={styles.toolEmoji}>🗓️</Text>
-                </View>
-                <Text style={styles.toolTitle}>Planner</Text>
-                <Text style={styles.toolSubtitle}>Dashboard</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={styles.toolCard}
-                onPress={() => router.push('/(tabs)/(trips)/activity-editor')}
-              >
-                <View style={[styles.toolIcon, { backgroundColor: '#D1FAE5' }]}>
-                  <Text style={styles.toolEmoji}>✏️</Text>
-                </View>
-                <Text style={styles.toolTitle}>Activities</Text>
-                <Text style={styles.toolSubtitle}>Day editor</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={styles.toolCard}
-                onPress={() => router.push('/(tabs)/(trips)/create-activity')}
-              >
-                <View style={[styles.toolIcon, { backgroundColor: '#FCE7F3' }]}>
-                  <Text style={styles.toolEmoji}>➕</Text>
-                </View>
-                <Text style={styles.toolTitle}>New Activity</Text>
-                <Text style={styles.toolSubtitle}>Create custom</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={styles.toolCard}
-                onPress={() => router.push('/(tabs)/(trips)/budget-dashboard')}
-              >
-                <View style={[styles.toolIcon, { backgroundColor: '#FEF3C7' }]}>
-                  <Text style={styles.toolEmoji}>💰</Text>
-                </View>
-                <Text style={styles.toolTitle}>Budget</Text>
-                <Text style={styles.toolSubtitle}>Track spending</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={styles.toolCard}
-                onPress={() => router.push('/(tabs)/(trips)/ai-optimize')}
-              >
-                <View style={[styles.toolIcon, { backgroundColor: '#E0E7FF' }]}>
-                  <Text style={styles.toolEmoji}>🤖</Text>
-                </View>
-                <Text style={styles.toolTitle}>AI Optimize</Text>
-                <Text style={styles.toolSubtitle}>Smart planning</Text>
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={styles.toolCard}
-                onPress={() => router.push('/(tabs)/(trips)/invite-collaboration')}
-              >
-                <View style={[styles.toolIcon, { backgroundColor: '#FEE2E2' }]}>
-                  <Text style={styles.toolEmoji}>👥</Text>
-                </View>
-                <Text style={styles.toolTitle}>Invite</Text>
-                <Text style={styles.toolSubtitle}>Collaborate</Text>
-              </TouchableOpacity>
-            </View>
           </View>
 
           <View style={styles.section}>

@@ -1,14 +1,14 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Users, Compass, Moon, Sun, Camera, Bookmark } from "lucide-react-native";
+import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Compass, Moon, Sun } from "lucide-react-native";
 import { useMemo, useCallback, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 
-const { width } = Dimensions.get("window");
+const { width: _width } = Dimensions.get("window");
 
 const DEFAULT_USER_DATA = {
   name: "Sarah Chen",
@@ -75,7 +75,7 @@ export default function ProfileScreen() {
 
   const userData = profileData || DEFAULT_USER_DATA;
 
-  const [activeTab, setActiveTab] = useState<'trips' | 'reviews' | 'photos' | 'saved'>('trips');
+  const [_activeTab, _setActiveTab] = useState<'trips' | 'reviews' | 'photos' | 'saved'>('trips');
 
   const handleEditProfile = useCallback(() => {
     router.push("/(tabs)/profile/edit-profile");
@@ -158,33 +158,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.credibilitySection}>
-          <Text style={styles.sectionTitle}>Traveler Credibility</Text>
-          <View style={styles.statsGrid}>
-            <View style={styles.statCard}>
-              <View style={[styles.statIconContainer, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.2)' : '#F5F3FF' }]}>
-                <Compass size={20} color={colors.primary} />
-              </View>
-              <Text style={styles.statNumber}>{userData.stats.tripsCompleted}</Text>
-              <Text style={styles.statLabel}>Trips Completed</Text>
-            </View>
-            <View style={styles.statCard}>
-              <View style={[styles.statIconContainer, { backgroundColor: isDarkMode ? 'rgba(245,158,11,0.2)' : '#FEF3C7' }]}>
-                <Star size={20} color="#F59E0B" />
-              </View>
-              <Text style={styles.statNumber}>{userData.stats.reviewsWritten}</Text>
-              <Text style={styles.statLabel}>Reviews Written</Text>
-            </View>
-            <View style={styles.statCard}>
-              <View style={[styles.statIconContainer, { backgroundColor: isDarkMode ? 'rgba(16,185,129,0.2)' : '#D1FAE5' }]}>
-                <Globe size={20} color="#10B981" />
-              </View>
-              <Text style={styles.statNumber}>{userData.stats.countriesVisited}</Text>
-              <Text style={styles.statLabel}>Countries Visited</Text>
-            </View>
-          </View>
-        </View>
-
         <View style={styles.preferencesSection}>
           <Text style={styles.sectionTitle}>Travel Style</Text>
           <View style={styles.preferenceTags}>
@@ -202,40 +175,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.contentTabsSection}>
-          <View style={styles.tabBar}>
-            <TouchableOpacity 
-              style={[styles.tab, activeTab === 'trips' && styles.tabActive]}
-              onPress={() => setActiveTab('trips')}
-            >
-              <Compass size={18} color={activeTab === 'trips' ? colors.primary : colors.textTertiary} />
-              <Text style={[styles.tabText, activeTab === 'trips' && styles.tabTextActive]}>Trips</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.tab, activeTab === 'reviews' && styles.tabActive]}
-              onPress={() => setActiveTab('reviews')}
-            >
-              <Star size={18} color={activeTab === 'reviews' ? colors.primary : colors.textTertiary} />
-              <Text style={[styles.tabText, activeTab === 'reviews' && styles.tabTextActive]}>Reviews</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.tab, activeTab === 'photos' && styles.tabActive]}
-              onPress={() => setActiveTab('photos')}
-            >
-              <Camera size={18} color={activeTab === 'photos' ? colors.primary : colors.textTertiary} />
-              <Text style={[styles.tabText, activeTab === 'photos' && styles.tabTextActive]}>Photos</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.tab, activeTab === 'saved' && styles.tabActive]}
-              onPress={() => setActiveTab('saved')}
-            >
-              <Bookmark size={18} color={activeTab === 'saved' ? colors.primary : colors.textTertiary} />
-              <Text style={[styles.tabText, activeTab === 'saved' && styles.tabTextActive]}>Saved</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {activeTab === 'trips' && (
         <View style={styles.recentTripsSection}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Recent Trips</Text>
@@ -267,61 +206,6 @@ export default function ProfileScreen() {
             ))}
           </ScrollView>
         </View>
-        )}
-
-        {activeTab === 'reviews' && (
-          <View style={styles.placeholderSection}>
-            <View style={styles.placeholderContent}>
-              <View style={[styles.placeholderIcon, { backgroundColor: isDarkMode ? 'rgba(245,158,11,0.2)' : '#FEF3C7' }]}>
-                <Star size={32} color="#F59E0B" />
-              </View>
-              <Text style={styles.placeholderTitle}>No Reviews Yet</Text>
-              <Text style={styles.placeholderText}>Share your travel experiences{"\n"}and help other travelers</Text>
-              <TouchableOpacity 
-                style={styles.placeholderButton}
-                onPress={() => router.push('/(tabs)/profile/reviews')}
-              >
-                <Text style={styles.placeholderButtonText}>Write Review</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {activeTab === 'photos' && (
-          <View style={styles.placeholderSection}>
-            <View style={styles.placeholderContent}>
-              <View style={[styles.placeholderIcon, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.2)' : '#F5F3FF' }]}>
-                <Camera size={32} color={colors.primary} />
-              </View>
-              <Text style={styles.placeholderTitle}>No Photos Yet</Text>
-              <Text style={styles.placeholderText}>Capture and share your favorite{"\n"}travel moments</Text>
-              <TouchableOpacity 
-                style={styles.placeholderButton}
-                onPress={() => router.push('/(tabs)/profile/photos')}
-              >
-                <Text style={styles.placeholderButtonText}>View Photos</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
-        {activeTab === 'saved' && (
-          <View style={styles.placeholderSection}>
-            <View style={styles.placeholderContent}>
-              <View style={[styles.placeholderIcon, { backgroundColor: isDarkMode ? 'rgba(16,185,129,0.2)' : '#D1FAE5' }]}>
-                <Bookmark size={32} color="#10B981" />
-              </View>
-              <Text style={styles.placeholderTitle}>No Saved Destinations</Text>
-              <Text style={styles.placeholderText}>Save destinations you want to visit{"\n"}and plan your next trip</Text>
-              <TouchableOpacity 
-                style={styles.placeholderButton}
-                onPress={() => router.push('/(tabs)/discover')}
-              >
-                <Text style={styles.placeholderButtonText}>Explore Destinations</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
 
         <View style={styles.menuSection}>
           {MENU_ITEMS.map((item, idx) => {
@@ -349,26 +233,6 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             );
           })}
-        </View>
-
-        <View style={styles.referralSection}>
-          <LinearGradient
-            colors={[colors.primary, colors.primaryLight]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.referralCard}
-          >
-            <View style={styles.referralContent}>
-              <Users size={24} color="#fff" />
-              <View style={styles.referralText}>
-                <Text style={styles.referralTitle}>Invite Friends</Text>
-                <Text style={styles.referralSubtitle}>Earn a free month of TripFind Pro</Text>
-              </View>
-            </View>
-            <TouchableOpacity style={styles.referralButton}>
-              <Text style={styles.referralButtonText}>Share Link</Text>
-            </TouchableOpacity>
-          </LinearGradient>
         </View>
 
         <View style={{ height: 100 }} />

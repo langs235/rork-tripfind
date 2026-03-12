@@ -355,7 +355,7 @@ export default function DiscoverScreen() {
   const styles = useMemo(() => createStyles(colors, isDarkMode, insets), [colors, isDarkMode, insets]);
 
 
-  const renderBaselineDestinationCard = useCallback(({ item }: { item: Destination }) => {
+  const _renderBaselineDestinationCard = useCallback(({ item }: { item: Destination }) => {
     const photos = item.images ?? [item.image];
     return (
       <TouchableOpacity
@@ -407,6 +407,70 @@ export default function DiscoverScreen() {
       </TouchableOpacity>
     );
   }, [styles, handleShowInfo, colors.textTertiary]);
+
+  const _renderVibeFilters = () => (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.vibeFilterScroll}
+      style={styles.vibeFilterContainer}
+    >
+      {VIBE_FILTERS.map((vibe) => {
+        const isActive = selectedVibe === vibe.id;
+        const IconComp = vibe.icon;
+        return (
+          <TouchableOpacity
+            key={vibe.id}
+            style={[styles.vibeChip, isActive && styles.vibeChipActive]}
+            onPress={() => {
+              setSelectedVibe(vibe.id);
+              if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+            activeOpacity={0.7}
+          >
+            <IconComp size={14} color={isActive ? '#fff' : colors.textSecondary} />
+            <Text style={[styles.vibeChipText, isActive && styles.vibeChipTextActive]}>{vibe.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  );
+
+  const _renderSortDropdown = () => (
+    <View style={styles.sortContainer}>
+      <TouchableOpacity
+        style={styles.sortButton}
+        onPress={() => setShowSortDropdown(!showSortDropdown)}
+        activeOpacity={0.7}
+      >
+        <Filter size={14} color={colors.textSecondary} />
+        <Text style={styles.sortButtonText}>
+          {SORT_OPTIONS.find(s => s.id === selectedSort)?.label ?? 'Best Match'}
+        </Text>
+        <ChevronDown size={14} color={colors.textSecondary} />
+      </TouchableOpacity>
+
+      {showSortDropdown && (
+        <View style={styles.sortDropdown}>
+          {SORT_OPTIONS.map((option) => (
+            <TouchableOpacity
+              key={option.id}
+              style={[styles.sortOption, selectedSort === option.id && styles.sortOptionActive]}
+              onPress={() => {
+                setSelectedSort(option.id);
+                setShowSortDropdown(false);
+                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              }}
+            >
+              <Text style={[styles.sortOptionText, selectedSort === option.id && styles.sortOptionTextActive]}>
+                {option.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+    </View>
+  );
 
   const renderPhotoIndicators = (destination: Destination, activeIndex: number) => {
     const photos = destination.images ?? [destination.image];
@@ -646,70 +710,6 @@ export default function DiscoverScreen() {
     );
   };
 
-  const renderVibeFilters = () => (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.vibeFilterScroll}
-      style={styles.vibeFilterContainer}
-    >
-      {VIBE_FILTERS.map((vibe) => {
-        const isActive = selectedVibe === vibe.id;
-        const IconComp = vibe.icon;
-        return (
-          <TouchableOpacity
-            key={vibe.id}
-            style={[styles.vibeChip, isActive && styles.vibeChipActive]}
-            onPress={() => {
-              setSelectedVibe(vibe.id);
-              if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-            }}
-            activeOpacity={0.7}
-          >
-            <IconComp size={14} color={isActive ? '#fff' : colors.textSecondary} />
-            <Text style={[styles.vibeChipText, isActive && styles.vibeChipTextActive]}>{vibe.label}</Text>
-          </TouchableOpacity>
-        );
-      })}
-    </ScrollView>
-  );
-
-  const renderSortDropdown = () => (
-    <View style={styles.sortContainer}>
-      <TouchableOpacity
-        style={styles.sortButton}
-        onPress={() => setShowSortDropdown(!showSortDropdown)}
-        activeOpacity={0.7}
-      >
-        <Filter size={14} color={colors.textSecondary} />
-        <Text style={styles.sortButtonText}>
-          {SORT_OPTIONS.find(s => s.id === selectedSort)?.label ?? 'Best Match'}
-        </Text>
-        <ChevronDown size={14} color={colors.textSecondary} />
-      </TouchableOpacity>
-
-      {showSortDropdown && (
-        <View style={styles.sortDropdown}>
-          {SORT_OPTIONS.map((option) => (
-            <TouchableOpacity
-              key={option.id}
-              style={[styles.sortOption, selectedSort === option.id && styles.sortOptionActive]}
-              onPress={() => {
-                setSelectedSort(option.id);
-                setShowSortDropdown(false);
-                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }}
-            >
-              <Text style={[styles.sortOptionText, selectedSort === option.id && styles.sortOptionTextActive]}>
-                {option.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-    </View>
-  );
-
   const renderBaselineScreen = () => (
     <View style={styles.baselineContainer}>
       <View style={[styles.baselineHeader, { paddingTop: insets.top + 8 }]}>
@@ -750,8 +750,6 @@ export default function DiscoverScreen() {
         </View>
       </View>
 
-      {renderVibeFilters()}
-
       <ScrollView
         style={styles.baselineScroll}
         contentContainerStyle={styles.baselineScrollContent}
@@ -783,18 +781,42 @@ export default function DiscoverScreen() {
 
         {filteredDestinations.length > 0 && (
           <View style={styles.featuredSection}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Featured Destinations</Text>
-              {renderSortDropdown()}
-            </View>
+            <Text style={styles.sectionTitle}>Destinations</Text>
 
-            <View style={styles.browseGrid}>
-              {filteredDestinations.map((item) => (
-                <View key={item.id} style={styles.browseGridItem}>
-                  {renderBaselineDestinationCard({ item })}
+            {filteredDestinations.slice(0, 6).map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.compactCard}
+                activeOpacity={0.85}
+                onPress={() => handleShowInfo(item)}
+                testID={`discover-card-${item.id}`}
+              >
+                <Image source={{ uri: (item.images ?? [item.image])[0] }} style={styles.compactCardImage} />
+                <View style={styles.compactCardContent}>
+                  <Text style={styles.compactCardName} numberOfLines={1}>{item.name}</Text>
+                  <View style={styles.compactCardRow}>
+                    <MapPin size={11} color={colors.textTertiary} />
+                    <Text style={styles.compactCardCountry} numberOfLines={1}>{item.country}</Text>
+                    <Star size={10} color="#FBBF24" fill="#FBBF24" />
+                    <Text style={styles.compactCardRating}>{item.rating}</Text>
+                  </View>
+                  <View style={styles.compactCardMeta}>
+                    <Text style={styles.compactCardPrice}>{item.priceRange}</Text>
+                    {item.tags.length > 0 && (
+                      <View style={styles.compactCardTag}>
+                        <Text style={styles.compactCardTagText}>{item.tags[0]}</Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
-              ))}
-            </View>
+                {item.matchScore > 0 && (
+                  <View style={styles.compactCardMatch}>
+                    <Sparkles size={10} color="#fff" />
+                    <Text style={styles.compactCardMatchText}>{item.matchScore}%</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            ))}
           </View>
         )}
 
@@ -2900,6 +2922,86 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
   },
   confirmPlanText: {
     fontSize: 17,
+    fontWeight: '700' as const,
+    color: '#fff',
+  },
+
+  compactCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
+    gap: 12,
+  },
+  compactCardImage: {
+    width: 64,
+    height: 64,
+    borderRadius: 12,
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0EEEC',
+  },
+  compactCardContent: {
+    flex: 1,
+    gap: 3,
+  },
+  compactCardName: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: colors.text,
+    letterSpacing: -0.2,
+  },
+  compactCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  compactCardCountry: {
+    fontSize: 12,
+    color: colors.textTertiary,
+    marginRight: 4,
+  },
+  compactCardRating: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: colors.textSecondary,
+    marginLeft: 2,
+  },
+  compactCardMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  compactCardPrice: {
+    fontSize: 13,
+    fontWeight: '700' as const,
+    color: colors.primary,
+  },
+  compactCardTag: {
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F5F3F0',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  compactCardTagText: {
+    fontSize: 11,
+    fontWeight: '500' as const,
+    color: colors.textTertiary,
+  },
+  compactCardMatch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.88)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    gap: 3,
+  },
+  compactCardMatchText: {
+    fontSize: 11,
     fontWeight: '700' as const,
     color: '#fff',
   },
