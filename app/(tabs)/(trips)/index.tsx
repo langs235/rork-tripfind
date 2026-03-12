@@ -1202,11 +1202,22 @@ export default function TripsScreen() {
               </View>
 
               {filteredTrips.length === 0 ? (
-                <EmptyState
-                  title="No trips yet"
-                  message="Start planning your first adventure"
-                  icon="map"
-                />
+                <View style={styles.emptyContainer}>
+                  <EmptyState
+                    title="No trips yet"
+                    message="Start planning your first adventure"
+                    icon="map"
+                  />
+                  <TouchableOpacity
+                    style={styles.emptyCreateButton}
+                    onPress={() => router.push('/(tabs)/create')}
+                    activeOpacity={0.8}
+                    testID="empty-create-trip"
+                  >
+                    <Sparkles size={18} color="#fff" />
+                    <Text style={styles.emptyCreateText}>Create your first trip</Text>
+                  </TouchableOpacity>
+                </View>
               ) : (
                 filteredTrips.map((trip) => renderTripCard(trip))
               )}
@@ -2372,5 +2383,25 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     fontSize: 12,
     color: colors.textTertiary,
     fontWeight: '500' as const,
+  },
+  emptyContainer: {
+    alignItems: 'center' as const,
+    paddingVertical: 20,
+  },
+  emptyCreateButton: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 8,
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    marginTop: 8,
+  },
+  emptyCreateText: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: '#fff',
   },
 });

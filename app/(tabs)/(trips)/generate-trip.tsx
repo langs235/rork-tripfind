@@ -7,11 +7,11 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const GENERATION_STEPS = [
-  { id: 'style', label: 'Matching your travel style', icon: Sparkles, delay: 0 },
-  { id: 'budget', label: 'Fitting your budget', icon: DollarSign, delay: 800 },
-  { id: 'route', label: 'Optimizing route & day plan', icon: Route, delay: 1600 },
-  { id: 'activities', label: 'Finding best activities', icon: MapPin, delay: 2400 },
-  { id: 'timing', label: 'Scheduling your itinerary', icon: Calendar, delay: 3200 },
+  { id: 'analyze', label: 'Analyzing inspiration', icon: Sparkles, delay: 0 },
+  { id: 'destination', label: 'Finding destination', icon: MapPin, delay: 800 },
+  { id: 'itinerary', label: 'Building itinerary', icon: Route, delay: 1600 },
+  { id: 'budget', label: 'Matching budget', icon: DollarSign, delay: 2400 },
+  { id: 'timing', label: 'Finalizing your plan', icon: Calendar, delay: 3200 },
 ];
 
 export default function GenerateTripScreen() {
@@ -27,8 +27,11 @@ export default function GenerateTripScreen() {
 
   const [completedSteps, setCompletedSteps] = useState<string[]>([]);
   const [currentStep, setCurrentStep] = useState(0);
+  const [showSuccess, setShowSuccess] = useState(false);
   
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  const successScale = useRef(new Animated.Value(0)).current;
+  const successOpacity = useRef(new Animated.Value(0)).current;
   const progressAnim = useRef(new Animated.Value(0)).current;
   const fadeAnims = useRef(GENERATION_STEPS.map(() => new Animated.Value(0))).current;
   const checkAnims = useRef(GENERATION_STEPS.map(() => new Animated.Value(0))).current;
@@ -87,20 +90,40 @@ export default function GenerateTripScreen() {
     });
 
     const totalTime = GENERATION_STEPS[GENERATION_STEPS.length - 1].delay + 1200;
-    const navigateTimer = setTimeout(() => {
+    const successTimer = setTimeout(() => {
       if (Platform.OS !== 'web') {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
-      
+      setShowSuccess(true);
+      Animated.parallel([
+        Animated.spring(successScale, {
+          toValue: 1,
+          friction: 6,
+          tension: 50,
+          useNativeDriver: true,
+        }),
+        Animated.timing(successOpacity, {
+          toValue: 1,
+          duration: 400,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }, totalTime);
+
+    const navigateTimer = setTimeout(() => {
       router.replace({
         pathname: '/(tabs)/(trips)/demo-plan',
         params: {
           destination: params.destinationName || '',
         }
       });
-    }, totalTime);
+    }, totalTime + 2000);
 
-    return () => clearTimeout(navigateTimer);
+    return () => {
+      clearTimeout(successTimer);
+      clearTimeout(navigateTimer);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const progressWidth = progressAnim.interpolate({
@@ -118,6 +141,16 @@ export default function GenerateTripScreen() {
       />
 
       <View style={[styles.content, { paddingTop: insets.top + 60 }]}>
+        {showSuccess ? (
+          <Animated.View style={[styles.successContainer, { opacity: successOpacity, transform: [{ scale: successScale }] }]}>
+            <View style={styles.successIcon}>
+              <Check size={48} color="#fff" strokeWidth={3} />
+            </View>
+            <Text style={styles.successTitle}>Your trip is ready</Text>
+            <Text style={styles.successDestination}>{params.destinationName || 'Your Destination'}</Text>
+          </Animated.View>
+        ) : (
+          <>
         <Animated.View style={[styles.iconContainer, { transform: [{ scale: pulseAnim }] }]}>
           <LinearGradient
             colors={['#6B4EFF', '#9D4EDD']}
@@ -209,6 +242,8 @@ export default function GenerateTripScreen() {
             Our AI is personalizing your perfect itinerary...
           </Text>
         </View>
+          </>
+        )}
       </View>
     </View>
   );
@@ -336,5 +371,38 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.5)',
     textAlign: 'center',
     lineHeight: 20,
+  },
+  successContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 1,
+    marginTop: -80,
+  },
+  successIcon: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 28,
+    shadowColor: '#10B981',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.4,
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  successTitle: {
+    fontSize: 28,
+    fontWeight: '700' as const,
+    color: '#fff',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  successDestination: {
+    fontSize: 18,
+    color: 'rgba(255,255,255,0.7)',
+    textAlign: 'center',
+    fontWeight: '500' as const,
   },
 });

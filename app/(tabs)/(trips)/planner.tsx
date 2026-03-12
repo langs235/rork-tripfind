@@ -37,6 +37,10 @@ import {
   Zap,
   Save,
   Share2,
+  Plane,
+  Hotel,
+  UtensilsCrossed,
+  MoreHorizontal,
 } from "lucide-react-native";
 import ShareTripModal from '@/components/ShareTripModal';
 import type { ShareTripData } from '@/components/ShareTripModal';
@@ -75,6 +79,16 @@ const CATEGORY_COLORS: Record<string, string> = {
   food: "#F59E0B",
   activity: "#10B981",
   other: "#6B7280",
+};
+
+const getCategoryIcon = (category: string, size: number, color: string) => {
+  switch (category) {
+    case 'transport': return <Plane size={size} color={color} />;
+    case 'accommodation': return <Hotel size={size} color={color} />;
+    case 'food': return <UtensilsCrossed size={size} color={color} />;
+    case 'activity': return <MapPin size={size} color={color} />;
+    default: return <MoreHorizontal size={size} color={color} />;
+  }
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -410,37 +424,27 @@ export default function TripPlannerScreen() {
 
   const renderActivityItem = (activity: Activity, index: number, total: number) => (
     <View key={activity.id} style={styles.activityItem} testID={`activity-${activity.id}`}>
-      <View style={[styles.activityDot, { backgroundColor: CATEGORY_COLORS[activity.category] }]} />
-      <View style={styles.activityTimeline}>
+      <View style={styles.activityIconCol}>
+        <View style={[styles.activityCategoryIcon, { backgroundColor: `${CATEGORY_COLORS[activity.category]}15` }]}>
+          {getCategoryIcon(activity.category, 16, CATEGORY_COLORS[activity.category])}
+        </View>
         {index < total - 1 && <View style={styles.timelineLine} />}
       </View>
       <View style={styles.activityContent}>
-        <View style={styles.activityHeader}>
-          <View style={styles.activityTitleRow}>
-            <Text style={styles.activityTitle}>{activity.title}</Text>
-            <View style={[styles.categoryBadge, { backgroundColor: `${CATEGORY_COLORS[activity.category]}20` }]}>
-              <Text style={[styles.categoryBadgeText, { color: CATEGORY_COLORS[activity.category] }]}>
-                {CATEGORY_LABELS[activity.category]}
-              </Text>
-            </View>
+        <Text style={styles.activityTitle}>{activity.title}</Text>
+        <View style={styles.activityMeta}>
+          <View style={styles.metaItem}>
+            <MapPin size={11} color="#9CA3AF" />
+            <Text style={styles.metaText}>{activity.location}</Text>
           </View>
-          <View style={styles.activityMeta}>
-            <View style={styles.metaItem}>
-              <Clock size={12} color="#6B7280" />
-              <Text style={styles.metaText}>{activity.time} • {activity.duration}</Text>
-            </View>
-            <View style={styles.metaItem}>
-              <MapPin size={12} color="#6B7280" />
-              <Text style={styles.metaText}>{activity.location}</Text>
-            </View>
+          <View style={styles.metaItem}>
+            <Clock size={11} color="#9CA3AF" />
+            <Text style={styles.metaText}>{activity.time} • {activity.duration}</Text>
           </View>
-          {activity.notes ? (
-            <Text style={styles.activityNotes}>{activity.notes}</Text>
-          ) : null}
         </View>
         <View style={styles.activityActions}>
           <Text style={styles.activityCost}>
-            {activity.cost > 0 ? `$${activity.cost}` : "Free"}
+            {activity.cost > 0 ? `${activity.cost}` : "Free"}
           </Text>
           <View style={styles.activityButtons}>
             <TouchableOpacity
@@ -1131,18 +1135,19 @@ const styles = StyleSheet.create({
   },
   activityItem: {
     flexDirection: "row",
-    marginBottom: 16,
+    marginBottom: 12,
   },
-  activityDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginTop: 4,
-  },
-  activityTimeline: {
-    width: 20,
+  activityIconCol: {
     alignItems: "center",
-    paddingTop: 16,
+    width: 36,
+    paddingTop: 2,
+  },
+  activityCategoryIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
   },
   timelineLine: {
     width: 2,
@@ -1154,61 +1159,38 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#F9FAFB",
     borderRadius: 10,
-    padding: 14,
-    marginLeft: 8,
-  },
-  activityHeader: {},
-  activityTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 8,
+    padding: 12,
+    marginLeft: 10,
   },
   activityTitle: {
     fontSize: 15,
     fontWeight: "600" as const,
     color: "#1F2937",
-    flex: 1,
-  },
-  categoryBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 4,
-  },
-  categoryBadgeText: {
-    fontSize: 10,
-    fontWeight: "600" as const,
+    marginBottom: 4,
   },
   activityMeta: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
-    marginTop: 8,
+    gap: 10,
+    marginBottom: 0,
   },
   metaItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 3,
   },
   metaText: {
     fontSize: 12,
-    color: "#6B7280",
-  },
-  activityNotes: {
-    fontSize: 12,
-    color: "#6B7280",
-    fontStyle: "italic",
-    marginTop: 8,
+    color: "#9CA3AF",
   },
   activityActions: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 12,
-    paddingTop: 12,
+    marginTop: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
+    borderTopColor: "#F0F0F0",
   },
   activityCost: {
     fontSize: 15,
