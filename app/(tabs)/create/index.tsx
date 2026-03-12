@@ -223,8 +223,8 @@ export default function CreateScreen() {
     <View style={styles.container}>
       <LinearGradient
         colors={isDarkMode
-          ? [colors.backgroundColor, '#110B1E', '#160F24', '#0E0A18']
-          : ['#E8DEFF', '#DDD2FC', '#E6DCFF', '#F2EDFF', '#F8F5FF']
+          ? [colors.backgroundColor, '#12101C', '#170F26', '#0E0B14']
+          : ['#EBE3FF', '#E2D8FC', '#E9E0FF', '#F0EAFF', '#F6F3FF']
         }
         style={StyleSheet.absoluteFill}
         start={{ x: 0.2, y: 0 }}
@@ -546,46 +546,46 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 28,
+    marginBottom: 32,
   },
   brand: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700' as const,
-    letterSpacing: 3,
+    letterSpacing: 3.5,
     textTransform: 'uppercase' as const,
   },
   headlineBlock: {
-    marginBottom: 52,
+    marginBottom: 56,
   },
   headline: {
-    fontSize: 38,
+    fontSize: 36,
     fontWeight: '800' as const,
-    letterSpacing: -1.2,
-    lineHeight: 44,
+    letterSpacing: -1,
+    lineHeight: 42,
   },
   subtitle: {
     fontSize: 15,
     lineHeight: 23,
-    marginTop: 16,
+    marginTop: 14,
     fontWeight: '400' as const,
-    letterSpacing: 0.1,
+    letterSpacing: 0.15,
   },
   actions: {
-    gap: 12,
+    gap: 10,
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 18,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
+    borderRadius: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 16,
     gap: 14,
     borderWidth: 1,
   },
   actionIconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -605,8 +605,8 @@ const styles = StyleSheet.create({
   },
   footerLinks: {
     alignItems: 'center',
-    marginTop: 48,
-    gap: 14,
+    marginTop: 52,
+    gap: 12,
   },
   footerButton: {
     flexDirection: 'row',
@@ -643,7 +643,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#D1D5DB',
+    backgroundColor: '#D4D0DE',
     alignSelf: 'center',
     marginBottom: 16,
   },
@@ -656,7 +656,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: '700' as const,
-    letterSpacing: -0.3,
+    letterSpacing: -0.4,
   },
   modalClose: {
     width: 36,
@@ -677,6 +677,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     borderWidth: 1,
     marginBottom: 16,
+    letterSpacing: 0.1,
   },
   modalTextarea: {
     borderRadius: 14,
@@ -687,6 +688,7 @@ const styles = StyleSheet.create({
     minHeight: 100,
     marginBottom: 12,
     lineHeight: 22,
+    letterSpacing: 0.1,
   },
   suggestionsSection: {
     marginBottom: 16,
@@ -704,9 +706,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   suggestionChip: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: 20,
     borderWidth: 1,
   },
   suggestionText: {
@@ -718,13 +720,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#7C5AE2',
+    backgroundColor: '#6B4EFF',
     borderRadius: 14,
     paddingVertical: 16,
-    shadowColor: '#7C5AE2',
+    shadowColor: '#6B4EFF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
     elevation: 4,
   },
   modalSubmitDisabled: {

@@ -43,7 +43,7 @@ export const FontSize = {
   xxxl: 20,
   title: 24,
   heading: 28,
-  display: 30,
+  display: 32,
 } as const;
 
 export const FontWeight = {
@@ -53,5 +53,53 @@ export const FontWeight = {
   bold: '700' as const,
   extrabold: '800' as const,
 };
+
+export const CardStyle = {
+  radius: 16,
+  radiusLg: 20,
+  shadow: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
+  } as const,
+  shadowDark: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    elevation: 3,
+  } as const,
+  padding: 16,
+  paddingLg: 20,
+} as const;
+
+export const SheetStyle = {
+  topRadius: 24,
+  handleWidth: 36,
+  handleHeight: 4,
+  paddingHorizontal: 20,
+  paddingTop: 12,
+  paddingBottom: 36,
+} as const;
+
+export const ChipStyle = {
+  radius: 20,
+  paddingH: 14,
+  paddingV: 8,
+  fontSize: 13,
+} as const;
+
+export const HeaderStyle = {
+  titleSize: 28,
+  titleWeight: '800' as const,
+  titleLetterSpacing: -0.6,
+  subtitleSize: 13,
+  subtitleWeight: '500' as const,
+  paddingHorizontal: 20,
+  paddingTop: 8,
+  paddingBottom: 16,
+} as const;
 
 export default Spacing;

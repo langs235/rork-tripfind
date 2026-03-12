@@ -298,7 +298,7 @@ export default function SharedTripScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: '#F9F8FC',
   },
   heroImage: {
     position: 'absolute',
@@ -351,7 +351,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(124,58,237,0.85)',
+    backgroundColor: 'rgba(107,78,255,0.85)',
     alignSelf: 'flex-start',
     paddingHorizontal: 10,
     paddingVertical: 5,
@@ -367,6 +367,7 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '800' as const,
     color: '#fff',
+    letterSpacing: -0.7,
     textShadowColor: 'rgba(0,0,0,0.4)',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 6,
@@ -391,17 +392,19 @@ const styles = StyleSheet.create({
     marginTop: 260,
   },
   body: {
-    backgroundColor: '#fff',
+    backgroundColor: '#F9F8FC',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
     paddingTop: 24,
   },
   decisionCard: {
-    backgroundColor: '#F5F3FF',
+    backgroundColor: 'rgba(107,78,255,0.05)',
     borderRadius: 16,
     padding: 18,
     marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#EBE8F2',
   },
   decisionHeader: {
     flexDirection: 'row',
@@ -412,11 +415,12 @@ const styles = StyleSheet.create({
   decisionTitle: {
     fontSize: 16,
     fontWeight: '700' as const,
-    color: '#111827',
+    color: '#1C1B23',
+    letterSpacing: -0.2,
   },
   decisionReason: {
     fontSize: 14,
-    color: '#4B5563',
+    color: '#4A4458',
     lineHeight: 21,
     marginBottom: 14,
   },
@@ -431,7 +435,7 @@ const styles = StyleSheet.create({
   },
   decisionMetaText: {
     fontSize: 13,
-    color: '#6B7280',
+    color: '#6E6882',
     fontWeight: '500' as const,
   },
   vibesSection: {
@@ -441,15 +445,15 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   vibePill: {
-    backgroundColor: '#EDE9FE',
+    backgroundColor: 'rgba(107,78,255,0.07)',
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 12,
+    borderRadius: 20,
   },
   vibePillText: {
     fontSize: 13,
     fontWeight: '600' as const,
-    color: '#7C3AED',
+    color: '#6B4EFF',
   },
   itinerarySection: {
     marginBottom: 28,
@@ -457,8 +461,9 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700' as const,
-    color: '#111827',
+    color: '#1C1B23',
     marginBottom: 14,
+    letterSpacing: -0.3,
   },
   itineraryItem: {
     flexDirection: 'row',
@@ -466,13 +471,13 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: '#EBE8F2',
   },
   itineraryDayBadge: {
-    backgroundColor: '#7C3AED',
+    backgroundColor: '#6B4EFF',
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
     minWidth: 55,
     alignItems: 'center',
   },
@@ -484,7 +489,7 @@ const styles = StyleSheet.create({
   itineraryActivity: {
     flex: 1,
     fontSize: 14,
-    color: '#374151',
+    color: '#4A4458',
     lineHeight: 20,
   },
   cloneButton: {
@@ -492,13 +497,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#7C3AED',
+    backgroundColor: '#6B4EFF',
     paddingVertical: 18,
     borderRadius: 14,
-    shadowColor: '#7C3AED',
+    shadowColor: '#6B4EFF',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
     elevation: 5,
   },
   cloneButtonText: {
@@ -515,7 +520,7 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 36,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F1EFF6',
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     marginBottom: 20,
@@ -523,12 +528,13 @@ const styles = StyleSheet.create({
   privateTitle: {
     fontSize: 20,
     fontWeight: '700' as const,
-    color: '#1F2937',
+    color: '#1C1B23',
     marginBottom: 8,
+    letterSpacing: -0.3,
   },
   privateSubtitle: {
     fontSize: 15,
-    color: '#6B7280',
+    color: '#6E6882',
     textAlign: 'center' as const,
     lineHeight: 22,
     marginBottom: 24,
@@ -538,7 +544,7 @@ const styles = StyleSheet.create({
     alignItems: 'center' as const,
     gap: 6,
     alignSelf: 'flex-start' as const,
-    backgroundColor: '#F5F3FF',
+    backgroundColor: 'rgba(107,78,255,0.07)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
@@ -547,7 +553,7 @@ const styles = StyleSheet.create({
   membersBadgeText: {
     fontSize: 13,
     fontWeight: '600' as const,
-    color: '#7C3AED',
+    color: '#6B4EFF',
   },
   photosSection: {
     marginBottom: 24,
@@ -561,7 +567,8 @@ const styles = StyleSheet.create({
   photosSectionTitle: {
     fontSize: 16,
     fontWeight: '700' as const,
-    color: '#111827',
+    color: '#1C1B23',
+    letterSpacing: -0.2,
   },
   photosScroll: {
     marginHorizontal: -4,
@@ -584,21 +591,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center' as const,
     gap: 8,
     borderWidth: 1.5,
-    borderColor: '#7C3AED',
+    borderColor: '#6B4EFF',
     paddingVertical: 16,
     borderRadius: 14,
   },
   openAppText: {
     fontSize: 15,
     fontWeight: '600' as const,
-    color: '#7C3AED',
+    color: '#6B4EFF',
   },
   shareButton: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     gap: 8,
-    backgroundColor: '#7C3AED',
+    backgroundColor: '#6B4EFF',
     paddingVertical: 16,
     paddingHorizontal: 24,
     borderRadius: 14,

@@ -1,11 +1,11 @@
 import { Tabs } from "expo-router";
 import { Map, PlusCircle, User } from "lucide-react-native";
 import React from "react";
-import { Platform, View } from "react-native";
+import { Platform, View, StyleSheet } from "react-native";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 
 export default function TabLayout() {
-  const { colors, isDarkMode } = useAppSettings();
+  const { colors } = useAppSettings();
 
   return (
     <Tabs
@@ -15,15 +15,14 @@ export default function TabLayout() {
         headerShown: false,
         tabBarStyle: {
           backgroundColor: colors.tabBar,
-          borderTopWidth: 1,
+          borderTopWidth: StyleSheet.hairlineWidth,
           borderTopColor: colors.tabBarBorder,
-          paddingTop: 8,
-          height: Platform.OS === 'ios' ? 88 : 64,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: '600' as const,
-          marginTop: 2,
+          letterSpacing: 0.1,
+          marginTop: 1,
         },
         ...(Platform.OS !== 'web' && {
           swipeEnabled: false,
@@ -36,14 +35,8 @@ export default function TabLayout() {
         options={{
           title: "My Trips",
           tabBarIcon: ({ color, focused }) => (
-            <View style={[
-              focused && { 
-                backgroundColor: isDarkMode ? colors.surfaceSecondary : colors.backgroundSecondary,
-                borderRadius: 12,
-                padding: 6,
-              }
-            ]}>
-              <Map size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
+            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+              <Map size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}
@@ -53,14 +46,8 @@ export default function TabLayout() {
         options={{
           title: "Create",
           tabBarIcon: ({ color, focused }) => (
-            <View style={[
-              focused && { 
-                backgroundColor: isDarkMode ? colors.surfaceSecondary : colors.backgroundSecondary,
-                borderRadius: 12,
-                padding: 6,
-              }
-            ]}>
-              <PlusCircle size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
+            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+              <PlusCircle size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}
@@ -70,14 +57,8 @@ export default function TabLayout() {
         options={{
           title: "Profile",
           tabBarIcon: ({ color, focused }) => (
-            <View style={[
-              focused && { 
-                backgroundColor: isDarkMode ? colors.surfaceSecondary : colors.backgroundSecondary,
-                borderRadius: 12,
-                padding: 6,
-              }
-            ]}>
-              <User size={22} color={color} strokeWidth={focused ? 2.5 : 2} />
+            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+              <User size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}
@@ -106,7 +87,14 @@ export default function TabLayout() {
           href: null,
         }}
       />
-
     </Tabs>
   );
 }
+
+const tabStyles = StyleSheet.create({
+  iconWrapActive: {
+    backgroundColor: 'rgba(107,78,255,0.08)',
+    borderRadius: 10,
+    padding: 5,
+  },
+});
