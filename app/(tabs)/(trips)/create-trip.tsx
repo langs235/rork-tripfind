@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,13 +6,14 @@ import {
   ScrollView,
   TextInput,
   TouchableOpacity,
-  ActivityIndicator,
   Animated,
   KeyboardAvoidingView,
   Platform,
+  Image,
+  Easing,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import {
   MapPin,
   Users,
@@ -23,9 +24,13 @@ import {
   Clock,
   CheckCircle,
   AlertCircle,
+  Camera,
+  Check,
 } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
 
-type FlowStep = 'input' | 'interpreting' | 'adjust';
+type FlowStep = 'input' | 'photo_analyzing' | 'photo_options' | 'interpreting' | 'adjust';
 
 interface AIInterpretation {
   destination: string;
@@ -33,6 +38,14 @@ interface AIInterpretation {
   vibes: string[];
   suggestedDuration: string;
   estimatedBudget: string;
+}
+
+interface PhotoDetection {
+  destination: string;
+  confidence: 'High' | 'Medium' | 'Low';
+  vibes: string[];
+  reason: string;
+  image: string;
 }
 
 const BUDGET_OPTIONS = [
@@ -48,6 +61,13 @@ const DURATION_OPTIONS = [
   { id: '7', label: '1 week' },
   { id: '14', label: '2 weeks' },
 ];
+
+const PHOTO_ANALYSIS_STEPS = [
+  'Analyzing image',
+  'Detecting landmarks',
+  'Matching destination',
+  'Preparing options',
+] as const;
 
 function simulateAI(input: string): AIInterpretation {
   const lower = input.toLowerCase();
@@ -99,11 +119,49 @@ function simulateAI(input: string): AIInterpretation {
   };
 }
 
+function simulatePhotoAI(): PhotoDetection[] {
+  return [
+    {
+      destination: 'Santorini, Greece',
+      confidence: 'High',
+      vibes: ['Romantic', 'Photography', 'Beach'],
+      reason: 'White-washed buildings and blue domes detected',
+      image: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=400',
+    },
+    {
+      destination: 'Amalfi Coast, Italy',
+      confidence: 'Medium',
+      vibes: ['Coastal', 'Romance', 'Culture'],
+      reason: 'Mediterranean coastal architecture detected',
+      image: 'https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?w=400',
+    },
+    {
+      destination: 'Mykonos, Greece',
+      confidence: 'Low',
+      vibes: ['Beach', 'Nightlife', 'Photography'],
+      reason: 'Similar Cycladic style detected',
+      image: 'https://images.unsplash.com/photo-1601581875309-fafbf2d3ed3a?w=400',
+    },
+  ];
+}
+
 export default function CreateTripScreen() {
   const router = useRouter();
-  const [step, setStep] = useState<FlowStep>('input');
-  const [inspirationText, setInspirationText] = useState('');
+  const { colors, isDarkMode } = useAppSettings();
+  const params = useLocalSearchParams<{ prefill?: string; source?: string }>();
+
+  const isPhotoSource = params.source === 'photo';
+  const initialStep: FlowStep = isPhotoSource ? 'photo_analyzing' : 'input';
+
+  const [step, setStep] = useState<FlowStep>(initialStep);
+  const [inspirationText, setInspirationText] = useState(
+    params.source === 'link' || params.source === 'vibe' ? (params.prefill ?? '') : ''
+  );
+  const [photoUri] = useState<string | null>(isPhotoSource ? (params.prefill ?? null) : null);
   const [interpretation, setInterpretation] = useState<AIInterpretation | null>(null);
+  const [photoDetections, setPhotoDetections] = useState<PhotoDetection[]>([]);
+  const [selectedDetection, setSelectedDetection] = useState<number | null>(null);
+  const [analysisStep, setAnalysisStep] = useState(0);
 
   const [selectedBudget, setSelectedBudget] = useState<string | null>(null);
   const [selectedDuration, setSelectedDuration] = useState<string | null>(null);
@@ -115,6 +173,46 @@ export default function CreateTripScreen() {
   const cardTranslate = useRef(new Animated.Value(20)).current;
   const adjustOpacity = useRef(new Animated.Value(0)).current;
   const adjustTranslate = useRef(new Animated.Value(16)).current;
+  const pulseAnim = useRef(new Animated.Value(0.4)).current;
+  const stepAnims = useRef(PHOTO_ANALYSIS_STEPS.map(() => new Animated.Value(0))).current;
+  const optionsOpacity = useRef(new Animated.Value(0)).current;
+
+  const s = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
+
+  useEffect(() => {
+    if (isPhotoSource && step === 'photo_analyzing') {
+      console.log('[CreateTrip] Starting photo analysis for:', photoUri);
+
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 0.4, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        ])
+      ).start();
+
+      PHOTO_ANALYSIS_STEPS.forEach((_, idx) => {
+        setTimeout(() => {
+          setAnalysisStep(idx);
+          if (Platform.OS !== 'web') {
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          }
+          Animated.timing(stepAnims[idx], { toValue: 1, duration: 350, useNativeDriver: true }).start();
+        }, idx * 700 + 400);
+      });
+
+      setTimeout(() => {
+        const detections = simulatePhotoAI();
+        setPhotoDetections(detections);
+        setStep('photo_options');
+        Animated.timing(optionsOpacity, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+        if (Platform.OS !== 'web') {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+        console.log('[CreateTrip] Photo analysis complete, showing options');
+      }, PHOTO_ANALYSIS_STEPS.length * 700 + 600);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const animateCard = useCallback(() => {
     cardOpacity.setValue(0);
@@ -150,6 +248,32 @@ export default function CreateTripScreen() {
     }, 1500);
   }, [inspirationText, animateCard, animateAdjust]);
 
+  const handleSelectDetection = useCallback((index: number) => {
+    console.log('[CreateTrip] Selected detection:', index, photoDetections[index]?.destination);
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    setSelectedDetection(index);
+  }, [photoDetections]);
+
+  const handleConfirmDetection = useCallback(() => {
+    if (selectedDetection === null) return;
+    const det = photoDetections[selectedDetection];
+    console.log('[CreateTrip] Confirmed detection:', det.destination);
+
+    setInterpretation({
+      destination: det.destination,
+      confidence: det.confidence,
+      vibes: det.vibes,
+      suggestedDuration: '7 days',
+      estimatedBudget: '$1,500 – $3,000',
+    });
+    setStep('adjust');
+    setShowDestinationInput(det.confidence === 'Low');
+    animateCard();
+    setTimeout(() => animateAdjust(), 200);
+  }, [selectedDetection, photoDetections, animateCard, animateAdjust]);
+
   const handleGenerate = useCallback(() => {
     const dest = manualDestination.trim() || interpretation?.destination || '';
     console.log('[CreateTrip] Generating trip for:', dest);
@@ -170,31 +294,153 @@ export default function CreateTripScreen() {
 
   const inputHasContent = inspirationText.trim().length > 0;
 
+  const renderPhotoAnalyzing = () => (
+    <View style={s.photoAnalyzingContainer}>
+      {photoUri && (
+        <View style={s.photoPreviewWrap}>
+          <Image source={{ uri: photoUri }} style={s.photoPreview} />
+          <View style={s.photoPreviewOverlay}>
+            <Animated.View style={[s.scanLine, { opacity: pulseAnim }]} />
+          </View>
+        </View>
+      )}
+
+      <View style={s.analysisStepsContainer}>
+        <Text style={s.analysisTitle}>Analyzing your photo</Text>
+        {PHOTO_ANALYSIS_STEPS.map((label, idx) => (
+          <Animated.View
+            key={idx}
+            style={[
+              s.analysisStepRow,
+              { opacity: stepAnims[idx] },
+            ]}
+          >
+            <View style={[
+              s.analysisStepDot,
+              idx <= analysisStep && s.analysisStepDotActive,
+              idx < analysisStep && s.analysisStepDotComplete,
+            ]}>
+              {idx < analysisStep ? (
+                <Check size={10} color="#fff" strokeWidth={3} />
+              ) : idx === analysisStep ? (
+                <Animated.View style={[s.analysisStepPulse, { opacity: pulseAnim }]} />
+              ) : null}
+            </View>
+            <Text style={[
+              s.analysisStepText,
+              idx <= analysisStep && s.analysisStepTextActive,
+            ]}>
+              {label}
+            </Text>
+          </Animated.View>
+        ))}
+      </View>
+    </View>
+  );
+
+  const renderPhotoOptions = () => (
+    <Animated.View style={[s.photoOptionsContainer, { opacity: optionsOpacity }]}>
+      <View style={s.photoOptionsHeader}>
+        <Camera size={18} color={colors.primary} />
+        <Text style={s.photoOptionsTitle}>Detected Destinations</Text>
+      </View>
+      <Text style={s.photoOptionsSubtitle}>Select the best match for your photo</Text>
+
+      {photoDetections.map((det, idx) => {
+        const isSelected = selectedDetection === idx;
+        return (
+          <TouchableOpacity
+            key={idx}
+            style={[
+              s.detectionCard,
+              isSelected && s.detectionCardSelected,
+            ]}
+            onPress={() => handleSelectDetection(idx)}
+            activeOpacity={0.85}
+            testID={`detection-option-${idx}`}
+          >
+            <Image source={{ uri: det.image }} style={s.detectionImage} />
+            <View style={s.detectionContent}>
+              <View style={s.detectionTitleRow}>
+                <Text style={s.detectionName}>{det.destination}</Text>
+                {isSelected && (
+                  <View style={s.detectionCheckmark}>
+                    <Check size={12} color="#fff" strokeWidth={3} />
+                  </View>
+                )}
+              </View>
+              <View style={s.detectionConfidenceRow}>
+                <View style={[s.detectionConfBadge, { backgroundColor: `${confidenceColor(det.confidence)}18` }]}>
+                  <Text style={[s.detectionConfText, { color: confidenceColor(det.confidence) }]}>
+                    {det.confidence}
+                  </Text>
+                </View>
+                <Text style={s.detectionReason} numberOfLines={1}>{det.reason}</Text>
+              </View>
+              <View style={s.detectionVibes}>
+                {det.vibes.slice(0, 3).map((v) => (
+                  <View key={v} style={s.detectionVibePill}>
+                    <Text style={s.detectionVibeText}>{v}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+
+      <TouchableOpacity
+        style={[s.confirmDetectionButton, selectedDetection === null && s.confirmDetectionDisabled]}
+        onPress={handleConfirmDetection}
+        activeOpacity={selectedDetection !== null ? 0.8 : 1}
+        disabled={selectedDetection === null}
+        testID="confirm-detection-button"
+      >
+        <Sparkles size={18} color="#fff" />
+        <Text style={s.confirmDetectionText}>Continue with selection</Text>
+        <ChevronRight size={18} color="#fff" />
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={s.startOverBtn}
+        onPress={() => router.back()}
+        testID="photo-start-over-btn"
+      >
+        <ArrowLeft size={14} color={colors.textTertiary} />
+        <Text style={[s.startOverText, { color: colors.textTertiary }]}>Back to Create</Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+
   return (
     <KeyboardAvoidingView
-      style={styles.flex}
+      style={s.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <SafeAreaView style={styles.container} edges={['bottom']}>
+      <SafeAreaView style={s.container} edges={['bottom']}>
         <ScrollView
-          style={styles.flex}
+          style={s.flex}
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={s.scrollContent}
           keyboardShouldPersistTaps="handled"
         >
+          {step === 'photo_analyzing' && renderPhotoAnalyzing()}
+
+          {step === 'photo_options' && renderPhotoOptions()}
+
           {step === 'input' && (
-            <View style={styles.inputStep}>
-              <View style={styles.inputHeader}>
+            <View style={s.inputStep}>
+              <View style={s.inputHeader}>
                 <Sparkles size={20} color="#F59E0B" />
-                <Text style={styles.inputTitle}>What inspired you?</Text>
+                <Text style={s.inputTitle}>What inspired you?</Text>
               </View>
-              <Text style={styles.inputHint}>
+              <Text style={s.inputHint}>
                 Paste a reel link, describe a vibe, or tell us about a place you saw.
               </Text>
               <TextInput
-                style={styles.inspirationInput}
+                style={s.inspirationInput}
                 placeholder={'"Cozy village in Portugal with great food and sunsets"'}
-                placeholderTextColor="#9CA3AF"
+                placeholderTextColor={colors.textMuted}
                 value={inspirationText}
                 onChangeText={setInspirationText}
                 multiline
@@ -203,23 +449,25 @@ export default function CreateTripScreen() {
                 testID="inspiration-input"
               />
               <TouchableOpacity
-                style={[styles.analyzeButton, !inputHasContent && styles.analyzeButtonDisabled]}
+                style={[s.analyzeButton, !inputHasContent && s.analyzeButtonDisabled]}
                 onPress={handleAnalyze}
                 activeOpacity={0.8}
                 disabled={!inputHasContent}
                 testID="analyze-button"
               >
                 <Sparkles size={18} color="#fff" />
-                <Text style={styles.analyzeButtonText}>See what AI finds</Text>
+                <Text style={s.analyzeButtonText}>See what AI finds</Text>
               </TouchableOpacity>
             </View>
           )}
 
           {step === 'interpreting' && (
-            <View style={styles.interpretingStep}>
-              <ActivityIndicator size="large" color="#6B4EFF" />
-              <Text style={styles.interpretingText}>Analyzing your inspiration...</Text>
-              <Text style={styles.interpretingHint}>Matching destinations, vibes, and budget</Text>
+            <View style={s.interpretingStep}>
+              <Animated.View style={[s.interpretingPulse, { opacity: pulseAnim }]}>
+                <Sparkles size={32} color={colors.primary} />
+              </Animated.View>
+              <Text style={s.interpretingText}>Analyzing your inspiration...</Text>
+              <Text style={s.interpretingHint}>Matching destinations, vibes, and budget</Text>
             </View>
           )}
 
@@ -227,37 +475,37 @@ export default function CreateTripScreen() {
             <View>
               <Animated.View
                 style={[
-                  styles.aiCard,
+                  s.aiCard,
                   { opacity: cardOpacity, transform: [{ translateY: cardTranslate }] },
                 ]}
               >
-                <View style={styles.aiCardHeader}>
-                  <Sparkles size={16} color="#6B4EFF" />
-                  <Text style={styles.aiCardTitle}>AI Interpretation</Text>
+                <View style={s.aiCardHeader}>
+                  <Sparkles size={16} color={colors.primary} />
+                  <Text style={s.aiCardTitle}>AI Interpretation</Text>
                 </View>
 
-                <View style={styles.aiRow}>
-                  <MapPin size={16} color="#6B7280" />
-                  <Text style={styles.aiLabel}>Destination</Text>
-                  <Text style={styles.aiValue}>{interpretation.destination}</Text>
+                <View style={s.aiRow}>
+                  <MapPin size={16} color={colors.textTertiary} />
+                  <Text style={s.aiLabel}>Destination</Text>
+                  <Text style={s.aiValue}>{interpretation.destination}</Text>
                 </View>
 
-                <View style={styles.aiRow}>
+                <View style={s.aiRow}>
                   {interpretation.confidence === 'High' ? (
                     <CheckCircle size={16} color={confidenceColor(interpretation.confidence)} />
                   ) : (
                     <AlertCircle size={16} color={confidenceColor(interpretation.confidence)} />
                   )}
-                  <Text style={styles.aiLabel}>Confidence</Text>
+                  <Text style={s.aiLabel}>Confidence</Text>
                   <View
                     style={[
-                      styles.confidenceBadge,
+                      s.confidenceBadge,
                       { backgroundColor: `${confidenceColor(interpretation.confidence)}18` },
                     ]}
                   >
                     <Text
                       style={[
-                        styles.confidenceText,
+                        s.confidenceText,
                         { color: confidenceColor(interpretation.confidence) },
                       ]}
                     >
@@ -266,36 +514,36 @@ export default function CreateTripScreen() {
                   </View>
                 </View>
 
-                <View style={styles.vibesRow}>
+                <View style={s.vibesRow}>
                   {interpretation.vibes.map((v) => (
-                    <View key={v} style={styles.vibePill}>
-                      <Text style={styles.vibePillText}>{v}</Text>
+                    <View key={v} style={s.vibePill}>
+                      <Text style={s.vibePillText}>{v}</Text>
                     </View>
                   ))}
                 </View>
 
-                <View style={styles.aiMetaRow}>
-                  <View style={styles.aiMetaItem}>
-                    <Clock size={14} color="#6B7280" />
-                    <Text style={styles.aiMetaText}>{interpretation.suggestedDuration}</Text>
+                <View style={s.aiMetaRow}>
+                  <View style={s.aiMetaItem}>
+                    <Clock size={14} color={colors.textTertiary} />
+                    <Text style={s.aiMetaText}>{interpretation.suggestedDuration}</Text>
                   </View>
-                  <View style={styles.aiMetaItem}>
-                    <DollarSign size={14} color="#6B7280" />
-                    <Text style={styles.aiMetaText}>{interpretation.estimatedBudget}</Text>
+                  <View style={s.aiMetaItem}>
+                    <DollarSign size={14} color={colors.textTertiary} />
+                    <Text style={s.aiMetaText}>{interpretation.estimatedBudget}</Text>
                   </View>
                 </View>
 
                 {(showDestinationInput || interpretation.confidence === 'Low') && (
-                  <View style={styles.manualDestWrap}>
-                    <Text style={styles.manualDestLabel}>
+                  <View style={s.manualDestWrap}>
+                    <Text style={s.manualDestLabel}>
                       Not quite right? Enter destination manually:
                     </Text>
-                    <View style={styles.manualDestInput}>
-                      <MapPin size={16} color="#6B7280" />
+                    <View style={s.manualDestInput}>
+                      <MapPin size={16} color={colors.textTertiary} />
                       <TextInput
-                        style={styles.manualDestField}
+                        style={s.manualDestField}
                         placeholder="e.g., Lisbon, Portugal"
-                        placeholderTextColor="#9CA3AF"
+                        placeholderTextColor={colors.textMuted}
                         value={manualDestination}
                         onChangeText={setManualDestination}
                         testID="manual-destination-input"
@@ -306,11 +554,11 @@ export default function CreateTripScreen() {
 
                 {!showDestinationInput && interpretation.confidence !== 'Low' && (
                   <TouchableOpacity
-                    style={styles.changeDest}
+                    style={s.changeDest}
                     onPress={() => setShowDestinationInput(true)}
                     testID="change-destination-btn"
                   >
-                    <Text style={styles.changeDestText}>Change destination</Text>
+                    <Text style={[s.changeDestText, { color: colors.primary }]}>Change destination</Text>
                   </TouchableOpacity>
                 )}
               </Animated.View>
@@ -321,21 +569,21 @@ export default function CreateTripScreen() {
                   transform: [{ translateY: adjustTranslate }],
                 }}
               >
-                <View style={styles.adjustSection}>
-                  <Text style={styles.adjustTitle}>Quick adjustments</Text>
+                <View style={s.adjustSection}>
+                  <Text style={s.adjustTitle}>Quick adjustments</Text>
 
-                  <Text style={styles.adjustLabel}>Budget</Text>
-                  <View style={styles.chipRow}>
+                  <Text style={s.adjustLabel}>Budget</Text>
+                  <View style={s.chipRow}>
                     {BUDGET_OPTIONS.map((o) => {
                       const sel = selectedBudget === o.id;
                       return (
                         <TouchableOpacity
                           key={o.id}
-                          style={[styles.chip, sel && styles.chipSelected]}
+                          style={[s.chip, sel && s.chipSelected]}
                           onPress={() => setSelectedBudget(sel ? null : o.id)}
                           testID={`budget-${o.id}`}
                         >
-                          <Text style={[styles.chipText, sel && styles.chipTextSelected]}>
+                          <Text style={[s.chipText, sel && s.chipTextSelected]}>
                             {o.label}
                           </Text>
                         </TouchableOpacity>
@@ -343,18 +591,18 @@ export default function CreateTripScreen() {
                     })}
                   </View>
 
-                  <Text style={styles.adjustLabel}>Duration</Text>
-                  <View style={styles.chipRow}>
+                  <Text style={s.adjustLabel}>Duration</Text>
+                  <View style={s.chipRow}>
                     {DURATION_OPTIONS.map((o) => {
                       const sel = selectedDuration === o.id;
                       return (
                         <TouchableOpacity
                           key={o.id}
-                          style={[styles.chip, sel && styles.chipSelected]}
+                          style={[s.chip, sel && s.chipSelected]}
                           onPress={() => setSelectedDuration(sel ? null : o.id)}
                           testID={`duration-${o.id}`}
                         >
-                          <Text style={[styles.chipText, sel && styles.chipTextSelected]}>
+                          <Text style={[s.chipText, sel && s.chipTextSelected]}>
                             {o.label}
                           </Text>
                         </TouchableOpacity>
@@ -362,55 +610,57 @@ export default function CreateTripScreen() {
                     })}
                   </View>
 
-                  <Text style={styles.adjustLabel}>Travelers</Text>
-                  <View style={styles.travelersRow}>
-                    <View style={styles.travelersInfo}>
-                      <Users size={18} color="#6B7280" />
-                      <Text style={styles.travelersLabel}>People</Text>
+                  <Text style={s.adjustLabel}>Travelers</Text>
+                  <View style={s.travelersRow}>
+                    <View style={s.travelersInfo}>
+                      <Users size={18} color={colors.textTertiary} />
+                      <Text style={s.travelersLabel}>People</Text>
                     </View>
-                    <View style={styles.travelersCounter}>
+                    <View style={s.travelersCounter}>
                       <TouchableOpacity
-                        style={styles.counterBtn}
+                        style={s.counterBtn}
                         onPress={() => setTravelers(Math.max(1, travelers - 1))}
                         testID="travelers-minus"
                       >
-                        <Text style={styles.counterBtnText}>−</Text>
+                        <Text style={s.counterBtnText}>−</Text>
                       </TouchableOpacity>
-                      <Text style={styles.travelersCount}>{travelers}</Text>
+                      <Text style={s.travelersCount}>{travelers}</Text>
                       <TouchableOpacity
-                        style={styles.counterBtn}
+                        style={s.counterBtn}
                         onPress={() => setTravelers(travelers + 1)}
                         testID="travelers-plus"
                       >
-                        <Text style={styles.counterBtnText}>+</Text>
+                        <Text style={s.counterBtnText}>+</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
                 </View>
 
                 <TouchableOpacity
-                  style={styles.generateButton}
+                  style={s.generateButton}
                   onPress={handleGenerate}
                   activeOpacity={0.8}
                   testID="generate-trip-button"
                 >
                   <Sparkles size={18} color="#fff" />
-                  <Text style={styles.generateButtonText}>Build My Trip</Text>
+                  <Text style={s.generateButtonText}>Build My Trip</Text>
                   <ChevronRight size={18} color="#fff" />
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  style={styles.startOverBtn}
+                  style={s.startOverBtn}
                   onPress={() => {
                     setStep('input');
                     setInterpretation(null);
                     setManualDestination('');
                     setShowDestinationInput(false);
+                    setPhotoDetections([]);
+                    setSelectedDetection(null);
                   }}
                   testID="start-over-btn"
                 >
-                  <ArrowLeft size={14} color="#6B7280" />
-                  <Text style={styles.startOverText}>Start over</Text>
+                  <ArrowLeft size={14} color={colors.textTertiary} />
+                  <Text style={[s.startOverText, { color: colors.textTertiary }]}>Start over</Text>
                 </TouchableOpacity>
               </Animated.View>
             </View>
@@ -421,18 +671,219 @@ export default function CreateTripScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   flex: {
     flex: 1,
   },
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: isDarkMode ? colors.backgroundColor : '#F8F7F5',
   },
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 24,
     paddingBottom: 40,
+  },
+  photoAnalyzingContainer: {
+    alignItems: 'center',
+    paddingTop: 20,
+  },
+  photoPreviewWrap: {
+    width: 200,
+    height: 200,
+    borderRadius: 24,
+    overflow: 'hidden',
+    marginBottom: 32,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 8,
+  },
+  photoPreview: {
+    width: '100%',
+    height: '100%',
+  },
+  photoPreviewOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  scanLine: {
+    width: '80%',
+    height: 2,
+    backgroundColor: 'rgba(107, 78, 255, 0.6)',
+    borderRadius: 1,
+  },
+  analysisStepsContainer: {
+    width: '100%',
+    paddingHorizontal: 8,
+  },
+  analysisTitle: {
+    fontSize: 20,
+    fontWeight: '700' as const,
+    color: colors.text,
+    textAlign: 'center' as const,
+    marginBottom: 24,
+    letterSpacing: -0.3,
+  },
+  analysisStepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  analysisStepDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: isDarkMode ? colors.surface : '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  analysisStepDotActive: {
+    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.2)' : '#EDE5FF',
+  },
+  analysisStepDotComplete: {
+    backgroundColor: '#10B981',
+  },
+  analysisStepPulse: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
+  },
+  analysisStepText: {
+    fontSize: 15,
+    color: colors.textMuted,
+    fontWeight: '500' as const,
+  },
+  analysisStepTextActive: {
+    color: colors.text,
+    fontWeight: '600' as const,
+  },
+  photoOptionsContainer: {
+    paddingTop: 8,
+  },
+  photoOptionsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  photoOptionsTitle: {
+    fontSize: 20,
+    fontWeight: '700' as const,
+    color: colors.text,
+    letterSpacing: -0.3,
+  },
+  photoOptionsSubtitle: {
+    fontSize: 14,
+    color: colors.textTertiary,
+    marginBottom: 20,
+  },
+  detectionCard: {
+    flexDirection: 'row',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    borderRadius: 16,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1.5,
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
+    gap: 12,
+  },
+  detectionCardSelected: {
+    borderColor: colors.primary,
+    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.08)' : '#F9F7FF',
+  },
+  detectionImage: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0EEEC',
+  },
+  detectionContent: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  detectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  detectionName: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: colors.text,
+    letterSpacing: -0.2,
+  },
+  detectionCheckmark: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detectionConfidenceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+  },
+  detectionConfBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  detectionConfText: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+  },
+  detectionReason: {
+    fontSize: 12,
+    color: colors.textTertiary,
+    flex: 1,
+  },
+  detectionVibes: {
+    flexDirection: 'row',
+    gap: 4,
+  },
+  detectionVibePill: {
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F0EBFF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  detectionVibeText: {
+    fontSize: 10,
+    fontWeight: '500' as const,
+    color: colors.primary,
+  },
+  confirmDetectionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    paddingVertical: 16,
+    gap: 8,
+    marginTop: 8,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  confirmDetectionDisabled: {
+    opacity: 0.45,
+  },
+  confirmDetectionText: {
+    fontSize: 16,
+    fontWeight: '600' as const,
+    color: '#fff',
   },
   inputStep: {
     paddingTop: 20,
@@ -446,23 +897,24 @@ const styles = StyleSheet.create({
   inputTitle: {
     fontSize: 22,
     fontWeight: '700' as const,
-    color: '#1F2937',
+    color: colors.text,
+    letterSpacing: -0.3,
   },
   inputHint: {
     fontSize: 14,
-    color: '#6B7280',
+    color: colors.textTertiary,
     lineHeight: 20,
     marginBottom: 20,
   },
   inspirationInput: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
     borderRadius: 14,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 15,
-    color: '#1F2937',
+    color: colors.text,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
     minHeight: 110,
     lineHeight: 22,
   },
@@ -470,19 +922,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#6B4EFF',
+    backgroundColor: colors.primary,
     borderRadius: 14,
     paddingVertical: 16,
     gap: 8,
     marginTop: 20,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 4,
   },
   analyzeButtonDisabled: {
-    backgroundColor: '#D1D5DB',
+    backgroundColor: isDarkMode ? colors.surface : '#D1D5DB',
+    shadowOpacity: 0,
+    elevation: 0,
   },
   analyzeButtonText: {
     fontSize: 16,
     fontWeight: '600' as const,
-    color: '#FFFFFF',
+    color: '#fff',
   },
   interpretingStep: {
     alignItems: 'center',
@@ -490,22 +949,25 @@ const styles = StyleSheet.create({
     paddingTop: 80,
     gap: 16,
   },
+  interpretingPulse: {
+    marginBottom: 8,
+  },
   interpretingText: {
     fontSize: 18,
     fontWeight: '600' as const,
-    color: '#1F2937',
+    color: colors.text,
   },
   interpretingHint: {
     fontSize: 14,
-    color: '#9CA3AF',
+    color: colors.textMuted,
   },
   aiCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
     borderRadius: 18,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#E8E5FF',
-    shadowColor: '#6B4EFF',
+    borderColor: isDarkMode ? 'rgba(139,92,246,0.15)' : '#E8E5FF',
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 12,
@@ -520,7 +982,7 @@ const styles = StyleSheet.create({
   aiCardTitle: {
     fontSize: 15,
     fontWeight: '600' as const,
-    color: '#6B4EFF',
+    color: colors.primary,
   },
   aiRow: {
     flexDirection: 'row',
@@ -530,13 +992,13 @@ const styles = StyleSheet.create({
   },
   aiLabel: {
     fontSize: 13,
-    color: '#6B7280',
+    color: colors.textTertiary,
     width: 80,
   },
   aiValue: {
     fontSize: 15,
     fontWeight: '600' as const,
-    color: '#1F2937',
+    color: colors.text,
     flex: 1,
   },
   confidenceBadge: {
@@ -556,7 +1018,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   vibePill: {
-    backgroundColor: '#F0EBFF',
+    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.12)' : '#F0EBFF',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 10,
@@ -564,7 +1026,7 @@ const styles = StyleSheet.create({
   vibePillText: {
     fontSize: 12,
     fontWeight: '500' as const,
-    color: '#6B4EFF',
+    color: colors.primary,
   },
   aiMetaRow: {
     flexDirection: 'row',
@@ -578,35 +1040,35 @@ const styles = StyleSheet.create({
   },
   aiMetaText: {
     fontSize: 13,
-    color: '#4B5563',
+    color: colors.textSecondary,
     fontWeight: '500' as const,
   },
   manualDestWrap: {
     marginTop: 16,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: '#F0F0F0',
+    borderTopColor: isDarkMode ? colors.border : '#F0F0F0',
   },
   manualDestLabel: {
     fontSize: 13,
-    color: '#6B7280',
+    color: colors.textTertiary,
     marginBottom: 8,
   },
   manualDestInput: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F9FAFB',
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F9FAFB',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
     gap: 10,
   },
   manualDestField: {
     flex: 1,
     fontSize: 14,
-    color: '#1F2937',
+    color: colors.text,
   },
   changeDest: {
     marginTop: 14,
@@ -614,7 +1076,6 @@ const styles = StyleSheet.create({
   },
   changeDestText: {
     fontSize: 13,
-    color: '#6B4EFF',
     fontWeight: '500' as const,
   },
   adjustSection: {
@@ -623,13 +1084,14 @@ const styles = StyleSheet.create({
   adjustTitle: {
     fontSize: 17,
     fontWeight: '600' as const,
-    color: '#1F2937',
+    color: colors.text,
     marginBottom: 18,
+    letterSpacing: -0.2,
   },
   adjustLabel: {
     fontSize: 14,
     fontWeight: '500' as const,
-    color: '#4B5563',
+    color: colors.textSecondary,
     marginBottom: 10,
   },
   chipRow: {
@@ -639,35 +1101,35 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   chip: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
     borderRadius: 10,
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
   },
   chipSelected: {
-    borderColor: '#6B4EFF',
-    backgroundColor: '#F5F3FF',
+    borderColor: colors.primary,
+    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.1)' : '#F5F3FF',
   },
   chipText: {
     fontSize: 13,
     fontWeight: '500' as const,
-    color: '#4B5563',
+    color: colors.textSecondary,
   },
   chipTextSelected: {
-    color: '#6B4EFF',
+    color: colors.primary,
     fontWeight: '600' as const,
   },
   travelersRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
     borderRadius: 12,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
     marginBottom: 10,
   },
   travelersInfo: {
@@ -677,7 +1139,7 @@ const styles = StyleSheet.create({
   },
   travelersLabel: {
     fontSize: 14,
-    color: '#4B5563',
+    color: colors.textSecondary,
   },
   travelersCounter: {
     flexDirection: 'row',
@@ -688,19 +1150,19 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F3F4F6',
     justifyContent: 'center',
     alignItems: 'center',
   },
   counterBtnText: {
     fontSize: 20,
     fontWeight: '500' as const,
-    color: '#4B5563',
+    color: colors.textSecondary,
   },
   travelersCount: {
     fontSize: 17,
     fontWeight: '600' as const,
-    color: '#1F2937',
+    color: colors.text,
     minWidth: 22,
     textAlign: 'center' as const,
   },
@@ -708,16 +1170,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#6B4EFF',
+    backgroundColor: colors.primary,
     borderRadius: 14,
     paddingVertical: 16,
     gap: 8,
     marginTop: 24,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    elevation: 4,
   },
   generateButtonText: {
     fontSize: 16,
     fontWeight: '600' as const,
-    color: '#FFFFFF',
+    color: '#fff',
   },
   startOverBtn: {
     flexDirection: 'row',
@@ -729,6 +1196,5 @@ const styles = StyleSheet.create({
   },
   startOverText: {
     fontSize: 14,
-    color: '#6B7280',
   },
 });

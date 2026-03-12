@@ -549,26 +549,26 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   brand: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700' as const,
-    letterSpacing: 2.5,
+    letterSpacing: 3,
     textTransform: 'uppercase' as const,
   },
   headlineBlock: {
-    marginBottom: 48,
+    marginBottom: 52,
   },
   headline: {
-    fontSize: 36,
-    fontWeight: '700' as const,
-    letterSpacing: -1,
-    lineHeight: 42,
+    fontSize: 38,
+    fontWeight: '800' as const,
+    letterSpacing: -1.2,
+    lineHeight: 44,
   },
   subtitle: {
     fontSize: 15,
     lineHeight: 23,
-    marginTop: 14,
+    marginTop: 16,
     fontWeight: '400' as const,
-    letterSpacing: 0.15,
+    letterSpacing: 0.1,
   },
   actions: {
     gap: 12,
@@ -593,10 +593,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionLabel: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '600' as const,
     marginBottom: 2,
-    letterSpacing: -0.15,
+    letterSpacing: -0.2,
   },
   actionSubtitle: {
     fontSize: 12,

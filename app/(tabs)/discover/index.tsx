@@ -743,27 +743,37 @@ export default function DiscoverScreen() {
         </View>
       </View>
 
+      {_renderVibeFilters()}
+
       <ScrollView
         style={styles.baselineScroll}
         contentContainerStyle={styles.baselineScrollContent}
         showsVerticalScrollIndicator={false}
       >
+        <TouchableOpacity
+          style={styles.swipeEntryRow}
+          onPress={handleEnterTinderMode}
+          activeOpacity={0.7}
+          testID="enter-tinder-mode"
+        >
+          <View style={styles.swipeEntryIconWrap}>
+            <Heart size={14} color={colors.primary} />
+          </View>
+          <View style={styles.swipeEntryContent}>
+            <Text style={styles.swipeEntryTitle}>Swipe Mode</Text>
+            <Text style={styles.swipeEntryDesc}>Quickly browse destinations</Text>
+          </View>
+          <ChevronDown size={16} color={colors.textMuted} style={{ transform: [{ rotate: '-90deg' }] }} />
+        </TouchableOpacity>
+
         {filteredDestinations.length > 0 && (
           <View style={styles.featuredSection}>
             <View style={styles.sectionHeaderRow}>
               <Text style={styles.sectionTitle}>Destinations</Text>
-              <TouchableOpacity
-                style={styles.swipeEntryChip}
-                onPress={handleEnterTinderMode}
-                activeOpacity={0.7}
-                testID="enter-tinder-mode"
-              >
-                <Heart size={12} color={colors.primary} />
-                <Text style={styles.swipeEntryText}>Swipe</Text>
-              </TouchableOpacity>
+              {_renderSortDropdown()}
             </View>
 
-            {filteredDestinations.slice(0, 6).map((item) => (
+            {filteredDestinations.slice(0, 8).map((item) => (
               <TouchableOpacity
                 key={item.id}
                 style={styles.compactCard}
@@ -1646,21 +1656,38 @@ const createStyles = (colors: any, isDarkMode: boolean, _insets: any) => StyleSh
     color: colors.text,
     letterSpacing: -0.2,
   },
-  swipeEntryChip: {
+  swipeEntryRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.12)' : '#F3EEFF',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 16,
     borderWidth: 1,
-    borderColor: isDarkMode ? 'rgba(139,92,246,0.2)' : '#E4D9FD',
+    borderColor: isDarkMode ? colors.border : '#EEECEB',
+    gap: 12,
   },
-  swipeEntryText: {
-    fontSize: 12,
+  swipeEntryIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.12)' : '#F3EEFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swipeEntryContent: {
+    flex: 1,
+  },
+  swipeEntryTitle: {
+    fontSize: 14,
     fontWeight: '600' as const,
-    color: colors.primary,
+    color: colors.text,
+    letterSpacing: -0.1,
+  },
+  swipeEntryDesc: {
+    fontSize: 12,
+    color: colors.textTertiary,
+    marginTop: 1,
   },
 
   browseGrid: {
