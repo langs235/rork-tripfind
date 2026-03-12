@@ -28,6 +28,8 @@ export default function TripsLayout() {
       <Stack.Screen name="generate-trip" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       <Stack.Screen name="booking-options" options={{ title: "Booking Options" }} />
       <Stack.Screen name="booking-redirect" options={{ headerShown: false, presentation: 'modal' }} />
+      <Stack.Screen name="trip-album" options={{ title: 'Trip Album' }} />
+      <Stack.Screen name="trip-story" options={{ title: 'Trip Recap' }} />
     </Stack>
   );
 }

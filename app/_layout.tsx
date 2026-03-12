@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
 import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
+import { TripCollaborationProvider } from "@/contexts/TripCollaborationContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { View, StyleSheet, Animated } from "react-native";
 import { Compass } from "lucide-react-native";
@@ -229,8 +230,10 @@ export default function RootLayout() {
             <SubscriptionProvider>
               <UserPreferencesProvider>
                 <AppSettingsProvider>
-                  <RootLayoutNav />
-                  {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+                  <TripCollaborationProvider>
+                    <RootLayoutNav />
+                    {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+                  </TripCollaborationProvider>
                 </AppSettingsProvider>
               </UserPreferencesProvider>
             </SubscriptionProvider>

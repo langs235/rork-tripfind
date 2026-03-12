@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, ScrollView, Image, TouchableOpacity, Alert } from "react-native";
 import { useLocalSearchParams, Stack, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import { Share2, Heart, MapPin, Star, Camera, Wine, Calendar, DollarSign, Sparkles } from "lucide-react-native";
+import { Share2, Heart, MapPin, Star, Camera, Wine, Calendar, DollarSign, Sparkles, ImageIcon, BookOpen, Users, ChevronRight } from "lucide-react-native";
 import { useState, useCallback } from "react";
 import ShareTripModal from '@/components/ShareTripModal';
 import type { ShareTripData } from '@/components/ShareTripModal';
@@ -56,8 +56,15 @@ export default function TripDetailsScreen() {
 
   const handleViewPhotos = useCallback(() => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    Alert.alert('Photos', 'Full photo gallery coming soon!');
-  }, []);
+    router.push({ pathname: '/(tabs)/(trips)/trip-album', params: { tripId: _tripId as string ?? '1' } });
+    console.log('[TripDetail] Opening trip album');
+  }, [router, _tripId]);
+
+  const handleOpenStory = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    router.push({ pathname: '/(tabs)/(trips)/trip-story', params: { tripId: _tripId as string ?? '1' } });
+    console.log('[TripDetail] Opening trip story');
+  }, [router, _tripId]);
 
   const images = [
     'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=400',
@@ -181,6 +188,59 @@ export default function TripDetailsScreen() {
             >
               <Sparkles size={18} color="#fff" />
               <Text style={styles.buildTripButtonText}>Build My Trip</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.collaborativeSection}>
+            <TouchableOpacity
+              style={styles.collabCard}
+              onPress={handleViewPhotos}
+              activeOpacity={0.8}
+              testID="trip-album-entry"
+            >
+              <View style={[styles.collabIconWrap, { backgroundColor: '#EEF7FD' }]}>
+                <ImageIcon size={20} color="#0E8FD2" />
+              </View>
+              <View style={styles.collabInfo}>
+                <Text style={styles.collabTitle}>Shared Album</Text>
+                <Text style={styles.collabDesc}>Photos from your trip together</Text>
+              </View>
+              <ChevronRight size={18} color="#D1D5DB" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.collabCard}
+              onPress={handleOpenStory}
+              activeOpacity={0.8}
+              testID="trip-story-entry"
+            >
+              <View style={[styles.collabIconWrap, { backgroundColor: '#F5F3FF' }]}>
+                <BookOpen size={20} color="#7C3AED" />
+              </View>
+              <View style={styles.collabInfo}>
+                <Text style={styles.collabTitle}>Trip Recap</Text>
+                <Text style={styles.collabDesc}>Generate a shareable story</Text>
+              </View>
+              <ChevronRight size={18} color="#D1D5DB" />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.collabCard}
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.push({ pathname: '/(tabs)/(trips)/trip-album', params: { tripId: _tripId as string ?? '1' } });
+              }}
+              activeOpacity={0.8}
+              testID="trip-members-entry"
+            >
+              <View style={[styles.collabIconWrap, { backgroundColor: '#D1FAE5' }]}>
+                <Users size={20} color="#059669" />
+              </View>
+              <View style={styles.collabInfo}>
+                <Text style={styles.collabTitle}>Members & Privacy</Text>
+                <Text style={styles.collabDesc}>Manage who can access this trip</Text>
+              </View>
+              <ChevronRight size={18} color="#D1D5DB" />
             </TouchableOpacity>
           </View>
 
@@ -621,5 +681,39 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600' as const,
     color: '#fff',
+  },
+  collaborativeSection: {
+    marginBottom: 24,
+    gap: 8,
+  },
+  collabCard: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    backgroundColor: '#FAFAFA',
+    borderRadius: 14,
+    padding: 14,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: '#F0F0F3',
+  },
+  collabIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  collabInfo: {
+    flex: 1,
+  },
+  collabTitle: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: '#1F2937',
+    marginBottom: 2,
+  },
+  collabDesc: {
+    fontSize: 12,
+    color: '#9CA3AF',
   },
 });

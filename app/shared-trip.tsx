@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Alert,
   Platform,
+  Share,
 } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +21,10 @@ import {
   ChevronLeft,
   Copy,
   Heart,
+  Lock,
+  ImageIcon,
+  Users,
+  Share2,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 
@@ -32,6 +37,10 @@ interface SharedTripPreview {
   vibes: string[];
   reason: string;
   itinerary: { day: string; activity: string }[];
+  photos?: string[];
+  memberCount?: number;
+  privacy?: 'private' | 'link_view' | 'link_clone';
+  allowClone?: boolean;
 }
 
 const DEMO_SHARED_TRIPS: Record<string, SharedTripPreview> = {
@@ -51,6 +60,27 @@ const DEMO_SHARED_TRIPS: Record<string, SharedTripPreview> = {
       { day: 'Day 5', activity: 'Free day – Fira town exploration' },
       { day: 'Day 6', activity: 'Final sunset, departure' },
     ],
+    photos: [
+      'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=300',
+      'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=300',
+      'https://images.unsplash.com/photo-1533105079780-92b9be482077?w=300',
+      'https://images.unsplash.com/photo-1580849355682-87d9c7a59a2f?w=300',
+    ],
+    memberCount: 3,
+    privacy: 'link_clone',
+    allowClone: true,
+  },
+  private: {
+    title: 'Private Trip',
+    destination: 'Unknown',
+    image: 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800',
+    duration: '',
+    budget: '',
+    vibes: [],
+    reason: '',
+    itinerary: [],
+    privacy: 'private',
+    allowClone: false,
   },
 };
 
@@ -60,16 +90,49 @@ export default function SharedTripScreen() {
   const [isSaved, setIsSaved] = useState(false);
 
   const trip = DEMO_SHARED_TRIPS[params.tripId ?? 'default'] ?? DEMO_SHARED_TRIPS['default'];
+  const isPrivate = trip.privacy === 'private';
+  const canClone = trip.allowClone !== false;
 
   const handleCloneTrip = useCallback(() => {
+    if (!canClone) {
+      Alert.alert('Not Available', 'The trip owner has disabled cloning for this trip.');
+      return;
+    }
     if (Platform.OS !== 'web') {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
     console.log('[SharedTrip] Clone trip:', trip.title);
-    router.push({
-      pathname: '/(tabs)/(trips)/create-trip',
-    });
-  }, [trip.title, router]);
+    Alert.alert('Trip Cloned!', `"${trip.title}" has been added to your trips.`, [
+      { text: 'View My Trips', onPress: () => router.push('/(tabs)/(trips)') },
+      { text: 'OK' },
+    ]);
+  }, [trip.title, router, canClone]);
+
+  const handleOpenInApp = useCallback(() => {
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    router.push('/(tabs)/(trips)');
+    console.log('[SharedTrip] Open in app');
+  }, [router]);
+
+  const handleShareLink = useCallback(async () => {
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    try {
+      if (Platform.OS === 'web') {
+        Alert.alert('Share', 'Link copied to clipboard!');
+      } else {
+        await Share.share({
+          title: `${trip.title} - TripFind`,
+          message: `Check out this trip: ${trip.title}\n${trip.destination}\n\ntripfind.app/trip/${params.tripId ?? 'default'}`,
+        });
+      }
+    } catch (e) {
+      console.log('[SharedTrip] Share error:', e);
+    }
+  }, [trip, params.tripId]);
 
   const handleCopyLink = useCallback(() => {
     if (Platform.OS !== 'web') {
@@ -129,48 +192,101 @@ export default function SharedTripScreen() {
 
       <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.body}>
-          <View style={styles.decisionCard}>
-            <View style={styles.decisionHeader}>
-              <Sparkles size={15} color="#7C3AED" />
-              <Text style={styles.decisionTitle}>Why this trip works</Text>
+          {isPrivate ? (
+            <View style={styles.privateState}>
+              <View style={styles.privateIcon}>
+                <Lock size={32} color="#9CA3AF" />
+              </View>
+              <Text style={styles.privateTitle}>This trip is private</Text>
+              <Text style={styles.privateSubtitle}>
+                The trip owner has not shared this trip publicly. Request access from the owner.
+              </Text>
+              <TouchableOpacity style={styles.openAppButton} onPress={handleOpenInApp}>
+                <Text style={styles.openAppText}>Open TripFind</Text>
+              </TouchableOpacity>
             </View>
-            <Text style={styles.decisionReason}>{trip.reason}</Text>
-            <View style={styles.decisionMeta}>
-              <View style={styles.decisionMetaItem}>
-                <Calendar size={14} color="#6B7280" />
-                <Text style={styles.decisionMetaText}>{trip.duration}</Text>
-              </View>
-              <View style={styles.decisionMetaItem}>
-                <DollarSign size={14} color="#6B7280" />
-                <Text style={styles.decisionMetaText}>{trip.budget}</Text>
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.vibesSection}>
-            {trip.vibes.map((v, idx) => (
-              <View key={idx} style={styles.vibePill}>
-                <Text style={styles.vibePillText}>{v}</Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.itinerarySection}>
-            <Text style={styles.sectionTitle}>Itinerary Preview</Text>
-            {trip.itinerary.map((item, idx) => (
-              <View key={idx} style={styles.itineraryItem}>
-                <View style={styles.itineraryDayBadge}>
-                  <Text style={styles.itineraryDayText}>{item.day}</Text>
+          ) : (
+            <>
+              {trip.memberCount && (
+                <View style={styles.membersBadge}>
+                  <Users size={13} color="#7C3AED" />
+                  <Text style={styles.membersBadgeText}>
+                    {trip.memberCount} traveler{trip.memberCount > 1 ? 's' : ''}
+                  </Text>
                 </View>
-                <Text style={styles.itineraryActivity}>{item.activity}</Text>
-              </View>
-            ))}
-          </View>
+              )}
 
-          <TouchableOpacity style={styles.cloneButton} onPress={handleCloneTrip} activeOpacity={0.85}>
-            <Sparkles size={18} color="#fff" />
-            <Text style={styles.cloneButtonText}>Clone This Trip</Text>
-          </TouchableOpacity>
+              <View style={styles.decisionCard}>
+                <View style={styles.decisionHeader}>
+                  <Sparkles size={15} color="#7C3AED" />
+                  <Text style={styles.decisionTitle}>Why this trip works</Text>
+                </View>
+                <Text style={styles.decisionReason}>{trip.reason}</Text>
+                <View style={styles.decisionMeta}>
+                  <View style={styles.decisionMetaItem}>
+                    <Calendar size={14} color="#6B7280" />
+                    <Text style={styles.decisionMetaText}>{trip.duration}</Text>
+                  </View>
+                  <View style={styles.decisionMetaItem}>
+                    <DollarSign size={14} color="#6B7280" />
+                    <Text style={styles.decisionMetaText}>{trip.budget}</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.vibesSection}>
+                {trip.vibes.map((v, idx) => (
+                  <View key={idx} style={styles.vibePill}>
+                    <Text style={styles.vibePillText}>{v}</Text>
+                  </View>
+                ))}
+              </View>
+
+              {trip.photos && trip.photos.length > 0 && (
+                <View style={styles.photosSection}>
+                  <View style={styles.photosSectionHeader}>
+                    <ImageIcon size={16} color="#7C3AED" />
+                    <Text style={styles.photosSectionTitle}>Trip Photos</Text>
+                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photosScroll}>
+                    {trip.photos.map((photo, idx) => (
+                      <Image key={idx} source={{ uri: photo }} style={styles.photoThumb} />
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+
+              <View style={styles.itinerarySection}>
+                <Text style={styles.sectionTitle}>Itinerary Preview</Text>
+                {trip.itinerary.map((item, idx) => (
+                  <View key={idx} style={styles.itineraryItem}>
+                    <View style={styles.itineraryDayBadge}>
+                      <Text style={styles.itineraryDayText}>{item.day}</Text>
+                    </View>
+                    <Text style={styles.itineraryActivity}>{item.activity}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.ctaRow}>
+                <TouchableOpacity style={styles.openAppButton} onPress={handleOpenInApp} activeOpacity={0.85}>
+                  <Sparkles size={16} color="#7C3AED" />
+                  <Text style={styles.openAppText}>Open in TripFind</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.shareButton} onPress={handleShareLink} activeOpacity={0.85}>
+                  <Share2 size={16} color="#fff" />
+                  <Text style={styles.shareButtonText}>Share</Text>
+                </TouchableOpacity>
+              </View>
+
+              {canClone && (
+                <TouchableOpacity style={styles.cloneButton} onPress={handleCloneTrip} activeOpacity={0.85}>
+                  <Sparkles size={18} color="#fff" />
+                  <Text style={styles.cloneButtonText}>Clone This Trip</Text>
+                </TouchableOpacity>
+              )}
+            </>
+          )}
 
           <View style={{ height: 40 }} />
         </View>
@@ -388,6 +504,108 @@ const styles = StyleSheet.create({
   cloneButtonText: {
     fontSize: 17,
     fontWeight: '700' as const,
+    color: '#fff',
+  },
+  privateState: {
+    alignItems: 'center' as const,
+    paddingVertical: 60,
+    paddingHorizontal: 32,
+  },
+  privateIcon: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#F3F4F6',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    marginBottom: 20,
+  },
+  privateTitle: {
+    fontSize: 20,
+    fontWeight: '700' as const,
+    color: '#1F2937',
+    marginBottom: 8,
+  },
+  privateSubtitle: {
+    fontSize: 15,
+    color: '#6B7280',
+    textAlign: 'center' as const,
+    lineHeight: 22,
+    marginBottom: 24,
+  },
+  membersBadge: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 6,
+    alignSelf: 'flex-start' as const,
+    backgroundColor: '#F5F3FF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    marginBottom: 16,
+  },
+  membersBadgeText: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: '#7C3AED',
+  },
+  photosSection: {
+    marginBottom: 24,
+  },
+  photosSectionHeader: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 8,
+    marginBottom: 12,
+  },
+  photosSectionTitle: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: '#111827',
+  },
+  photosScroll: {
+    marginHorizontal: -4,
+  },
+  photoThumb: {
+    width: 80,
+    height: 80,
+    borderRadius: 12,
+    marginHorizontal: 4,
+  },
+  ctaRow: {
+    flexDirection: 'row' as const,
+    gap: 12,
+    marginBottom: 12,
+  },
+  openAppButton: {
+    flex: 1,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 8,
+    borderWidth: 1.5,
+    borderColor: '#7C3AED',
+    paddingVertical: 16,
+    borderRadius: 14,
+  },
+  openAppText: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    color: '#7C3AED',
+  },
+  shareButton: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+    gap: 8,
+    backgroundColor: '#7C3AED',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 14,
+  },
+  shareButtonText: {
+    fontSize: 15,
+    fontWeight: '600' as const,
     color: '#fff',
   },
 });

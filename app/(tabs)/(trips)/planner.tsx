@@ -41,6 +41,8 @@ import {
   Hotel,
   UtensilsCrossed,
   MoreHorizontal,
+  ImageIcon,
+  BookOpen,
 } from "lucide-react-native";
 import ShareTripModal from '@/components/ShareTripModal';
 import type { ShareTripData } from '@/components/ShareTripModal';
@@ -693,6 +695,22 @@ export default function TripPlannerScreen() {
         </View>
 
         <View style={styles.quickLinks}>
+          <TouchableOpacity
+            style={styles.quickLink}
+            onPress={() => router.push({ pathname: "/(tabs)/(trips)/trip-album", params: { tripId: '1' } })}
+          >
+            <ImageIcon size={18} color="#0E8FD2" />
+            <Text style={styles.quickLinkText}>Shared Album</Text>
+            <ChevronRight size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickLink}
+            onPress={() => router.push({ pathname: "/(tabs)/(trips)/trip-story", params: { tripId: '1' } })}
+          >
+            <BookOpen size={18} color="#7C3AED" />
+            <Text style={styles.quickLinkText}>Trip Recap</Text>
+            <ChevronRight size={16} color="#9CA3AF" />
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.quickLink}
             onPress={() => router.push("/(tabs)/(trips)/budget-dashboard")}
