@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, TouchableOpacity, Animated, Dimensions, ActivityIndicator } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Check, Zap, Crown, Sparkles, ArrowRight, X, AlertCircle } from "lucide-react-native";
+import { Check, Zap, Crown, Sparkles, ArrowRight, X, AlertCircle, Star } from "lucide-react-native";
 import { useEffect, useRef, useState, useCallback } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSubscription, PlanType } from "@/contexts/SubscriptionContext";
@@ -18,33 +18,57 @@ interface PlanDetails {
 }
 
 const PLAN_DETAILS: Record<string, PlanDetails> = {
-  premium: {
-    name: "Premium",
-    price: "$9.99",
+  starter: {
+    name: "Starter",
+    price: "$1.99",
     period: "/month",
     icon: Zap,
-    colors: ["#6B4EFF", "#8B5CF6"],
+    colors: ["#10B981", "#059669"],
     features: [
-      "Unlimited AI trip recommendations",
-      "Advanced personalization engine",
-      "Complete ad-free experience",
-      "Priority customer support",
-      "Exclusive travel deals",
+      "8 trip generations per month",
+      "Ad-free experience",
+      "Basic destination search",
+      "Community access",
     ],
   },
-  pro: {
-    name: "Pro",
-    price: "$19.99",
+  plus: {
+    name: "Plus",
+    price: "$4.99",
+    period: "/month",
+    icon: Star,
+    colors: ["#6B4EFF", "#8B5CF6"],
+    features: [
+      "23 trip generations per month",
+      "Advanced filters & hidden gems",
+      "Exclusive travel deals",
+      "Ad-free experience",
+    ],
+  },
+  premium: {
+    name: "Premium",
+    price: "$7.99",
     period: "/month",
     icon: Crown,
     colors: ["#F59E0B", "#D97706"],
     features: [
-      "Everything in Premium",
-      "Group trip planning for teams",
-      "Advanced filters & insights",
-      "Early access to new features",
-      "Dedicated support line",
-      "API access for integrations",
+      "53 trip generations per month",
+      "Full preference list unlocked",
+      "Advanced travel insights",
+      "Priority customer support",
+    ],
+  },
+  ultimate: {
+    name: "Ultimate",
+    price: "$9.99",
+    period: "/month",
+    icon: Crown,
+    colors: ["#EF4444", "#DC2626"],
+    features: [
+      "103 trip generations per month",
+      "Full preference list unlocked",
+      "In-app payment / checkout flow",
+      "Group trip planning",
+      "Dedicated support & API access",
     ],
   },
 };
@@ -62,7 +86,7 @@ export default function UpgradeConfirmationScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
 
-  const planDetails = PLAN_DETAILS[plan || "premium"];
+  const planDetails = PLAN_DETAILS[plan || "plus"];
   const IconComponent = planDetails?.icon || Zap;
 
   const startSuccessAnimation = useCallback(() => {
@@ -104,7 +128,7 @@ export default function UpgradeConfirmationScreen() {
       
       await new Promise(resolve => setTimeout(resolve, 1500));
       
-      const success = await upgradePlan((plan || 'premium') as PlanType);
+      const success = await upgradePlan((plan || 'plus') as PlanType);
       setUpgradeSuccess(success);
       setIsProcessing(false);
       
@@ -114,7 +138,7 @@ export default function UpgradeConfirmationScreen() {
       }
     };
     
-    processUpgrade();
+    void processUpgrade();
   }, [plan, upgradePlan, startSuccessAnimation]);
 
   const handleClose = () => {
@@ -124,7 +148,7 @@ export default function UpgradeConfirmationScreen() {
 
   const handleExplore = () => {
     router.dismissAll();
-    router.replace("/(tabs)/discover");
+    router.replace("/(tabs)/create");
   };
 
   const handleRetry = () => {
@@ -291,7 +315,7 @@ export default function UpgradeConfirmationScreen() {
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
           >
-            <Text style={styles.exploreButtonText}>Start Exploring</Text>
+            <Text style={styles.exploreButtonText}>Start Creating</Text>
             <ArrowRight size={20} color="#fff" />
           </LinearGradient>
         </TouchableOpacity>
@@ -348,12 +372,12 @@ const styles = StyleSheet.create({
     fontWeight: "700" as const,
     color: "#1A1A1A",
     marginBottom: 8,
-    textAlign: "center",
+    textAlign: "center" as const,
   },
   processingSubtitle: {
     fontSize: 15,
     color: "#666",
-    textAlign: "center",
+    textAlign: "center" as const,
     lineHeight: 22,
   },
   errorContainer: {
@@ -376,12 +400,12 @@ const styles = StyleSheet.create({
     fontWeight: "700" as const,
     color: "#1A1A1A",
     marginBottom: 8,
-    textAlign: "center",
+    textAlign: "center" as const,
   },
   errorSubtitle: {
     fontSize: 15,
     color: "#666",
-    textAlign: "center",
+    textAlign: "center" as const,
     lineHeight: 22,
     marginBottom: 32,
   },
@@ -466,13 +490,13 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontWeight: "700" as const,
     color: "#1A1A1A",
-    textAlign: "center",
+    textAlign: "center" as const,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 15,
     color: "#666",
-    textAlign: "center",
+    textAlign: "center" as const,
     marginBottom: 28,
     lineHeight: 22,
   },

@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, TextInput, ScrollView, Modal, KeyboardAvoidingView, PanResponder } from "react-native";
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useRouter, useLocalSearchParams } from "expo-router";
 import { Heart, Bookmark, MapPin, Calendar, DollarSign, Star, Sparkles, TrendingUp, X, Info, ArrowRight, Search, Clock, ChevronLeft, Users, ChevronDown, Filter, Globe, Compass, Mountain, Utensils, Palette, Waves, TreePine, SlidersHorizontal } from "lucide-react-native";
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { useQuery } from '@tanstack/react-query';
@@ -42,7 +42,8 @@ export default function DiscoverScreen() {
   const insets = useSafeAreaInsets();
   const { colors, isDarkMode } = useAppSettings();
 
-  const [tinderMode, setTinderMode] = useState(false);
+  const params = useLocalSearchParams<{ openSwipe?: string }>();
+  const [tinderMode, setTinderMode] = useState(params.openSwipe === 'true');
   const [currentDeckIndex, setCurrentDeckIndex] = useState(0);
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
   const [showPlanModal, setShowPlanModal] = useState(false);

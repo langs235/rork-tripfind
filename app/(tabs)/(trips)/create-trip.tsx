@@ -31,6 +31,7 @@ import {
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import CalendarPicker from '@/components/CalendarPicker';
 
 type FlowStep = 'input' | 'photo_analyzing' | 'photo_options' | 'interpreting' | 'adjust';
 
@@ -175,6 +176,10 @@ export default function CreateTripScreen() {
   const [endDate, setEndDate] = useState('');
   const [customBudget, setCustomBudget] = useState('');
   const [additionalPreferences, setAdditionalPreferences] = useState('');
+  const [startDateObj, setStartDateObj] = useState<Date | null>(null);
+  const [endDateObj, setEndDateObj] = useState<Date | null>(null);
+  const [showStartPicker, setShowStartPicker] = useState(false);
+  const [showEndPicker, setShowEndPicker] = useState(false);
 
   const cardOpacity = useRef(new Animated.Value(0)).current;
   const cardTranslate = useRef(new Animated.Value(20)).current;
@@ -283,15 +288,21 @@ export default function CreateTripScreen() {
 
   const handleGenerate = useCallback(() => {
     const dest = manualDestination.trim() || interpretation?.destination || '';
-    console.log('[CreateTrip] Generating trip for:', dest);
+    console.log('[CreateTrip] Generating trip for:', dest, 'dates:', startDate, '-', endDate);
     router.push({
       pathname: '/(tabs)/(trips)/generate-trip',
       params: {
         destinationName: dest,
         destinationId: dest.toLowerCase().replace(/\s/g, '-'),
+        ...(startDate ? { startDate } : {}),
+        ...(endDate ? { endDate } : {}),
+        ...(customBudget ? { budget: customBudget } : {}),
+        ...(selectedBudget ? { budgetTier: selectedBudget } : {}),
+        ...(additionalPreferences ? { preferences: additionalPreferences } : {}),
+        travelers: String(travelers),
       },
     });
-  }, [manualDestination, interpretation, router]);
+  }, [manualDestination, interpretation, router, startDate, endDate, customBudget, selectedBudget, additionalPreferences, travelers]);
 
   const confidenceColor = (c: string) => {
     if (c === 'High') return '#10B981';
@@ -628,29 +639,33 @@ export default function CreateTripScreen() {
 
                   {useFixedDates ? (
                     <View style={s.fixedDatesRow}>
-                      <View style={s.dateInputWrap}>
-                        <CalendarDays size={14} color={colors.textTertiary} />
-                        <TextInput
-                          style={s.dateInput}
-                          placeholder="Start (e.g. Jun 15)"
-                          placeholderTextColor={colors.textMuted}
-                          value={startDate}
-                          onChangeText={setStartDate}
-                          testID="start-date-input"
-                        />
-                      </View>
+                      <TouchableOpacity
+                        style={s.dateInputWrap}
+                        onPress={() => setShowStartPicker(true)}
+                        activeOpacity={0.7}
+                        testID="start-date-input"
+                      >
+                        <CalendarDays size={14} color={colors.primary} />
+                        <Text style={[s.dateInput, !startDateObj && { color: colors.textMuted }]}>
+                          {startDateObj
+                            ? startDateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                            : 'Start date'}
+                        </Text>
+                      </TouchableOpacity>
                       <Text style={s.dateSeparator}>→</Text>
-                      <View style={s.dateInputWrap}>
-                        <CalendarDays size={14} color={colors.textTertiary} />
-                        <TextInput
-                          style={s.dateInput}
-                          placeholder="End (e.g. Jun 22)"
-                          placeholderTextColor={colors.textMuted}
-                          value={endDate}
-                          onChangeText={setEndDate}
-                          testID="end-date-input"
-                        />
-                      </View>
+                      <TouchableOpacity
+                        style={s.dateInputWrap}
+                        onPress={() => setShowEndPicker(true)}
+                        activeOpacity={0.7}
+                        testID="end-date-input"
+                      >
+                        <CalendarDays size={14} color={colors.primary} />
+                        <Text style={[s.dateInput, !endDateObj && { color: colors.textMuted }]}>
+                          {endDateObj
+                            ? endDateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                            : 'End date'}
+                        </Text>
+                      </TouchableOpacity>
                     </View>
                   ) : (
                     <View style={s.chipRow}>
@@ -744,6 +759,38 @@ export default function CreateTripScreen() {
           )}
         </ScrollView>
       </SafeAreaView>
+      <CalendarPicker
+        visible={showStartPicker}
+        onClose={() => setShowStartPicker(false)}
+        onSelect={(date) => {
+          setStartDateObj(date);
+          setStartDate(date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+          if (endDateObj && date > endDateObj) {
+            setEndDateObj(null);
+            setEndDate('');
+          }
+          console.log('[CreateTrip] Start date selected:', date.toISOString());
+        }}
+        selectedDate={startDateObj}
+        minDate={new Date()}
+        title="Start Date"
+        colors={colors}
+        isDarkMode={isDarkMode}
+      />
+      <CalendarPicker
+        visible={showEndPicker}
+        onClose={() => setShowEndPicker(false)}
+        onSelect={(date) => {
+          setEndDateObj(date);
+          setEndDate(date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+          console.log('[CreateTrip] End date selected:', date.toISOString());
+        }}
+        selectedDate={endDateObj}
+        minDate={startDateObj ?? new Date()}
+        title="End Date"
+        colors={colors}
+        isDarkMode={isDarkMode}
+      />
     </KeyboardAvoidingView>
   );
 }

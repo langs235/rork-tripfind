@@ -1,93 +1,36 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { X, Check, Sparkles, Zap, Crown, ChevronRight, Shield, Users, Filter, Brain, Ban } from "lucide-react-native";
+import { X, Check, Sparkles, Zap, Crown, ChevronRight, Shield, Star } from "lucide-react-native";
 import { useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
+import { PlanType, PLANS } from "@/contexts/SubscriptionContext";
 
+const ICON_MAP: Record<string, typeof Sparkles> = {
+  free: Sparkles,
+  starter: Zap,
+  plus: Star,
+  premium: Crown,
+  ultimate: Crown,
+};
 
-type PlanId = "free" | "premium" | "pro";
-
-interface Plan {
-  id: PlanId;
-  name: string;
-  price: string;
-  period: string;
-  description: string;
-  icon: typeof Sparkles;
-  iconBg: [string, string];
-  popular?: boolean;
-  features: string[];
-}
-
-const PLANS: Plan[] = [
-  {
-    id: "free",
-    name: "Free",
-    price: "$0",
-    period: "forever",
-    description: "Get started with basic features",
-    icon: Sparkles,
-    iconBg: ["#94A3B8", "#64748B"],
-    features: [
-      "5 AI trip recommendations/month",
-      "Basic destination search",
-      "Community access",
-      "Standard support",
-    ],
-  },
-  {
-    id: "premium",
-    name: "Premium",
-    price: "$9.99",
-    period: "/month",
-    description: "Perfect for frequent travelers",
-    icon: Zap,
-    iconBg: ["#6B4EFF", "#8B5CF6"],
-    popular: true,
-    features: [
-      "Unlimited AI recommendations",
-      "Advanced personalization",
-      "Ad-free experience",
-      "Priority support",
-      "Exclusive deals",
-    ],
-  },
-  {
-    id: "pro",
-    name: "Pro",
-    price: "$19.99",
-    period: "/month",
-    description: "For power users & groups",
-    icon: Crown,
-    iconBg: ["#F59E0B", "#D97706"],
-    features: [
-      "Everything in Premium",
-      "Group trip planning",
-      "Advanced filters & insights",
-      "Priority feature access",
-      "Dedicated support",
-      "API access",
-    ],
-  },
-];
-
-const BENEFITS = [
-  { icon: Brain, text: "Smart AI recommendations", color: "#6B4EFF" },
-  { icon: Ban, text: "No ads interrupting you", color: "#10B981" },
-  { icon: Users, text: "Plan trips with friends", color: "#F59E0B" },
-  { icon: Filter, text: "Advanced search filters", color: "#EF4444" },
-];
+const COLOR_MAP: Record<string, [string, string]> = {
+  free: ["#94A3B8", "#64748B"],
+  starter: ["#10B981", "#059669"],
+  plus: ["#6B4EFF", "#8B5CF6"],
+  premium: ["#F59E0B", "#D97706"],
+  ultimate: ["#EF4444", "#DC2626"],
+};
 
 export default function SubscriptionScreen() {
   const router = useRouter();
-  const [selectedPlan, setSelectedPlan] = useState<PlanId>("premium");
+  const [selectedPlan, setSelectedPlan] = useState<PlanType>("plus");
 
   const handleClose = () => {
     router.back();
   };
 
-  const handleSelectPlan = (planId: PlanId) => {
+  const handleSelectPlan = (planId: PlanType) => {
     setSelectedPlan(planId);
   };
 
@@ -130,24 +73,12 @@ export default function SubscriptionScreen() {
           </Text>
         </View>
 
-        <View style={styles.benefitsRow}>
-          {BENEFITS.map((benefit, index) => {
-            const IconComponent = benefit.icon;
-            return (
-              <View key={index} style={styles.benefitItem}>
-                <View style={[styles.benefitIcon, { backgroundColor: `${benefit.color}15` }]}>
-                  <IconComponent size={16} color={benefit.color} />
-                </View>
-                <Text style={styles.benefitText} numberOfLines={2}>{benefit.text}</Text>
-              </View>
-            );
-          })}
-        </View>
-
         <View style={styles.plansContainer}>
           {PLANS.map((plan) => {
-            const IconComponent = plan.icon;
+            const IconComponent = ICON_MAP[plan.id] ?? Sparkles;
+            const planColors = COLOR_MAP[plan.id] ?? COLOR_MAP.free;
             const isSelected = selectedPlan === plan.id;
+            const isPopular = plan.id === 'plus';
             
             return (
               <TouchableOpacity
@@ -155,23 +86,24 @@ export default function SubscriptionScreen() {
                 style={[
                   styles.planCard,
                   isSelected && styles.planCardSelected,
-                  plan.popular && styles.planCardPopular,
+                  isPopular && styles.planCardPopular,
                 ]}
                 onPress={() => handleSelectPlan(plan.id)}
                 activeOpacity={0.8}
+                testID={`plan-${plan.id}`}
               >
-                {plan.popular && (
+                {isPopular && (
                   <View style={styles.popularBadge}>
-                    <Text style={styles.popularBadgeText}>RECOMMENDED</Text>
+                    <Text style={styles.popularBadgeText}>POPULAR</Text>
                   </View>
                 )}
                 
                 <View style={styles.planHeader}>
                   <LinearGradient
-                    colors={plan.iconBg}
+                    colors={planColors}
                     style={styles.planIconContainer}
                   >
-                    <IconComponent size={20} color="#fff" />
+                    <IconComponent size={18} color="#fff" />
                   </LinearGradient>
                   
                   <View style={styles.planTitleContainer}>
@@ -191,6 +123,13 @@ export default function SubscriptionScreen() {
                     {plan.price}
                   </Text>
                   <Text style={styles.planPeriod}>{plan.period}</Text>
+                  {plan.id !== 'free' && (
+                    <View style={styles.genBadge}>
+                      <Text style={styles.genBadgeText}>
+                        {plan.monthlyGenerations} generations/mo
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.featuresList}>
@@ -227,9 +166,10 @@ export default function SubscriptionScreen() {
           ]}
           onPress={handleUpgrade}
           activeOpacity={0.8}
+          testID="subscription-upgrade-btn"
         >
           <LinearGradient
-            colors={selectedPlan === "free" ? ["#F1F5F9", "#E2E8F0"] : ["#6B4EFF", "#8B5CF6"]}
+            colors={selectedPlan === "free" ? ["#F1F5F9", "#E2E8F0"] : (COLOR_MAP[selectedPlan] ?? ["#6B4EFF", "#8B5CF6"])}
             style={styles.upgradeButtonGradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
@@ -245,7 +185,7 @@ export default function SubscriptionScreen() {
         
         <View style={styles.securityRow}>
           <Shield size={14} color="#888" />
-          <Text style={styles.securityText}>Cancel anytime • Secure payment</Text>
+          <Text style={styles.securityText}>Cancel anytime · Secure payment</Text>
         </View>
       </View>
     </SafeAreaView>
@@ -310,33 +250,9 @@ const styles = StyleSheet.create({
     color: "#666",
     textAlign: "center",
   },
-  benefitsRow: {
-    flexDirection: "row",
-    paddingHorizontal: 16,
-    marginBottom: 24,
-    gap: 8,
-  },
-  benefitItem: {
-    flex: 1,
-    alignItems: "center",
-    gap: 6,
-  },
-  benefitIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  benefitText: {
-    fontSize: 11,
-    color: "#666",
-    textAlign: "center",
-    fontWeight: "500" as const,
-  },
   plansContainer: {
     paddingHorizontal: 16,
-    gap: 12,
+    gap: 10,
   },
   planCard: {
     backgroundColor: "#fff",
@@ -375,12 +291,12 @@ const styles = StyleSheet.create({
   planHeader: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   planIconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -389,7 +305,7 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   planName: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: "700" as const,
     color: "#1A1A1A",
   },
@@ -399,7 +315,7 @@ const styles = StyleSheet.create({
   planDescription: {
     fontSize: 12,
     color: "#888",
-    marginTop: 2,
+    marginTop: 1,
   },
   radioOuter: {
     width: 22,
@@ -423,11 +339,13 @@ const styles = StyleSheet.create({
   priceRow: {
     flexDirection: "row",
     alignItems: "baseline",
-    marginBottom: 12,
-    paddingLeft: 56,
+    marginBottom: 10,
+    paddingLeft: 52,
+    gap: 4,
+    flexWrap: "wrap",
   },
   planPrice: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: "700" as const,
     color: "#1A1A1A",
   },
@@ -435,13 +353,24 @@ const styles = StyleSheet.create({
     color: "#6B4EFF",
   },
   planPeriod: {
-    fontSize: 14,
+    fontSize: 13,
     color: "#888",
+  },
+  genBadge: {
+    backgroundColor: "#F0EBFF",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
     marginLeft: 4,
   },
+  genBadgeText: {
+    fontSize: 11,
+    fontWeight: "600" as const,
+    color: "#6B4EFF",
+  },
   featuresList: {
-    paddingLeft: 56,
-    gap: 8,
+    paddingLeft: 52,
+    gap: 6,
   },
   featureItem: {
     flexDirection: "row",
@@ -468,7 +397,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: "#6B4EFF",
     fontWeight: "500" as const,
-    marginTop: 4,
+    marginTop: 2,
   },
   compareButton: {
     flexDirection: "row",
