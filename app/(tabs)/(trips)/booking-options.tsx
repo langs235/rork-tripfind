@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Star, Check, ChevronRight, Shield, ExternalLink, MapPin, Wifi, Coffee, Info, Plane, Hotel, Calendar, DollarSign, Activity } from 'lucide-react-native';
+import { Star, Check, ChevronRight, Shield, ExternalLink, Wifi, Coffee, Info, Plane, Hotel, Calendar, DollarSign, Activity, Car, Clock } from 'lucide-react-native';
 
 const HOTEL_OPTIONS = [
   {
@@ -78,12 +78,119 @@ const EXPERIENCE_OPTIONS = [
   },
 ];
 
+const FLIGHT_OPTIONS = [
+  {
+    id: 'f1',
+    airline: 'Aegean Airlines',
+    image: 'https://images.unsplash.com/photo-1436491865332-7a61a109db05?w=600',
+    rating: 4.6,
+    reviews: 5240,
+    price: '$420',
+    route: 'ATH → JTR',
+    departure: '08:30',
+    arrival: '09:15',
+    duration: '45 min',
+    stops: 'Direct',
+    provider: 'Skyscanner',
+    providerLogo: 'https://logo.clearbit.com/skyscanner.com',
+    bestFor: ['Direct', 'Reliable', 'Best Value'],
+    class: 'Economy',
+  },
+  {
+    id: 'f2',
+    airline: 'Olympic Air',
+    image: 'https://images.unsplash.com/photo-1569154941061-e231b4725ef1?w=600',
+    rating: 4.3,
+    reviews: 2180,
+    price: '$385',
+    route: 'ATH → JTR',
+    departure: '14:00',
+    arrival: '14:50',
+    duration: '50 min',
+    stops: 'Direct',
+    provider: 'Kayak',
+    providerLogo: 'https://logo.clearbit.com/kayak.com',
+    bestFor: ['Budget', 'Afternoon', 'Flexible'],
+    class: 'Economy',
+  },
+  {
+    id: 'f3',
+    airline: 'Sky Express',
+    image: 'https://images.unsplash.com/photo-1529074963764-98f45c47344b?w=600',
+    rating: 4.1,
+    reviews: 1340,
+    price: '$310',
+    route: 'ATH → JTR',
+    departure: '19:15',
+    arrival: '20:05',
+    duration: '50 min',
+    stops: 'Direct',
+    provider: 'Google Flights',
+    providerLogo: 'https://logo.clearbit.com/google.com',
+    bestFor: ['Cheapest', 'Evening', 'Quick'],
+    class: 'Economy',
+  },
+];
+
+const TRANSPORT_OPTIONS = [
+  {
+    id: 't1',
+    name: 'Private Airport Transfer',
+    image: 'https://images.unsplash.com/photo-1549317661-bd32c8ce0afe?w=600',
+    rating: 4.8,
+    reviews: 1890,
+    price: '$45',
+    type: 'Private car',
+    duration: '20 min',
+    provider: 'GetTransfer',
+    providerLogo: 'https://logo.clearbit.com/gettransfer.com',
+    bestFor: ['Comfort', 'Direct', 'Meet & Greet'],
+    includes: ['Door-to-door', 'Luggage included', 'Free cancellation'],
+  },
+  {
+    id: 't2',
+    name: 'ATV / Quad Rental',
+    image: 'https://images.unsplash.com/photo-1558618666-fcd25c85f82e?w=600',
+    rating: 4.6,
+    reviews: 2430,
+    price: '$35/day',
+    type: 'Self-drive',
+    duration: 'Full day',
+    provider: 'Rentalcars',
+    providerLogo: 'https://logo.clearbit.com/rentalcars.com',
+    bestFor: ['Freedom', 'Adventure', 'Popular'],
+    includes: ['Insurance', 'Helmet', 'Map'],
+  },
+  {
+    id: 't3',
+    name: 'Bus Day Pass',
+    image: 'https://images.unsplash.com/photo-1570125909232-eb263c188f7e?w=600',
+    rating: 4.2,
+    reviews: 980,
+    price: '$12/day',
+    type: 'Public transport',
+    duration: 'Unlimited',
+    provider: 'KTEL Santorini',
+    providerLogo: 'https://logo.clearbit.com/ktel.org',
+    bestFor: ['Budget', 'Easy', 'Scenic'],
+    includes: ['All routes', 'Hop on/off', 'No booking needed'],
+  },
+];
+
 export default function BookingOptionsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tripId?: string; destination?: string; budget?: string; duration?: string }>();
   const [selectedHotel, setSelectedHotel] = useState<string | null>(null);
   const [selectedExperiences, setSelectedExperiences] = useState<string[]>([]);
-  const [activeTab, setActiveTab] = useState<'overview' | 'hotels' | 'experiences'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'hotels' | 'experiences' | 'flights' | 'transport'>('overview');
+  const [selectedFlight, setSelectedFlight] = useState<string | null>(null);
+  const [selectedTransport, setSelectedTransport] = useState<string[]>([]);
+
+  const toggleTransport = (id: string) => {
+    setSelectedTransport(prev =>
+      prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]
+    );
+  };
 
   const toggleExperience = (id: string) => {
     setSelectedExperiences(prev => 
@@ -251,32 +358,19 @@ export default function BookingOptionsScreen() {
     <SafeAreaView style={styles.container} edges={['bottom']}>
       <Stack.Screen options={{ title: 'Book My Trip' }} />
       
-      <View style={styles.tabs}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'overview' && styles.tabActive]}
-          onPress={() => setActiveTab('overview')}
-        >
-          <Text style={[styles.tabText, activeTab === 'overview' && styles.tabTextActive]}>
-            Overview
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'hotels' && styles.tabActive]}
-          onPress={() => setActiveTab('hotels')}
-        >
-          <Text style={[styles.tabText, activeTab === 'hotels' && styles.tabTextActive]}>
-            Hotels
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === 'experiences' && styles.tabActive]}
-          onPress={() => setActiveTab('experiences')}
-        >
-          <Text style={[styles.tabText, activeTab === 'experiences' && styles.tabTextActive]}>
-            Experiences
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs}>
+        {(['overview', 'hotels', 'experiences', 'flights', 'transport'] as const).map((tab) => (
+          <TouchableOpacity
+            key={tab}
+            style={[styles.tab, activeTab === tab && styles.tabActive]}
+            onPress={() => setActiveTab(tab)}
+          >
+            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
+              {tab.charAt(0).toUpperCase() + tab.slice(1)}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {activeTab === 'overview' && (
@@ -329,31 +423,33 @@ export default function BookingOptionsScreen() {
                 </View>
               </TouchableOpacity>
 
-              <View style={styles.bookingCategoryCard}>
+              <TouchableOpacity style={styles.bookingCategoryCard} onPress={() => setActiveTab('flights')} activeOpacity={0.8}>
                 <View style={[styles.bookingCategoryIcon, { backgroundColor: '#DBEAFE' }]}>
                   <Plane size={20} color="#3B82F6" />
                 </View>
                 <View style={styles.bookingCategoryContent}>
                   <Text style={styles.bookingCategoryTitle}>Flights</Text>
-                  <Text style={[styles.bookingCategoryDesc, { color: '#9CA3AF' }]}>Coming soon</Text>
+                  <Text style={styles.bookingCategoryDesc}>{FLIGHT_OPTIONS.length} options available</Text>
                 </View>
-                <View style={[styles.unavailableBadge]}>
-                  <Text style={styles.unavailableText}>Soon</Text>
+                <View style={styles.bookingCategoryAction}>
+                  <Text style={styles.bookingCategoryPrice}>from $310</Text>
+                  <ChevronRight size={16} color="#9CA3AF" />
                 </View>
-              </View>
+              </TouchableOpacity>
 
-              <View style={styles.bookingCategoryCard}>
-                <View style={[styles.bookingCategoryIcon, { backgroundColor: '#F3F4F6' }]}>
-                  <MapPin size={20} color="#6B7280" />
+              <TouchableOpacity style={styles.bookingCategoryCard} onPress={() => setActiveTab('transport')} activeOpacity={0.8}>
+                <View style={[styles.bookingCategoryIcon, { backgroundColor: '#FEF3C7' }]}>
+                  <Car size={20} color="#D97706" />
                 </View>
                 <View style={styles.bookingCategoryContent}>
                   <Text style={styles.bookingCategoryTitle}>Local Transport</Text>
-                  <Text style={[styles.bookingCategoryDesc, { color: '#9CA3AF' }]}>Coming soon</Text>
+                  <Text style={styles.bookingCategoryDesc}>{TRANSPORT_OPTIONS.length} options available</Text>
                 </View>
-                <View style={[styles.unavailableBadge]}>
-                  <Text style={styles.unavailableText}>Soon</Text>
+                <View style={styles.bookingCategoryAction}>
+                  <Text style={styles.bookingCategoryPrice}>from $12/day</Text>
+                  <ChevronRight size={16} color="#9CA3AF" />
                 </View>
-              </View>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.whatIncludedSection}>
@@ -368,8 +464,12 @@ export default function BookingOptionsScreen() {
                   <Text style={styles.whatIncludedText}>Tours & activities via verified providers</Text>
                 </View>
                 <View style={styles.whatIncludedItem}>
-                  <Info size={14} color="#9CA3AF" />
-                  <Text style={[styles.whatIncludedText, { color: '#9CA3AF' }]}>Flights & transport coming soon</Text>
+                  <Check size={14} color="#10B981" />
+                  <Text style={styles.whatIncludedText}>Flights via partner search engines</Text>
+                </View>
+                <View style={styles.whatIncludedItem}>
+                  <Check size={14} color="#10B981" />
+                  <Text style={styles.whatIncludedText}>Local transport & transfers</Text>
                 </View>
               </View>
             </View>
@@ -392,6 +492,172 @@ export default function BookingOptionsScreen() {
         {activeTab === 'experiences' && (
           <View style={styles.optionsList}>
             {EXPERIENCE_OPTIONS.map(renderExperienceCard)}
+          </View>
+        )}
+
+        {activeTab === 'flights' && (
+          <View style={styles.optionsList}>
+            {FLIGHT_OPTIONS.map((flight) => (
+              <TouchableOpacity
+                key={flight.id}
+                style={[styles.optionCard, selectedFlight === flight.id && styles.optionCardSelected]}
+                activeOpacity={0.95}
+                onPress={() => setSelectedFlight(flight.id)}
+              >
+                <Image source={{ uri: flight.image }} style={styles.optionImage} />
+
+                <View style={styles.optionContent}>
+                  <View style={styles.optionHeader}>
+                    <View style={styles.optionTitleRow}>
+                      <Text style={styles.optionName}>{flight.airline}</Text>
+                    </View>
+                    <View style={styles.ratingRow}>
+                      <Star size={14} color="#FBBF24" fill="#FBBF24" />
+                      <Text style={styles.ratingText}>{flight.rating}</Text>
+                      <Text style={styles.reviewCount}>({flight.reviews.toLocaleString()})</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.flightRouteRow}>
+                    <View style={styles.flightTimeBlock}>
+                      <Text style={styles.flightTime}>{flight.departure}</Text>
+                      <Text style={styles.flightRouteLabel}>{flight.route.split(' → ')[0]}</Text>
+                    </View>
+                    <View style={styles.flightDurationBlock}>
+                      <View style={styles.flightLine} />
+                      <Plane size={14} color="#6B4EFF" />
+                      <View style={styles.flightLine} />
+                    </View>
+                    <View style={[styles.flightTimeBlock, { alignItems: 'flex-end' as const }]}>
+                      <Text style={styles.flightTime}>{flight.arrival}</Text>
+                      <Text style={styles.flightRouteLabel}>{flight.route.split(' → ')[1]}</Text>
+                    </View>
+                  </View>
+                  <View style={styles.flightMetaRow}>
+                    <View style={styles.flightMetaItem}>
+                      <Clock size={12} color="#6B7280" />
+                      <Text style={styles.flightMetaText}>{flight.duration}</Text>
+                    </View>
+                    <Text style={styles.flightMetaDot}>·</Text>
+                    <Text style={styles.flightMetaText}>{flight.stops}</Text>
+                    <Text style={styles.flightMetaDot}>·</Text>
+                    <Text style={styles.flightMetaText}>{flight.class}</Text>
+                  </View>
+
+                  <View style={styles.bestForRow}>
+                    {flight.bestFor.map((tag, idx) => (
+                      <View key={idx} style={styles.bestForTag}>
+                        <Text style={styles.bestForText}>{tag}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <View style={styles.priceRow}>
+                    <View style={styles.priceInfo}>
+                      <Text style={styles.pricePerNight}>{flight.price}</Text>
+                      <Text style={styles.priceLabel}>/person round-trip</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.providerRow}>
+                    <View style={styles.providerInfo}>
+                      <Image source={{ uri: flight.providerLogo }} style={styles.providerLogo} />
+                      <Text style={styles.providerName}>via {flight.provider}</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.bookButton}
+                      onPress={() => handleBook(flight.provider, flight.id)}
+                    >
+                      <Text style={styles.bookButtonText}>Book</Text>
+                      <ExternalLink size={14} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {selectedFlight === flight.id && (
+                  <View style={styles.selectedIndicator}>
+                    <Check size={16} color="#fff" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {activeTab === 'transport' && (
+          <View style={styles.optionsList}>
+            {TRANSPORT_OPTIONS.map((transport) => (
+              <TouchableOpacity
+                key={transport.id}
+                style={[styles.optionCard, selectedTransport.includes(transport.id) && styles.optionCardSelected]}
+                activeOpacity={0.95}
+                onPress={() => toggleTransport(transport.id)}
+              >
+                <Image source={{ uri: transport.image }} style={styles.optionImage} />
+
+                <View style={styles.optionContent}>
+                  <View style={styles.optionHeader}>
+                    <Text style={styles.optionName}>{transport.name}</Text>
+                    <View style={styles.ratingRow}>
+                      <Star size={14} color="#FBBF24" fill="#FBBF24" />
+                      <Text style={styles.ratingText}>{transport.rating}</Text>
+                      <Text style={styles.reviewCount}>({transport.reviews.toLocaleString()})</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.bestForRow}>
+                    {transport.bestFor.map((tag, idx) => (
+                      <View key={idx} style={styles.bestForTag}>
+                        <Text style={styles.bestForText}>{tag}</Text>
+                      </View>
+                    ))}
+                  </View>
+
+                  <View style={styles.includesRow}>
+                    <Text style={styles.includesLabel}>Includes: </Text>
+                    <Text style={styles.includesText}>{transport.includes.join(' • ')}</Text>
+                  </View>
+
+                  <View style={styles.flightMetaRow}>
+                    <View style={styles.flightMetaItem}>
+                      <Car size={12} color="#6B7280" />
+                      <Text style={styles.flightMetaText}>{transport.type}</Text>
+                    </View>
+                    <Text style={styles.flightMetaDot}>·</Text>
+                    <View style={styles.flightMetaItem}>
+                      <Clock size={12} color="#6B7280" />
+                      <Text style={styles.flightMetaText}>{transport.duration}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.priceRow}>
+                    <View style={styles.priceInfo}>
+                      <Text style={styles.pricePerNight}>{transport.price}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.providerRow}>
+                    <View style={styles.providerInfo}>
+                      <Image source={{ uri: transport.providerLogo }} style={styles.providerLogo} />
+                      <Text style={styles.providerName}>via {transport.provider}</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.bookButton}
+                      onPress={() => handleBook(transport.provider, transport.id)}
+                    >
+                      <Text style={styles.bookButtonText}>Book</Text>
+                      <ExternalLink size={14} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {selectedTransport.includes(transport.id) && (
+                  <View style={styles.selectedIndicator}>
+                    <Check size={16} color="#fff" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            ))}
           </View>
         )}
 
@@ -542,18 +808,21 @@ const styles = StyleSheet.create({
     color: '#374151',
     flex: 1,
   },
+  tabsScroll: {
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F6',
+    flexGrow: 0,
+  },
   tabs: {
     flexDirection: 'row',
     paddingHorizontal: 20,
     paddingVertical: 12,
-    gap: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    gap: 8,
   },
   tab: {
-    flex: 1,
     paddingVertical: 10,
+    paddingHorizontal: 18,
     borderRadius: 10,
     backgroundColor: '#F3F4F6',
     alignItems: 'center',
@@ -788,5 +1057,57 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#6B7280',
     lineHeight: 18,
+  },
+  flightRouteRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    paddingVertical: 8,
+  },
+  flightTimeBlock: {
+    alignItems: 'flex-start',
+  },
+  flightTime: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: '#1A1A1A',
+  },
+  flightRouteLabel: {
+    fontSize: 12,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  flightDurationBlock: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    marginHorizontal: 12,
+  },
+  flightLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#D1D5DB',
+  },
+  flightMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
+  flightMetaItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  flightMetaText: {
+    fontSize: 12,
+    color: '#6B7280',
+  },
+  flightMetaDot: {
+    fontSize: 12,
+    color: '#D1D5DB',
   },
 });

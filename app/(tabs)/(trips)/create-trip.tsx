@@ -26,6 +26,8 @@ import {
   AlertCircle,
   Camera,
   Check,
+  CalendarDays,
+  MessageSquare,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
@@ -168,6 +170,11 @@ export default function CreateTripScreen() {
   const [travelers, setTravelers] = useState(1);
   const [manualDestination, setManualDestination] = useState('');
   const [showDestinationInput, setShowDestinationInput] = useState(false);
+  const [useFixedDates, setUseFixedDates] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [customBudget, setCustomBudget] = useState('');
+  const [additionalPreferences, setAdditionalPreferences] = useState('');
 
   const cardOpacity = useRef(new Animated.Value(0)).current;
   const cardTranslate = useRef(new Animated.Value(20)).current;
@@ -591,24 +598,79 @@ export default function CreateTripScreen() {
                     })}
                   </View>
 
-                  <Text style={s.adjustLabel}>Duration</Text>
-                  <View style={s.chipRow}>
-                    {DURATION_OPTIONS.map((o) => {
-                      const sel = selectedDuration === o.id;
-                      return (
-                        <TouchableOpacity
-                          key={o.id}
-                          style={[s.chip, sel && s.chipSelected]}
-                          onPress={() => setSelectedDuration(sel ? null : o.id)}
-                          testID={`duration-${o.id}`}
-                        >
-                          <Text style={[s.chipText, sel && s.chipTextSelected]}>
-                            {o.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
+                  <Text style={s.adjustLabel}>Budget amount (optional)</Text>
+                  <View style={s.customBudgetRow}>
+                    <DollarSign size={16} color={colors.textTertiary} />
+                    <TextInput
+                      style={s.customBudgetInput}
+                      placeholder="e.g. 2500"
+                      placeholderTextColor={colors.textMuted}
+                      value={customBudget}
+                      onChangeText={setCustomBudget}
+                      keyboardType="numeric"
+                      testID="custom-budget-input"
+                    />
+                    <Text style={s.customBudgetCurrency}>USD</Text>
                   </View>
+
+                  <View style={s.dateToggleRow}>
+                    <Text style={s.adjustLabel}>Dates</Text>
+                    <TouchableOpacity
+                      style={[s.dateToggle, useFixedDates && s.dateToggleActive]}
+                      onPress={() => setUseFixedDates(!useFixedDates)}
+                      testID="toggle-fixed-dates"
+                    >
+                      <Text style={[s.dateToggleText, useFixedDates && s.dateToggleTextActive]}>
+                        {useFixedDates ? 'Fixed dates' : 'Flexible'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {useFixedDates ? (
+                    <View style={s.fixedDatesRow}>
+                      <View style={s.dateInputWrap}>
+                        <CalendarDays size={14} color={colors.textTertiary} />
+                        <TextInput
+                          style={s.dateInput}
+                          placeholder="Start (e.g. Jun 15)"
+                          placeholderTextColor={colors.textMuted}
+                          value={startDate}
+                          onChangeText={setStartDate}
+                          testID="start-date-input"
+                        />
+                      </View>
+                      <Text style={s.dateSeparator}>→</Text>
+                      <View style={s.dateInputWrap}>
+                        <CalendarDays size={14} color={colors.textTertiary} />
+                        <TextInput
+                          style={s.dateInput}
+                          placeholder="End (e.g. Jun 22)"
+                          placeholderTextColor={colors.textMuted}
+                          value={endDate}
+                          onChangeText={setEndDate}
+                          testID="end-date-input"
+                        />
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={s.chipRow}>
+                      {DURATION_OPTIONS.map((o) => {
+                        const sel = selectedDuration === o.id;
+                        return (
+                          <TouchableOpacity
+                            key={o.id}
+                            style={[s.chip, sel && s.chipSelected]}
+                            onPress={() => setSelectedDuration(sel ? null : o.id)}
+                            testID={`duration-${o.id}`}
+                          >
+                            <Text style={[s.chipText, sel && s.chipTextSelected]}>
+                              {o.label}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
 
                   <Text style={s.adjustLabel}>Travelers</Text>
                   <View style={s.travelersRow}>
@@ -633,6 +695,21 @@ export default function CreateTripScreen() {
                         <Text style={s.counterBtnText}>+</Text>
                       </TouchableOpacity>
                     </View>
+                  </View>
+                  <Text style={s.adjustLabel}>Additional preferences</Text>
+                  <View style={s.preferencesInputWrap}>
+                    <MessageSquare size={16} color={colors.textTertiary} style={{ marginTop: 2 }} />
+                    <TextInput
+                      style={s.preferencesInput}
+                      placeholder="e.g. beachfront stay, halal food, hidden gems, no nightlife, scenic places, family-friendly, close to city center"
+                      placeholderTextColor={colors.textMuted}
+                      value={additionalPreferences}
+                      onChangeText={setAdditionalPreferences}
+                      multiline
+                      numberOfLines={3}
+                      textAlignVertical="top"
+                      testID="additional-preferences-input"
+                    />
                   </View>
                 </View>
 
@@ -1196,5 +1273,105 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   },
   startOverText: {
     fontSize: 14,
+  },
+  customBudgetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
+    gap: 10,
+    marginBottom: 18,
+  },
+  customBudgetInput: {
+    flex: 1,
+    fontSize: 15,
+    color: colors.text,
+    paddingVertical: 0,
+  },
+  customBudgetCurrency: {
+    fontSize: 13,
+    color: colors.textTertiary,
+    fontWeight: '500' as const,
+  },
+  dateToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  dateToggle: {
+    backgroundColor: isDarkMode ? colors.surface : '#F3F4F6',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
+  },
+  dateToggleActive: {
+    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.1)' : '#F5F3FF',
+    borderColor: colors.primary,
+  },
+  dateToggleText: {
+    fontSize: 13,
+    fontWeight: '500' as const,
+    color: colors.textSecondary,
+  },
+  dateToggleTextActive: {
+    color: colors.primary,
+    fontWeight: '600' as const,
+  },
+  fixedDatesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 18,
+  },
+  dateInputWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
+    gap: 8,
+  },
+  dateInput: {
+    flex: 1,
+    fontSize: 14,
+    color: colors.text,
+    paddingVertical: 0,
+  },
+  dateSeparator: {
+    fontSize: 16,
+    color: colors.textTertiary,
+    fontWeight: '500' as const,
+  },
+  preferencesInputWrap: {
+    flexDirection: 'row',
+    backgroundColor: isDarkMode ? colors.surface : '#fff',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderWidth: 1,
+    borderColor: isDarkMode ? colors.border : '#E5E7EB',
+    gap: 10,
+    marginBottom: 4,
+    alignItems: 'flex-start',
+  },
+  preferencesInput: {
+    flex: 1,
+    fontSize: 14,
+    color: colors.text,
+    minHeight: 60,
+    lineHeight: 20,
+    paddingVertical: 0,
   },
 });

@@ -847,22 +847,25 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   },
   budgetRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: colors.surfaceSecondary,
     padding: 12,
     borderRadius: 12,
     marginBottom: 14,
+    gap: 8,
   },
   budgetMain: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     flexShrink: 1,
+    minWidth: 0,
   },
   budgetSpacer: {
-    flex: 1,
-    minWidth: 12,
+    flexGrow: 1,
+    minWidth: 4,
   },
   budgetAmount: {
     fontSize: 16,

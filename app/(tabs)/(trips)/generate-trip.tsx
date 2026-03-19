@@ -111,7 +111,7 @@ export default function GenerateTripScreen() {
     }, totalTime);
 
     const navigateTimer = setTimeout(() => {
-      router.replace({
+      router.push({
         pathname: '/(tabs)/(trips)/demo-plan',
         params: {
           destination: params.destinationName || '',
