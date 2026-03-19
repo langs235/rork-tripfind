@@ -31,23 +31,23 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="(trips)"
-        options={{
-          title: "My Trips",
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? tabStyles.iconWrapActive : undefined}>
-              <Map size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
-            </View>
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="create"
         options={{
           title: "Create",
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? tabStyles.iconWrapActive : undefined}>
               <PlusCircle size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="(trips)"
+        options={{
+          title: "My Trips",
+          tabBarIcon: ({ color, focused }) => (
+            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+              <Map size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}
