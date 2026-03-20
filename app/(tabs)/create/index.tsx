@@ -186,7 +186,7 @@ export default function CreateScreen() {
 
   const handleSwipeMode = useCallback(() => {
     console.log('Navigate to Swipe Mode');
-    router.push({ pathname: '/(tabs)/discover', params: { openSwipe: 'true' } });
+    router.push('/(tabs)/discover/swipe-mode');
   }, [router]);
 
   const ACTION_ITEMS = [

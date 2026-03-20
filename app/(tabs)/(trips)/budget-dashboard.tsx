@@ -231,17 +231,38 @@ export default function BudgetDashboardScreen() {
   };
 
   const renderPieChart = () => {
-    const categoryPercentages = [
-      { name: "Accommodation", percent: 35, color: "#3B82F6" },
-      { name: "Food & Dining", percent: 25, color: "#10B981" },
-      { name: "Activities", percent: 17, color: "#F59E0B" },
-      { name: "Transportation", percent: 13, color: "#EF4444" },
-      { name: "Shopping", percent: 10, color: "#8B5CF6" },
-    ];
+    const totalSpent = BUDGET_CATEGORIES.reduce((sum, cat) => sum + cat.spent, 0);
+    const categoryPercentages = BUDGET_CATEGORIES.map(cat => ({
+      name: cat.name,
+      percent: totalSpent > 0 ? Math.round((cat.spent / totalSpent) * 100) : 0,
+      color: cat.color,
+    }));
+
+    let cumulativeDeg = 0;
+    const segments = categoryPercentages.map(cat => {
+      const deg = (cat.percent / 100) * 360;
+      const start = cumulativeDeg;
+      cumulativeDeg += deg;
+      return { ...cat, startDeg: start, endDeg: cumulativeDeg };
+    });
 
     return (
       <View style={styles.pieChartContainer}>
         <View style={styles.pieChart}>
+          {segments.map((seg, idx) => (
+            <View
+              key={idx}
+              style={[
+                styles.pieSegment,
+                {
+                  backgroundColor: seg.color,
+                  transform: [{ rotate: `${seg.startDeg}deg` }],
+                  opacity: 1,
+                },
+              ]}
+              pointerEvents="none"
+            />
+          ))}
           <View style={styles.pieCenter} />
         </View>
         <View style={styles.pieLegend}>
@@ -664,9 +685,19 @@ const styles = StyleSheet.create({
     width: 100,
     height: 100,
     borderRadius: 50,
-    backgroundColor: "#3B82F6",
+    backgroundColor: "#E5E7EB",
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden" as const,
+  },
+  pieSegment: {
+    position: "absolute" as const,
+    width: "50%",
+    height: "100%",
+    left: "25%",
+    top: 0,
+    transformOrigin: "50% 50%",
+    borderRadius: 0,
   },
   pieCenter: {
     width: 50,

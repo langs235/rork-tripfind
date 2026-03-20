@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, Image, TouchableOpacity, Platform, Dimensions, Animated, TextInput, ScrollView, Modal, KeyboardAvoidingView, PanResponder } from "react-native";
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Stack, useRouter, useLocalSearchParams } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { Heart, Bookmark, MapPin, Calendar, DollarSign, Star, Sparkles, TrendingUp, X, Info, ArrowRight, Search, Clock, ChevronLeft, Users, ChevronDown, Filter, Globe, Compass, Mountain, Utensils, Palette, Waves, TreePine, SlidersHorizontal } from "lucide-react-native";
 import { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import { useQuery } from '@tanstack/react-query';
@@ -42,8 +42,7 @@ export default function DiscoverScreen() {
   const insets = useSafeAreaInsets();
   const { colors, isDarkMode } = useAppSettings();
 
-  const params = useLocalSearchParams<{ openSwipe?: string }>();
-  const [tinderMode, setTinderMode] = useState(params.openSwipe === 'true');
+
   const [currentDeckIndex, setCurrentDeckIndex] = useState(0);
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
   const [showPlanModal, setShowPlanModal] = useState(false);
@@ -338,20 +337,17 @@ export default function DiscoverScreen() {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
-    setCurrentDeckIndex(0);
-    setCurrentPhotoIndex(0);
-    deckPosition.setValue({ x: 0, y: 0 });
-    setTinderMode(true);
-    console.log('[Discover] Entering Tinder mode');
-  }, [deckPosition]);
+    router.push('/(tabs)/discover/swipe-mode');
+    console.log('[Discover] Opening Swipe Mode screen');
+  }, [router]);
 
   const handleExitTinderMode = useCallback(() => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    setTinderMode(false);
+    router.back();
     console.log('[Discover] Exiting Tinder mode');
-  }, []);
+  }, [router]);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode, insets), [colors, isDarkMode, insets]);
 
@@ -660,7 +656,7 @@ export default function DiscoverScreen() {
     );
   };
 
-  const renderTinderMode = () => {
+  const _renderTinderMode = () => {
     if (!currentDestination) return null;
     const bgPhoto = (currentDestination.images ?? [currentDestination.image])[0];
 
@@ -1435,8 +1431,6 @@ export default function DiscoverScreen() {
           message="Try adjusting your filters or search criteria"
           icon="search"
         />
-      ) : tinderMode ? (
-        renderTinderMode()
       ) : (
         renderBaselineScreen()
       )}

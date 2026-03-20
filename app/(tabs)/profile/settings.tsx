@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Alert } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Alert, Platform, Share } from "react-native";
 import { useRouter } from "expo-router";
 import { User, Bell, Shield, Settings as SettingsIcon, HelpCircle, Info, Crown, Share2, Star, ChevronRight, LogOut } from "lucide-react-native";
 import { useAuth } from "@/contexts/AuthContext";
@@ -61,7 +61,7 @@ const SETTINGS_CARDS = [
 ];
 
 const QUICK_ACTIONS = [
-  { id: "upgrade", title: "Upgrade to Pro", icon: Crown, color: "#F59E0B", route: "/subscription" },
+  { id: "upgrade", title: "Upgrade to Premium", icon: Crown, color: "#F59E0B", route: "/subscription" },
   { id: "share", title: "Share App", icon: Share2, color: "#6B4EFF", route: null },
   { id: "rate", title: "Rate Us", icon: Star, color: "#EF4444", route: null },
 ];
@@ -70,9 +70,46 @@ export default function SettingsScreen() {
   const router = useRouter();
   const { logout } = useAuth();
 
-  const handleCardPress = (route: string | null) => {
+  const handleCardPress = (route: string | null, id: string) => {
     if (route) {
       router.push(route as any);
+      return;
+    }
+    if (id === 'help') {
+      Alert.alert('Help & Support', 'For help and support, please email us at support@tripfind.app', [
+        { text: 'OK' },
+      ]);
+      return;
+    }
+    if (id === 'about') {
+      Alert.alert('About TripFind', 'TripFind v1.0.0\n\nTurn inspiration into trips with AI-powered travel planning.\n\n© 2024 TripFind. All rights reserved.', [
+        { text: 'OK' },
+      ]);
+      return;
+    }
+  };
+
+  const handleQuickAction = (action: typeof QUICK_ACTIONS[0]) => {
+    if (action.route) {
+      router.push(action.route as any);
+      return;
+    }
+    if (action.id === 'share') {
+      if (Platform.OS === 'web') {
+        Alert.alert('Share', 'Share TripFind with your friends!');
+      } else {
+        void Share.share({
+          message: 'Check out TripFind — turn inspiration into trips! https://tripfind.app',
+          title: 'TripFind',
+        });
+      }
+      return;
+    }
+    if (action.id === 'rate') {
+      Alert.alert('Rate TripFind', 'Thank you for using TripFind! Rating will be available once the app is published to the App Store.', [
+        { text: 'OK' },
+      ]);
+      return;
     }
   };
 
@@ -87,7 +124,7 @@ export default function SettingsScreen() {
           style: "destructive",
           onPress: async () => {
             await logout();
-            router.replace("/(auth)/landing");
+            router.replace("/(auth)/register");
           }
         },
       ]
@@ -108,7 +145,7 @@ export default function SettingsScreen() {
             <TouchableOpacity
               key={card.id}
               style={styles.card}
-              onPress={() => handleCardPress(card.route)}
+              onPress={() => handleCardPress(card.route, card.id)}
               activeOpacity={0.7}
             >
               <View style={[styles.iconContainer, { backgroundColor: card.iconBg }]}>
@@ -135,7 +172,7 @@ export default function SettingsScreen() {
                 key={action.id} 
                 style={styles.quickActionButton} 
                 activeOpacity={0.7}
-                onPress={() => action.route && router.push(action.route as any)}
+                onPress={() => handleQuickAction(action)}
               >
                 <IconComponent size={20} color={action.color} />
                 <Text style={styles.quickActionText}>{action.title}</Text>

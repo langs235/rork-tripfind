@@ -47,12 +47,15 @@ const FEATURE_ACCESS: Record<PremiumFeature, PlanType[]> = {
 };
 
 export const PLAN_GENERATION_LIMITS: Record<PlanType, number> = {
-  free: 3,
+  free: 4,
   starter: 8,
   plus: 23,
   premium: 53,
   ultimate: 103,
 };
+
+export const FREE_BASELINE_GENERATIONS = 3;
+export const FREE_MONTHLY_BONUS = 1;
 
 export interface PlanInfo {
   id: PlanType;
@@ -75,7 +78,7 @@ export const PLANS: PlanInfo[] = [
     monthlyGenerations: 3,
     description: 'Get started with basic features',
     features: [
-      '3 trip generations/month',
+      '3 baseline + 1/month after',
       'Basic destination search',
       'Community access',
       'Affiliate-based booking',

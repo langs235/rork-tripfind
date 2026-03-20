@@ -7,6 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
+import { useSubscription } from "@/contexts/SubscriptionContext";
 
 const { width: _width } = Dimensions.get("window");
 
@@ -64,6 +65,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { colors, isDarkMode, toggleTheme } = useAppSettings();
+  const { subscription, generationsRemaining, generationLimit } = useSubscription();
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
@@ -206,6 +208,32 @@ export default function ProfileScreen() {
             ))}
           </ScrollView>
         </View>
+
+        <TouchableOpacity
+          style={styles.upgradeCard}
+          onPress={() => router.push('/subscription')}
+          activeOpacity={0.8}
+          testID="profile-upgrade-btn"
+        >
+          <LinearGradient
+            colors={subscription.plan === 'free' ? ['#6B4EFF', '#8B5CF6'] : ['#10B981', '#059669']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.upgradeCardGradient}
+          >
+            <View style={styles.upgradeCardContent}>
+              <Text style={styles.upgradeCardTitle}>
+                {subscription.plan === 'free' ? 'Upgrade to Premium' : `${subscription.plan.charAt(0).toUpperCase() + subscription.plan.slice(1)} Plan`}
+              </Text>
+              <Text style={styles.upgradeCardSubtitle}>
+                {subscription.plan === 'free'
+                  ? 'Get more generations & full features'
+                  : `${generationsRemaining}/${generationLimit} generations remaining`}
+              </Text>
+            </View>
+            <ChevronRight size={20} color="#fff" />
+          </LinearGradient>
+        </TouchableOpacity>
 
         <View style={styles.menuSection}>
           {MENU_ITEMS.map((item, idx) => {
@@ -534,8 +562,39 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     color: "rgba(255,255,255,0.8)",
     marginTop: 2,
   },
-  menuSection: {
+  upgradeCard: {
     marginTop: 24,
+    marginHorizontal: 20,
+    borderRadius: 16,
+    overflow: 'hidden' as const,
+    shadowColor: '#6B4EFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 4,
+  },
+  upgradeCardGradient: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+  },
+  upgradeCardContent: {
+    flex: 1,
+  },
+  upgradeCardTitle: {
+    fontSize: 16,
+    fontWeight: '700' as const,
+    color: '#fff',
+    marginBottom: 3,
+  },
+  upgradeCardSubtitle: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.85)',
+  },
+  menuSection: {
+    marginTop: 16,
     marginHorizontal: 20,
     backgroundColor: colors.surface,
     borderRadius: 16,

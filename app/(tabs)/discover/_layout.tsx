@@ -12,6 +12,7 @@ export default function DiscoverLayout() {
       <Stack.Screen name="match-explanation" options={{ title: "Match Explanation" }} />
       <Stack.Screen name="filters" options={{ title: "Filters" }} />
       <Stack.Screen name="[destinationId]" options={{ title: "Destination" }} />
+      <Stack.Screen name="swipe-mode" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
     </Stack>
   );
 }
