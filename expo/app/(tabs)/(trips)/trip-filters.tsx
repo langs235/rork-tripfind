@@ -1,0 +1,426 @@
+import React, { useState, useCallback } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+  ActivityIndicator,
+  Platform,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft } from 'lucide-react-native';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/lib/supabase';
+import CalendarPicker from '@/components/CalendarPicker';
+
+type Vibe = 'adventure' | 'relaxation' | 'culture' | 'nightlife' | 'food' | 'nature' | 'romance' | 'family';
+type Pace = 'chill' | 'balanced' | 'packed';
+
+const VIBE_OPTIONS: { id: Vibe; label: string; emoji: string }[] = [
+  { id: 'adventure', label: 'Adventure', emoji: '🏔️' },
+  { id: 'relaxation', label: 'Relaxation', emoji: '🏖️' },
+  { id: 'culture', label: 'Culture', emoji: '🏛️' },
+  { id: 'nightlife', label: 'Nightlife', emoji: '🎉' },
+  { id: 'food', label: 'Food', emoji: '🍜' },
+  { id: 'nature', label: 'Nature', emoji: '🌿' },
+  { id: 'romance', label: 'Romance', emoji: '💕' },
+  { id: 'family', label: 'Family', emoji: '👨‍👩‍👧' },
+];
+
+const PACE_OPTIONS: { id: Pace; label: string; desc: string }[] = [
+  { id: 'chill', label: 'Chill', desc: 'Relaxed days, no rush' },
+  { id: 'balanced', label: 'Balanced', desc: 'Mix of activities & rest' },
+  { id: 'packed', label: 'Packed', desc: 'See everything possible' },
+];
+
+const BUDGET_OPTIONS = [
+  { label: '€500', value: 500 },
+  { label: '€1,000', value: 1000 },
+  { label: '€1,500', value: 1500 },
+  { label: '€2,500', value: 2500 },
+  { label: '€4,000', value: 4000 },
+  { label: '€6,000+', value: 6000 },
+];
+
+export default function TripFiltersScreen() {
+  const router = useRouter();
+  const { colors, isDarkMode } = useAppSettings();
+  const { user } = useAuth();
+
+  const { destinationName, destinationCountry, mediaId, source } = useLocalSearchParams<{
+    destinationName: string;
+    destinationCountry: string;
+    mediaId: string;
+    source: string;
+  }>();
+
+  const [startDate, setStartDate] = useState<Date | null>(null);
+  const [endDate, setEndDate] = useState<Date | null>(null);
+  const [showCalendar, setShowCalendar] = useState(false);
+  const [budget, setBudget] = useState<number>(1500);
+  const [vibe, setVibe] = useState<Vibe>('relaxation');
+  const [pace, setPace] = useState<Pace>('balanced');
+  const [activitiesEnabled, setActivitiesEnabled] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const formatDate = (d: Date | null) =>
+    d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Select';
+
+  const toISODate = (d: Date) => d.toISOString().split('T')[0];
+
+  const handleConfirm = useCallback(async () => {
+    if (!user) {
+      Alert.alert('Not signed in', 'Please sign in to continue.');
+      return;
+    }
+    if (!destinationName?.trim()) {
+      Alert.alert('Missing destination', 'Please go back and select a destination.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const { data: tripRequest, error } = await supabase
+        .from('trip_requests')
+        .insert({
+          user_id: user.id,
+          destination_name: destinationName.trim(),
+          destination_country: destinationCountry?.trim() ?? '',
+          filter_start_date: startDate ? toISODate(startDate) : null,
+          filter_end_date: endDate ? toISODate(endDate) : null,
+          filter_budget_eur: budget,
+          filter_vibe: vibe,
+          filter_pace: pace,
+          activities_enabled: activitiesEnabled,
+          created_from: (source as 'image' | 'tiktok') ?? 'image',
+          status: 'pending_inventory',
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      router.push({
+        pathname: '/(tabs)/(trips)/generating',
+        params: { tripRequestId: tripRequest.id },
+      });
+    } catch (err: unknown) {
+      console.error('[TripFilters] Insert error:', err);
+      Alert.alert('Error', 'Could not create your trip request. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, source, router]);
+
+  const cardBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.88)';
+  const cardBorder = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
+
+  return (
+    <View style={styles.container}>
+      <LinearGradient
+        colors={isDarkMode
+          ? ['#0E0B14', '#12101C', '#170F26']
+          : ['#EBE3FF', '#E2D8FC', '#F0EAFF']}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      />
+      <SafeAreaView style={styles.safeArea}>
+        {/* Header */}
+        <View style={styles.topBar}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <ArrowLeft size={20} color={colors.text} />
+          </TouchableOpacity>
+          <Text style={[styles.topTitle, { color: colors.text }]}>Trip Details</Text>
+          <View style={{ width: 44 }} />
+        </View>
+
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          {/* Destination pill */}
+          <View style={[styles.destinationPill, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.18)' : '#F3F0FF' }]}>
+            <MapPin size={16} color="#6B4EFF" />
+            <Text style={[styles.destinationText, { color: isDarkMode ? '#C4B5FD' : '#6B4EFF' }]}>
+              {destinationName}{destinationCountry ? `, ${destinationCountry}` : ''}
+            </Text>
+          </View>
+
+          {/* Dates */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <Calendar size={18} color="#6B4EFF" />
+              <Text style={[styles.cardTitle, { color: colors.text }]}>When are you going?</Text>
+            </View>
+            <View style={styles.dateRow}>
+              <TouchableOpacity
+                style={[styles.datePill, { backgroundColor: startDate ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF') }]}
+                onPress={() => setShowCalendar(true)}
+              >
+                <Text style={[styles.datePillText, { color: startDate ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.6)' : '#8C829E') }]}>
+                  {formatDate(startDate)}
+                </Text>
+              </TouchableOpacity>
+              <Text style={[styles.dateSep, { color: colors.textMuted }]}>→</Text>
+              <TouchableOpacity
+                style={[styles.datePill, { backgroundColor: endDate ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF') }]}
+                onPress={() => setShowCalendar(true)}
+              >
+                <Text style={[styles.datePillText, { color: endDate ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.6)' : '#8C829E') }]}>
+                  {formatDate(endDate)}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Budget */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <DollarSign size={18} color="#6B4EFF" />
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Total budget (EUR)</Text>
+            </View>
+            <View style={styles.chipRow}>
+              {BUDGET_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.value}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: budget === opt.value
+                        ? '#6B4EFF'
+                        : isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                      borderColor: budget === opt.value ? '#6B4EFF' : 'transparent',
+                    },
+                  ]}
+                  onPress={() => setBudget(opt.value)}
+                >
+                  <Text style={[styles.chipText, { color: budget === opt.value ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.7)' : '#5B47B0') }]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Vibe */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <Zap size={18} color="#6B4EFF" />
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Trip vibe</Text>
+            </View>
+            <View style={styles.chipRow}>
+              {VIBE_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.id}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: vibe === opt.id
+                        ? '#6B4EFF'
+                        : isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                      borderColor: vibe === opt.id ? '#6B4EFF' : 'transparent',
+                    },
+                  ]}
+                  onPress={() => setVibe(opt.id)}
+                >
+                  <Text style={styles.chipEmoji}>{opt.emoji}</Text>
+                  <Text style={[styles.chipText, { color: vibe === opt.id ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.7)' : '#5B47B0') }]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Pace */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardIcon}>⚡</Text>
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Pace</Text>
+            </View>
+            <View style={styles.paceRow}>
+              {PACE_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.id}
+                  style={[
+                    styles.paceCard,
+                    {
+                      backgroundColor: pace === opt.id
+                        ? isDarkMode ? 'rgba(107,78,255,0.22)' : '#EDE8FF'
+                        : isDarkMode ? 'rgba(255,255,255,0.05)' : '#F9F7FF',
+                      borderColor: pace === opt.id ? '#6B4EFF' : 'transparent',
+                      flex: 1,
+                    },
+                  ]}
+                  onPress={() => setPace(opt.id)}
+                >
+                  <Text style={[styles.paceLabel, { color: pace === opt.id ? '#6B4EFF' : colors.text }]}>
+                    {opt.label}
+                  </Text>
+                  <Text style={[styles.paceDesc, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#8C829E' }]}>
+                    {opt.desc}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Activities toggle */}
+          <TouchableOpacity
+            style={[styles.toggleRow, { backgroundColor: cardBg, borderColor: cardBorder }]}
+            onPress={() => setActivitiesEnabled(!activitiesEnabled)}
+            activeOpacity={0.75}
+          >
+            <View style={styles.toggleLeft}>
+              <Text style={styles.toggleEmoji}>🎯</Text>
+              <View>
+                <Text style={[styles.toggleLabel, { color: colors.text }]}>Include activities</Text>
+                <Text style={[styles.toggleDesc, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#8C829E' }]}>
+                  Tours, experiences & things to do
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.toggle, { backgroundColor: activitiesEnabled ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.15)' : '#D4D0E8') }]}>
+              <View style={[styles.toggleThumb, { transform: [{ translateX: activitiesEnabled ? 20 : 2 }] }]} />
+            </View>
+          </TouchableOpacity>
+
+          {/* Submit */}
+          <TouchableOpacity
+            style={[styles.submitButton, isSubmitting && { opacity: 0.7 }]}
+            onPress={handleConfirm}
+            disabled={isSubmitting}
+            activeOpacity={0.85}
+          >
+            {isSubmitting ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Text style={styles.submitText}>Build my trips</Text>
+                <ChevronRight size={20} color="#fff" />
+              </>
+            )}
+          </TouchableOpacity>
+        </ScrollView>
+      </SafeAreaView>
+
+      {showCalendar && (
+        <CalendarPicker
+          startDate={startDate}
+          endDate={endDate}
+          onConfirm={(start: Date, end: Date) => {
+            setStartDate(start);
+            setEndDate(end);
+            setShowCalendar(false);
+          }}
+          onClose={() => setShowCalendar(false)}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  safeArea: { flex: 1 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  topTitle: { fontSize: 17, fontWeight: '700' as const },
+  scroll: { paddingHorizontal: 20, paddingBottom: 60, gap: 14 },
+  destinationPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  destinationText: { fontSize: 15, fontWeight: '600' as const },
+  card: { borderRadius: 18, padding: 18, borderWidth: 1, gap: 14 },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardIcon: { fontSize: 18 },
+  cardTitle: { fontSize: 15, fontWeight: '600' as const },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  datePill: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+  },
+  datePillText: { fontSize: 14, fontWeight: '500' as const },
+  dateSep: { fontSize: 16 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+  },
+  chipEmoji: { fontSize: 14 },
+  chipText: { fontSize: 13, fontWeight: '600' as const },
+  paceRow: { flexDirection: 'row', gap: 8 },
+  paceCard: { borderRadius: 12, padding: 12, borderWidth: 1.5, gap: 2 },
+  paceLabel: { fontSize: 14, fontWeight: '600' as const },
+  paceDesc: { fontSize: 11 },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+  },
+  toggleLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  toggleEmoji: { fontSize: 22 },
+  toggleLabel: { fontSize: 15, fontWeight: '600' as const, marginBottom: 2 },
+  toggleDesc: { fontSize: 12 },
+  toggle: { width: 44, height: 26, borderRadius: 13, justifyContent: 'center' },
+  toggleThumb: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#fff',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  submitButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#6B4EFF',
+    borderRadius: 16,
+    paddingVertical: 18,
+    marginTop: 8,
+    shadowColor: '#6B4EFF',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 14,
+    elevation: 6,
+  },
+  submitText: { fontSize: 16, fontWeight: '700' as const, color: '#fff' },
+});

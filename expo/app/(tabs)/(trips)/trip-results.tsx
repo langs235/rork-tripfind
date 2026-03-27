@@ -1,0 +1,327 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Plane, Hotel, ChevronRight, MapPin, ArrowLeft, Zap, Star, DollarSign } from 'lucide-react-native';
+import { supabase } from '@/lib/supabase';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
+import type { TripBundle } from '@/types/supabase';
+
+const BUNDLE_META: Record<string, { label: string; tagline: string; emoji: string; accentColor: string; badgeBg: string }> = {
+  cheapest: {
+    label: 'Cheapest',
+    tagline: 'Best price, great experience',
+    emoji: '💸',
+    accentColor: '#10B981',
+    badgeBg: '#ECFDF5',
+  },
+  'best-fit': {
+    label: 'Best Fit',
+    tagline: 'Matched to your preferences',
+    emoji: '⭐',
+    accentColor: '#6B4EFF',
+    badgeBg: '#F3F0FF',
+  },
+  'best-value': {
+    label: 'Best Value',
+    tagline: 'Quality meets affordability',
+    emoji: '🏆',
+    accentColor: '#D4810B',
+    badgeBg: '#FDF8EF',
+  },
+};
+
+const ORDER: TripBundle['bundle_type'][] = ['cheapest', 'best-fit', 'best-value'];
+
+export default function TripResultsScreen() {
+  const router = useRouter();
+  const { tripRequestId } = useLocalSearchParams<{ tripRequestId: string }>();
+  const { colors, isDarkMode } = useAppSettings();
+
+  const [bundles, setBundles] = useState<TripBundle[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!tripRequestId) {
+      setError('No trip request ID found.');
+      setLoading(false);
+      return;
+    }
+
+    const fetchBundles = async () => {
+      const { data, error: fetchError } = await supabase
+        .from('trip_bundles')
+        .select('*')
+        .eq('trip_request_id', tripRequestId)
+        .order('created_at', { ascending: true });
+
+      if (fetchError) {
+        setError('Could not load trip options. Please try again.');
+        console.error('[TripResults] Fetch error:', fetchError);
+      } else {
+        // Sort by our preferred order
+        const sorted = [...(data ?? [])].sort((a, b) => {
+          return ORDER.indexOf(a.bundle_type) - ORDER.indexOf(b.bundle_type);
+        });
+        setBundles(sorted);
+      }
+      setLoading(false);
+    };
+
+    void fetchBundles();
+  }, [tripRequestId]);
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.backgroundColor }]}>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.loadingCenter}>
+            <ActivityIndicator size="large" color="#6B4EFF" />
+            <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading your trips…</Text>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
+
+  if (error || bundles.length === 0) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.backgroundColor }]}>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.loadingCenter}>
+            <Text style={[styles.errorTitle, { color: colors.text }]}>No trips found</Text>
+            <Text style={[styles.errorBody, { color: colors.textSecondary }]}>
+              {error || 'No trip options were generated. Please try again.'}
+            </Text>
+            <TouchableOpacity style={styles.retryButton} onPress={() => router.replace('/(tabs)/create')}>
+              <Text style={styles.retryButtonText}>Start over</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <LinearGradient
+        colors={isDarkMode
+          ? ['#0E0B14', '#12101C', '#170F26']
+          : ['#EBE3FF', '#E2D8FC', '#F0EAFF']}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      />
+      <SafeAreaView style={styles.safeArea}>
+        {/* Header */}
+        <View style={styles.topBar}>
+          <TouchableOpacity onPress={() => router.replace('/(tabs)/create')} style={styles.backBtn}>
+            <ArrowLeft size={20} color={colors.text} />
+          </TouchableOpacity>
+          <View style={styles.topCenter}>
+            <Text style={[styles.topTitle, { color: colors.text }]}>Your Trip Options</Text>
+            <Text style={[styles.topSub, { color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#8C829E' }]}>
+              {bundles[0]?.destination_name}, {bundles[0]?.destination_country}
+            </Text>
+          </View>
+          <View style={{ width: 44 }} />
+        </View>
+
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          {bundles.map((bundle) => {
+            const meta = BUNDLE_META[bundle.bundle_type] ?? BUNDLE_META['best-fit'];
+            return (
+              <TouchableOpacity
+                key={bundle.id}
+                style={[
+                  styles.bundleCard,
+                  {
+                    backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#fff',
+                    borderColor: isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)',
+                  },
+                ]}
+                onPress={() =>
+                  router.push({
+                    pathname: '/(tabs)/(trips)/trip-detail-view',
+                    params: { bundleId: bundle.id },
+                  })
+                }
+                activeOpacity={0.8}
+              >
+                {/* Card header */}
+                <View style={styles.cardTopRow}>
+                  <View style={[styles.badge, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : meta.badgeBg }]}>
+                    <Text style={styles.badgeEmoji}>{meta.emoji}</Text>
+                    <Text style={[styles.badgeLabel, { color: meta.accentColor }]}>{meta.label}</Text>
+                  </View>
+                  <Text style={[styles.cardTagline, { color: isDarkMode ? 'rgba(255,255,255,0.55)' : '#8C829E' }]}>
+                    {meta.tagline}
+                  </Text>
+                </View>
+
+                {/* Trip title */}
+                {bundle.trip_title ? (
+                  <Text style={[styles.tripTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                    {bundle.trip_title}
+                  </Text>
+                ) : null}
+
+                {/* Trip summary */}
+                {bundle.trip_summary ? (
+                  <Text style={[styles.tripSummary, { color: isDarkMode ? 'rgba(255,255,255,0.6)' : '#666' }]} numberOfLines={2}>
+                    {bundle.trip_summary}
+                  </Text>
+                ) : null}
+
+                {/* Price */}
+                <View style={[styles.priceRow, { borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F0EEFF' }]}>
+                  <DollarSign size={16} color={meta.accentColor} />
+                  <Text style={[styles.priceTotal, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                    €{bundle.total_price_eur?.toLocaleString()}
+                  </Text>
+                  {bundle.per_person_eur ? (
+                    <Text style={[styles.pricePer, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#8C829E' }]}>
+                      · €{bundle.per_person_eur.toLocaleString()} / person
+                    </Text>
+                  ) : null}
+                </View>
+
+                {/* Transport + Stay */}
+                <View style={styles.detailsGrid}>
+                  {bundle.transport_title ? (
+                    <View style={[styles.detailPill, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F8F6FF' }]}>
+                      <Plane size={13} color={isDarkMode ? 'rgba(255,255,255,0.6)' : '#7C5AE2'} />
+                      <Text style={[styles.detailText, { color: isDarkMode ? 'rgba(255,255,255,0.65)' : '#5B47B0' }]} numberOfLines={1}>
+                        {bundle.transport_title}
+                      </Text>
+                      {bundle.transport_price_eur ? (
+                        <Text style={[styles.detailPrice, { color: meta.accentColor }]}>
+                          €{bundle.transport_price_eur}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  {bundle.stay_title ? (
+                    <View style={[styles.detailPill, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F8F6FF' }]}>
+                      <Hotel size={13} color={isDarkMode ? 'rgba(255,255,255,0.6)' : '#7C5AE2'} />
+                      <Text style={[styles.detailText, { color: isDarkMode ? 'rgba(255,255,255,0.65)' : '#5B47B0' }]} numberOfLines={1}>
+                        {bundle.stay_title}
+                      </Text>
+                      {bundle.stay_price_eur ? (
+                        <Text style={[styles.detailPrice, { color: meta.accentColor }]}>
+                          €{bundle.stay_price_eur}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+
+                {/* CTA */}
+                <View style={[styles.cardCta, { borderColor: meta.accentColor }]}>
+                  <Text style={[styles.ctaText, { color: meta.accentColor }]}>View full itinerary</Text>
+                  <ChevronRight size={16} color={meta.accentColor} />
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  safeArea: { flex: 1 },
+  loadingCenter: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 40 },
+  loadingText: { fontSize: 15 },
+  errorTitle: { fontSize: 20, fontWeight: '700' as const, textAlign: 'center' },
+  errorBody: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  retryButton: { backgroundColor: '#6B4EFF', paddingHorizontal: 28, paddingVertical: 13, borderRadius: 12, marginTop: 8 },
+  retryButtonText: { color: '#fff', fontSize: 15, fontWeight: '600' as const },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  topCenter: { alignItems: 'center' },
+  topTitle: { fontSize: 17, fontWeight: '700' as const },
+  topSub: { fontSize: 12, marginTop: 2 },
+  scroll: { paddingHorizontal: 18, paddingBottom: 60, gap: 16, paddingTop: 8 },
+  bundleCard: {
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    gap: 12,
+    shadowColor: '#6B4EFF',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
+  },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  badgeEmoji: { fontSize: 14 },
+  badgeLabel: { fontSize: 13, fontWeight: '700' as const },
+  cardTagline: { fontSize: 12 },
+  tripTitle: { fontSize: 19, fontWeight: '700' as const, letterSpacing: -0.3 },
+  tripSummary: { fontSize: 13, lineHeight: 19 },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+  },
+  priceTotal: { fontSize: 22, fontWeight: '800' as const },
+  pricePer: { fontSize: 13 },
+  detailsGrid: { gap: 8 },
+  detailPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  detailText: { flex: 1, fontSize: 13 },
+  detailPrice: { fontSize: 13, fontWeight: '600' as const },
+  cardCta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    marginTop: 4,
+  },
+  ctaText: { fontSize: 14, fontWeight: '600' as const },
+});

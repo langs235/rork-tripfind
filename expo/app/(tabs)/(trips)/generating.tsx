@@ -1,0 +1,280 @@
+import React, { useEffect, useRef, useCallback, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Animated,
+  TouchableOpacity,
+  Easing,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Sparkles, AlertCircle } from 'lucide-react-native';
+import { supabase } from '@/lib/supabase';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
+
+const POLL_INTERVAL_MS = 3000;
+const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes
+
+const STEPS = [
+  'Searching for flights...',
+  'Finding hotels...',
+  'Selecting activities...',
+  'Scoring 27 combinations...',
+  'Writing your itinerary...',
+  'Almost ready...',
+];
+
+export default function GeneratingScreen() {
+  const router = useRouter();
+  const { tripRequestId } = useLocalSearchParams<{ tripRequestId: string }>();
+  const { colors, isDarkMode } = useAppSettings();
+
+  const [stepIndex, setStepIndex] = useState(0);
+  const [timedOut, setTimedOut] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  const spinAnim = useRef(new Animated.Value(0)).current;
+  const pulseAnim = useRef(new Animated.Value(0.92)).current;
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.timing(spinAnim, {
+        toValue: 1,
+        duration: 2400,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      })
+    ).start();
+
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, { toValue: 1.12, duration: 1000, useNativeDriver: true }),
+        Animated.timing(pulseAnim, { toValue: 0.92, duration: 1000, useNativeDriver: true }),
+      ])
+    ).start();
+
+    stepTimerRef.current = setInterval(() => {
+      setStepIndex((prev) => Math.min(prev + 1, STEPS.length - 1));
+    }, 8000);
+
+    return () => {
+      if (stepTimerRef.current) clearInterval(stepTimerRef.current);
+    };
+  }, [spinAnim, pulseAnim]);
+
+  const stopPolling = useCallback(() => {
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    if (stepTimerRef.current) clearInterval(stepTimerRef.current);
+  }, []);
+
+  const poll = useCallback(async () => {
+    if (!tripRequestId) return;
+
+    try {
+      const { data, error } = await supabase
+        .from('trip_requests')
+        .select('status')
+        .eq('id', tripRequestId)
+        .single();
+
+      if (error) {
+        console.error('[Generating] Poll error:', error);
+        return;
+      }
+
+      if (data.status === 'failed') {
+        stopPolling();
+        setErrorMessage('Trip generation failed. Please try again.');
+        return;
+      }
+
+      if (data.status === 'completed') {
+        stopPolling();
+        router.replace({
+          pathname: '/(tabs)/(trips)/trip-results',
+          params: { tripRequestId },
+        });
+      }
+    } catch (err) {
+      console.error('[Generating] Unexpected error:', err);
+    }
+  }, [tripRequestId, router, stopPolling]);
+
+  useEffect(() => {
+    if (!tripRequestId) {
+      setErrorMessage('No trip request ID provided.');
+      return;
+    }
+
+    void poll();
+    intervalRef.current = setInterval(() => void poll(), POLL_INTERVAL_MS);
+
+    timeoutRef.current = setTimeout(() => {
+      stopPolling();
+      setTimedOut(true);
+    }, TIMEOUT_MS);
+
+    return () => stopPolling();
+  }, [tripRequestId, poll, stopPolling]);
+
+  const spin = spinAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+
+  if (timedOut || errorMessage) {
+    return (
+      <View style={[styles.container, { backgroundColor: colors.backgroundColor }]}>
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.errorCenter}>
+            <AlertCircle size={52} color="#E8475F" />
+            <Text style={[styles.errorTitle, { color: colors.text }]}>
+              {timedOut ? 'Generation timed out' : 'Something went wrong'}
+            </Text>
+            <Text style={[styles.errorBody, { color: colors.textSecondary }]}>
+              {timedOut
+                ? 'The AI took too long. Please try again.'
+                : errorMessage}
+            </Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={() => router.replace('/(tabs)/create')}
+            >
+              <Text style={styles.retryButtonText}>Start over</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <LinearGradient
+        colors={isDarkMode
+          ? ['#0E0B14', '#12101C', '#1A0D2E']
+          : ['#EBE3FF', '#E2D8FC', '#F0EAFF']}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      />
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.center}>
+          {/* Outer spinning ring */}
+          <Animated.View style={[styles.outerRing, { transform: [{ rotate: spin }] }]}>
+            <View style={styles.outerRingInner} />
+          </Animated.View>
+
+          {/* Inner pulsing icon */}
+          <Animated.View style={[styles.iconCircle, { transform: [{ scale: pulseAnim }] }]}>
+            <Sparkles size={40} color="#6B4EFF" strokeWidth={1.8} />
+          </Animated.View>
+
+          <Text style={[styles.headline, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+            Building your trips
+          </Text>
+          <Text style={[styles.stepLabel, { color: isDarkMode ? 'rgba(255,255,255,0.55)' : '#8C829E' }]}>
+            {STEPS[stepIndex]}
+          </Text>
+
+          {/* Three dots / bundle previews */}
+          <View style={styles.dotRow}>
+            {['Cheapest', 'Best fit', 'Best value'].map((label, i) => (
+              <View key={i} style={styles.dotItem}>
+                <Animated.View
+                  style={[
+                    styles.dot,
+                    {
+                      backgroundColor: '#6B4EFF',
+                      opacity: stepIndex >= i * 2 ? 1 : 0.25,
+                    },
+                  ]}
+                />
+                <Text style={[styles.dotLabel, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#B5ADC4' }]}>
+                  {label}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          <Text style={[styles.hint, { color: isDarkMode ? 'rgba(255,255,255,0.3)' : '#C4BBC8' }]}>
+            Takes up to 2 minutes
+          </Text>
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  safeArea: { flex: 1 },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+    gap: 14,
+  },
+  outerRing: {
+    position: 'absolute',
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    borderTopColor: '#6B4EFF',
+    borderRightColor: '#E8475F',
+    top: '25%',
+    marginTop: -80,
+  },
+  outerRingInner: {
+    position: 'absolute',
+    inset: 6,
+    borderRadius: 74,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+    borderBottomColor: 'rgba(107,78,255,0.3)',
+  },
+  iconCircle: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: '#fff',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#6B4EFF',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10,
+    marginBottom: 8,
+  },
+  headline: { fontSize: 26, fontWeight: '700' as const, letterSpacing: -0.5, textAlign: 'center' },
+  stepLabel: { fontSize: 15, textAlign: 'center' },
+  dotRow: { flexDirection: 'row', gap: 32, marginTop: 16 },
+  dotItem: { alignItems: 'center', gap: 8 },
+  dot: { width: 12, height: 12, borderRadius: 6 },
+  dotLabel: { fontSize: 11, fontWeight: '500' as const },
+  hint: { fontSize: 13, textAlign: 'center', marginTop: 8 },
+  errorCenter: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+    gap: 16,
+  },
+  errorTitle: { fontSize: 22, fontWeight: '700' as const, textAlign: 'center' },
+  errorBody: { fontSize: 15, textAlign: 'center', lineHeight: 22 },
+  retryButton: {
+    marginTop: 8,
+    backgroundColor: '#6B4EFF',
+    paddingHorizontal: 32,
+    paddingVertical: 14,
+    borderRadius: 12,
+  },
+  retryButtonText: { color: '#fff', fontSize: 15, fontWeight: '600' as const },
+});

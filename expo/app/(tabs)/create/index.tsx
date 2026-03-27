@@ -11,14 +11,17 @@ import {
   Alert,
   KeyboardAvoidingView,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Link2, ImagePlus, Sparkles, Compass, Heart, X, ChevronRight } from 'lucide-react-native';
+import { Link2, ImagePlus, Sparkles, X, ChevronRight } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/lib/supabase';
 
 const VIBE_SUGGESTIONS = [
   'Luxury island with caves and turquoise water',
@@ -32,6 +35,7 @@ const VIBE_SUGGESTIONS = [
 export default function CreateScreen() {
   const router = useRouter();
   const { colors, isDarkMode } = useAppSettings();
+  const { user } = useAuth();
 
   const headlineOpacity = useRef(new Animated.Value(0)).current;
   const headlineTranslate = useRef(new Animated.Value(14)).current;
@@ -48,56 +52,118 @@ export default function CreateScreen() {
   const [linkInput, setLinkInput] = useState('');
   const [showVibeModal, setShowVibeModal] = useState(false);
   const [vibeInput, setVibeInput] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     Animated.sequence([
       Animated.parallel([
-        Animated.timing(headlineOpacity, {
-          toValue: 1,
-          duration: 500,
-          useNativeDriver: true,
-        }),
-        Animated.timing(headlineTranslate, {
-          toValue: 0,
-          duration: 500,
-          useNativeDriver: true,
-        }),
+        Animated.timing(headlineOpacity, { toValue: 1, duration: 500, useNativeDriver: true }),
+        Animated.timing(headlineTranslate, { toValue: 0, duration: 500, useNativeDriver: true }),
       ]),
-      Animated.timing(subtitleOpacity, {
-        toValue: 1,
-        duration: 350,
-        useNativeDriver: true,
-      }),
+      Animated.timing(subtitleOpacity, { toValue: 1, duration: 350, useNativeDriver: true }),
       Animated.stagger(
         90,
         cardAnimations.map((anim) =>
           Animated.parallel([
-            Animated.timing(anim.opacity, {
-              toValue: 1,
-              duration: 300,
-              useNativeDriver: true,
-            }),
-            Animated.timing(anim.translate, {
-              toValue: 0,
-              duration: 300,
-              useNativeDriver: true,
-            }),
+            Animated.timing(anim.opacity, { toValue: 1, duration: 300, useNativeDriver: true }),
+            Animated.timing(anim.translate, { toValue: 0, duration: 300, useNativeDriver: true }),
           ])
         )
       ),
-      Animated.timing(footerOpacity, {
-        toValue: 1,
-        duration: 350,
-        useNativeDriver: true,
-      }),
+      Animated.timing(footerOpacity, { toValue: 1, duration: 350, useNativeDriver: true }),
     ]).start();
   }, [headlineOpacity, headlineTranslate, subtitleOpacity, cardAnimations, footerOpacity]);
 
-  const handlePasteLink = useCallback(() => {
-    console.log('Create: opening link input modal');
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  // Upload photo to Supabase Storage and insert media_inputs row
+  const uploadPhotoAndDetect = useCallback(async (uri: string) => {
+    if (!user) {
+      Alert.alert('Not signed in', 'Please sign in to continue.');
+      return;
     }
+
+    setIsUploading(true);
+    try {
+      // Fetch the image as a blob
+      const response = await fetch(uri);
+      const blob = await response.blob();
+      const ext = uri.split('.').pop()?.toLowerCase() ?? 'jpg';
+      const fileName = `${user.id}/${Date.now()}.${ext}`;
+
+      // Upload to Supabase Storage bucket "media"
+      const { error: uploadError } = await supabase.storage
+        .from('media')
+        .upload(fileName, blob, { contentType: `image/${ext}` });
+
+      if (uploadError) throw uploadError;
+
+      // Get public URL
+      const { data: urlData } = supabase.storage.from('media').getPublicUrl(fileName);
+
+      // Insert row into media_inputs
+      const { data: mediaRow, error: insertError } = await supabase
+        .from('media_inputs')
+        .insert({
+          user_id: user.id,
+          type: 'image',
+          source_url: urlData.publicUrl,
+          storage_path: fileName,
+          processing_status: 'pending',
+        })
+        .select()
+        .single();
+
+      if (insertError) throw insertError;
+
+      // Navigate to detecting screen
+      router.push({
+        pathname: '/(tabs)/(trips)/detecting',
+        params: { mediaId: mediaRow.id },
+      });
+    } catch (err: unknown) {
+      console.error('[Create] Upload error:', err);
+      Alert.alert('Upload failed', 'Could not upload the photo. Please try again.');
+    } finally {
+      setIsUploading(false);
+    }
+  }, [user, router]);
+
+  // Insert TikTok/link row into media_inputs
+  const submitLinkAndDetect = useCallback(async (link: string) => {
+    if (!user) {
+      Alert.alert('Not signed in', 'Please sign in to continue.');
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const { data: mediaRow, error: insertError } = await supabase
+        .from('media_inputs')
+        .insert({
+          user_id: user.id,
+          type: 'tiktok',
+          source_url: link,
+          storage_path: null,
+          processing_status: 'pending',
+        })
+        .select()
+        .single();
+
+      if (insertError) throw insertError;
+
+      router.push({
+        pathname: '/(tabs)/(trips)/detecting',
+        params: { mediaId: mediaRow.id },
+      });
+    } catch (err: unknown) {
+      console.error('[Create] Link insert error:', err);
+      Alert.alert('Error', 'Could not submit the link. Please try again.');
+    } finally {
+      setIsUploading(false);
+    }
+  }, [user, router]);
+
+  const handlePasteLink = useCallback(() => {
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setLinkInput('');
     setShowLinkModal(true);
   }, []);
@@ -108,23 +174,14 @@ export default function CreateScreen() {
       Alert.alert('Missing link', 'Please enter a URL to continue.');
       return;
     }
-    console.log('Create: link submitted:', trimmed);
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    }
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setShowLinkModal(false);
     setLinkInput('');
-    router.push({
-      pathname: '/(tabs)/(trips)/create-trip',
-      params: { prefill: trimmed, source: 'link' },
-    });
-  }, [linkInput, router]);
+    void submitLinkAndDetect(trimmed);
+  }, [linkInput, submitLinkAndDetect]);
 
   const handleUploadPhoto = useCallback(async () => {
-    console.log('Create: opening image picker');
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -132,23 +189,16 @@ export default function CreateScreen() {
       });
       if (!result.canceled && result.assets.length > 0) {
         const uri = result.assets[0].uri;
-        console.log('Create: photo selected:', uri);
-        router.push({
-          pathname: '/(tabs)/(trips)/create-trip',
-          params: { prefill: uri, source: 'photo' },
-        });
+        await uploadPhotoAndDetect(uri);
       }
     } catch (err) {
-      console.error('Create: image picker error:', err);
+      console.error('[Create] Image picker error:', err);
       Alert.alert('Error', 'Could not open gallery. Please try again.');
     }
-  }, [router]);
+  }, [uploadPhotoAndDetect]);
 
   const handleDescribeVibe = useCallback(() => {
-    console.log('Create: opening vibe input');
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setVibeInput('');
     setShowVibeModal(true);
   }, []);
@@ -159,35 +209,20 @@ export default function CreateScreen() {
       Alert.alert('Missing description', 'Please describe a vibe or destination.');
       return;
     }
-    console.log('Create: vibe submitted:', trimmed);
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    }
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setShowVibeModal(false);
     setVibeInput('');
+    // For vibe input, navigate directly to trip filters since there's no image to detect
     router.push({
-      pathname: '/(tabs)/(trips)/create-trip',
-      params: { prefill: trimmed, source: 'vibe' },
+      pathname: '/(tabs)/(trips)/trip-filters',
+      params: { destinationName: trimmed, destinationCountry: '', source: 'vibe' },
     });
   }, [vibeInput, router]);
 
   const handleVibeSuggestion = useCallback((suggestion: string) => {
-    console.log('Create: vibe suggestion tapped:', suggestion);
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setVibeInput(suggestion);
   }, []);
-
-  const handleDiscover = useCallback(() => {
-    console.log('Navigate to Discover');
-    router.push('/(tabs)/discover');
-  }, [router]);
-
-  const handleSwipeMode = useCallback(() => {
-    console.log('Navigate to Swipe Mode');
-    router.push('/(tabs)/discover/swipe-mode');
-  }, [router]);
 
   const ACTION_ITEMS = [
     {
@@ -230,6 +265,17 @@ export default function CreateScreen() {
         start={{ x: 0.2, y: 0 }}
         end={{ x: 0.8, y: 1 }}
       />
+
+      {/* Upload overlay */}
+      {isUploading && (
+        <View style={styles.uploadOverlay}>
+          <View style={styles.uploadCard}>
+            <ActivityIndicator size="large" color="#6B4EFF" />
+            <Text style={styles.uploadText}>Uploading...</Text>
+          </View>
+        </View>
+      )}
+
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -237,19 +283,9 @@ export default function CreateScreen() {
           bounces={false}
         >
           <View style={styles.content}>
-            <Animated.View
-              style={[
-                styles.brandContainer,
-                { opacity: headlineOpacity },
-              ]}
-            >
+            <Animated.View style={[styles.brandContainer, { opacity: headlineOpacity }]}>
               <Sparkles size={13} color={isDarkMode ? colors.primary : '#7C5AE2'} strokeWidth={2} />
-              <Text
-                style={[
-                  styles.brand,
-                  { color: isDarkMode ? colors.primary : '#7C5AE2' },
-                ]}
-              >
+              <Text style={[styles.brand, { color: isDarkMode ? colors.primary : '#7C5AE2' }]}>
                 TripFind
               </Text>
             </Animated.View>
@@ -259,10 +295,7 @@ export default function CreateScreen() {
                 style={[
                   styles.headline,
                   { color: colors.text },
-                  {
-                    opacity: headlineOpacity,
-                    transform: [{ translateY: headlineTranslate }],
-                  },
+                  { opacity: headlineOpacity, transform: [{ translateY: headlineTranslate }] },
                 ]}
               >
                 Turn inspiration{'\n'}into a trip
@@ -285,10 +318,7 @@ export default function CreateScreen() {
                 return (
                   <Animated.View
                     key={item.id}
-                    style={{
-                      opacity: anim.opacity,
-                      transform: [{ translateY: anim.translate }],
-                    }}
+                    style={{ opacity: anim.opacity, transform: [{ translateY: anim.translate }] }}
                   >
                     <TouchableOpacity
                       style={[
@@ -296,32 +326,20 @@ export default function CreateScreen() {
                         {
                           backgroundColor: isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.82)',
                           borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(124,90,226,0.08)',
+                          opacity: isUploading ? 0.5 : 1,
                         },
                       ]}
                       activeOpacity={0.7}
                       onPress={item.onPress}
+                      disabled={isUploading}
                       testID={`create-action-${item.id}`}
                     >
-                      <View
-                        style={[
-                          styles.actionIconWrap,
-                          { backgroundColor: item.iconBg },
-                        ]}
-                      >
+                      <View style={[styles.actionIconWrap, { backgroundColor: item.iconBg }]}>
                         <IconComp size={20} color={item.accentColor} strokeWidth={2} />
                       </View>
                       <View style={styles.actionText}>
-                        <Text
-                          style={[styles.actionLabel, { color: colors.text }]}
-                        >
-                          {item.label}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.actionSubtitle,
-                            { color: isDarkMode ? colors.textMuted : '#8C829E' },
-                          ]}
-                        >
+                        <Text style={[styles.actionLabel, { color: colors.text }]}>{item.label}</Text>
+                        <Text style={[styles.actionSubtitle, { color: isDarkMode ? colors.textMuted : '#8C829E' }]}>
                           {item.subtitle}
                         </Text>
                       </View>
@@ -333,64 +351,31 @@ export default function CreateScreen() {
             </View>
 
             <Animated.View style={[styles.footerLinks, { opacity: footerOpacity }]}>
-              <TouchableOpacity
-                style={styles.footerButton}
-                onPress={handleDiscover}
-                activeOpacity={0.6}
-                testID="create-discover-link"
-              >
-                <Compass size={14} color={isDarkMode ? colors.textMuted : '#9B91AC'} strokeWidth={1.8} />
-                <Text style={[styles.footerText, { color: isDarkMode ? colors.textMuted : '#9B91AC' }]}>
-                  Need inspiration?{' '}
-                  <Text style={[styles.footerLink, { color: isDarkMode ? colors.primary : '#7C5AE2' }]}>
-                    Discover
-                  </Text>
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.footerButton}
-                onPress={handleSwipeMode}
-                activeOpacity={0.6}
-                testID="create-swipe-link"
-              >
-                <Heart size={12} color={isDarkMode ? colors.textMuted : '#9B91AC'} strokeWidth={1.8} />
-                <Text style={[styles.footerText, { color: isDarkMode ? colors.textMuted : '#9B91AC' }]}>
-                  Try{' '}
-                  <Text style={[styles.footerLink, { color: isDarkMode ? colors.primary : '#7C5AE2' }]}>
-                    Swipe Mode
-                  </Text>
-                </Text>
-              </TouchableOpacity>
+              <Text style={[styles.footerHint, { color: isDarkMode ? colors.textMuted : '#9B91AC' }]}>
+                AI detects your destination and builds a full trip in minutes.
+              </Text>
             </Animated.View>
           </View>
         </ScrollView>
       </SafeAreaView>
 
-      <Modal
-        visible={showLinkModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowLinkModal(false)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <TouchableOpacity
-            style={styles.modalBackdrop}
-            activeOpacity={1}
-            onPress={() => setShowLinkModal(false)}
-          />
+      {/* Link Modal */}
+      <Modal visible={showLinkModal} transparent animationType="slide" onRequestClose={() => setShowLinkModal(false)}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setShowLinkModal(false)} />
           <View style={[styles.modalSheet, { backgroundColor: isDarkMode ? colors.surface : '#fff' }]}>
             <View style={styles.modalHandle} />
             <View style={styles.modalHeaderRow}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Paste Reel / Link</Text>
-              <TouchableOpacity onPress={() => setShowLinkModal(false)} style={[styles.modalClose, { backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F3F4F6' }]}>
+              <TouchableOpacity
+                onPress={() => setShowLinkModal(false)}
+                style={[styles.modalClose, { backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F3F4F6' }]}
+              >
                 <X size={20} color={colors.textTertiary} />
               </TouchableOpacity>
             </View>
             <Text style={[styles.modalHint, { color: colors.textTertiary }]}>
-              Paste a link from Instagram, TikTok, YouTube, or any travel URL.
+              Paste a TikTok or Instagram link. AI will detect the destination.
             </Text>
             <TextInput
               style={[
@@ -401,7 +386,7 @@ export default function CreateScreen() {
                   borderColor: isDarkMode ? colors.border : '#E5E7EB',
                 },
               ]}
-              placeholder="https://instagram.com/reel/..."
+              placeholder="https://tiktok.com/@..."
               placeholderTextColor={colors.textMuted}
               value={linkInput}
               onChangeText={setLinkInput}
@@ -412,41 +397,30 @@ export default function CreateScreen() {
               testID="link-input"
             />
             <TouchableOpacity
-              style={[
-                styles.modalSubmitButton,
-                !linkInput.trim() && styles.modalSubmitDisabled,
-              ]}
+              style={[styles.modalSubmitButton, !linkInput.trim() && styles.modalSubmitDisabled]}
               onPress={handleLinkSubmit}
               activeOpacity={linkInput.trim() ? 0.8 : 1}
               testID="link-submit"
             >
-              <Text style={styles.modalSubmitText}>Continue</Text>
+              <Text style={styles.modalSubmitText}>Detect Location</Text>
               <ChevronRight size={18} color="#fff" />
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
       </Modal>
 
-      <Modal
-        visible={showVibeModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowVibeModal(false)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <TouchableOpacity
-            style={styles.modalBackdrop}
-            activeOpacity={1}
-            onPress={() => setShowVibeModal(false)}
-          />
+      {/* Vibe Modal */}
+      <Modal visible={showVibeModal} transparent animationType="slide" onRequestClose={() => setShowVibeModal(false)}>
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setShowVibeModal(false)} />
           <View style={[styles.modalSheet, { backgroundColor: isDarkMode ? colors.surface : '#fff' }]}>
             <View style={styles.modalHandle} />
             <View style={styles.modalHeaderRow}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Describe a Vibe</Text>
-              <TouchableOpacity onPress={() => setShowVibeModal(false)} style={[styles.modalClose, { backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F3F4F6' }]}>
+              <TouchableOpacity
+                onPress={() => setShowVibeModal(false)}
+                style={[styles.modalClose, { backgroundColor: isDarkMode ? colors.backgroundSecondary : '#F3F4F6' }]}
+              >
                 <X size={20} color={colors.textTertiary} />
               </TouchableOpacity>
             </View>
@@ -473,9 +447,7 @@ export default function CreateScreen() {
               testID="vibe-input"
             />
             <View style={styles.suggestionsSection}>
-              <Text style={[styles.suggestionsLabel, { color: colors.textTertiary }]}>
-                Try one of these:
-              </Text>
+              <Text style={[styles.suggestionsLabel, { color: colors.textTertiary }]}>Try one of these:</Text>
               <View style={styles.suggestionsGrid}>
                 {VIBE_SUGGESTIONS.map((s, i) => (
                   <TouchableOpacity
@@ -493,7 +465,6 @@ export default function CreateScreen() {
                     ]}
                     onPress={() => handleVibeSuggestion(s)}
                     activeOpacity={0.7}
-                    testID={`vibe-suggestion-${i}`}
                   >
                     <Text
                       style={[
@@ -509,16 +480,13 @@ export default function CreateScreen() {
               </View>
             </View>
             <TouchableOpacity
-              style={[
-                styles.modalSubmitButton,
-                !vibeInput.trim() && styles.modalSubmitDisabled,
-              ]}
+              style={[styles.modalSubmitButton, !vibeInput.trim() && styles.modalSubmitDisabled]}
               onPress={handleVibeSubmit}
               activeOpacity={vibeInput.trim() ? 0.8 : 1}
               testID="vibe-submit"
             >
               <Sparkles size={18} color="#fff" />
-              <Text style={styles.modalSubmitText}>See what AI finds</Text>
+              <Text style={styles.modalSubmitText}>Plan This Trip</Text>
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
@@ -528,51 +496,16 @@ export default function CreateScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  content: {
-    paddingHorizontal: 28,
-    paddingVertical: 20,
-  },
-  brandContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 32,
-  },
-  brand: {
-    fontSize: 11,
-    fontWeight: '700' as const,
-    letterSpacing: 3.5,
-    textTransform: 'uppercase' as const,
-  },
-  headlineBlock: {
-    marginBottom: 56,
-  },
-  headline: {
-    fontSize: 36,
-    fontWeight: '800' as const,
-    letterSpacing: -1,
-    lineHeight: 42,
-  },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 23,
-    marginTop: 14,
-    fontWeight: '400' as const,
-    letterSpacing: 0.15,
-  },
-  actions: {
-    gap: 10,
-  },
+  container: { flex: 1 },
+  safeArea: { flex: 1 },
+  scrollContent: { flexGrow: 1, justifyContent: 'center' },
+  content: { paddingHorizontal: 28, paddingVertical: 20 },
+  brandContainer: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 32 },
+  brand: { fontSize: 11, fontWeight: '700' as const, letterSpacing: 3.5, textTransform: 'uppercase' as const },
+  headlineBlock: { marginBottom: 56 },
+  headline: { fontSize: 36, fontWeight: '800' as const, letterSpacing: -1, lineHeight: 42 },
+  subtitle: { fontSize: 15, lineHeight: 23, marginTop: 14, fontWeight: '400' as const, letterSpacing: 0.15 },
+  actions: { gap: 10 },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -582,55 +515,34 @@ const styles = StyleSheet.create({
     gap: 14,
     borderWidth: 1,
   },
-  actionIconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
+  actionIconWrap: { width: 42, height: 42, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
+  actionText: { flex: 1 },
+  actionLabel: { fontSize: 16, fontWeight: '600' as const, marginBottom: 2, letterSpacing: -0.2 },
+  actionSubtitle: { fontSize: 12, fontWeight: '400' as const, letterSpacing: 0.05 },
+  footerLinks: { alignItems: 'center', marginTop: 52 },
+  footerHint: { fontSize: 13, textAlign: 'center', lineHeight: 20 },
+  uploadOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    zIndex: 50,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  actionText: {
-    flex: 1,
-  },
-  actionLabel: {
-    fontSize: 16,
-    fontWeight: '600' as const,
-    marginBottom: 2,
-    letterSpacing: -0.2,
-  },
-  actionSubtitle: {
-    fontSize: 12,
-    fontWeight: '400' as const,
-    letterSpacing: 0.05,
-  },
-  footerLinks: {
+  uploadCard: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 32,
     alignItems: 'center',
-    marginTop: 52,
-    gap: 12,
+    gap: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    elevation: 8,
   },
-  footerButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-  },
-  footerText: {
-    fontSize: 13,
-    fontWeight: '400' as const,
-    letterSpacing: 0.1,
-  },
-  footerLink: {
-    fontWeight: '600' as const,
-  },
-  modalOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
+  uploadText: { fontSize: 15, fontWeight: '600' as const, color: '#1A1A1A' },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
+  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
   modalSheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -647,29 +559,10 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     marginBottom: 16,
   },
-  modalHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  modalTitle: {
-    fontSize: 20,
-    fontWeight: '700' as const,
-    letterSpacing: -0.4,
-  },
-  modalClose: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalHint: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 16,
-  },
+  modalHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  modalTitle: { fontSize: 20, fontWeight: '700' as const, letterSpacing: -0.4 },
+  modalClose: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  modalHint: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
   modalInput: {
     borderRadius: 14,
     paddingHorizontal: 16,
@@ -690,9 +583,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     letterSpacing: 0.1,
   },
-  suggestionsSection: {
-    marginBottom: 16,
-  },
+  suggestionsSection: { marginBottom: 16 },
   suggestionsLabel: {
     fontSize: 12,
     fontWeight: '600' as const,
@@ -700,21 +591,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 10,
   },
-  suggestionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  suggestionChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  suggestionText: {
-    fontSize: 13,
-    fontWeight: '500' as const,
-  },
+  suggestionsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  suggestionChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
+  suggestionText: { fontSize: 13, fontWeight: '500' as const },
   modalSubmitButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -729,12 +608,6 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 4,
   },
-  modalSubmitDisabled: {
-    opacity: 0.45,
-  },
-  modalSubmitText: {
-    fontSize: 16,
-    fontWeight: '600' as const,
-    color: '#fff',
-  },
+  modalSubmitDisabled: { opacity: 0.45 },
+  modalSubmitText: { fontSize: 16, fontWeight: '600' as const, color: '#fff' },
 });
