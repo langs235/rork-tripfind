@@ -15,14 +15,14 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.rork.tripfind-app-yquichh"
+      "bundleIdentifier": "app.tripfind-app-yquichh"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "app.rork.tripfind_app_yquichh"
+      "package": "app.tripfind_app_yquichh"
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
