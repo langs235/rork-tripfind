@@ -18,6 +18,7 @@ import { useRouter } from 'expo-router';
 import { Link2, ImagePlus, Sparkles, X, ChevronRight } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -83,16 +84,20 @@ export default function CreateScreen() {
 
     setIsUploading(true);
     try {
-      // Fetch the image as a blob
-      const response = await fetch(uri);
+      // Convert to JPEG (handles HEIC and any other format from iOS)
+      const manipulated = await ImageManipulator.manipulateAsync(
+        uri,
+        [],
+        { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG }
+      );
+      const response = await fetch(manipulated.uri);
       const blob = await response.blob();
-      const ext = uri.split('.').pop()?.toLowerCase() ?? 'jpg';
-      const fileName = `${user.id}/${Date.now()}.${ext}`;
+      const fileName = `${user.id}/${Date.now()}.jpg`;
 
       // Upload to Supabase Storage bucket "media"
       const { error: uploadError } = await supabase.storage
         .from('media')
-        .upload(fileName, blob, { contentType: `image/${ext}` });
+        .upload(fileName, blob, { contentType: 'image/jpeg' });
 
       if (uploadError) throw uploadError;
 
