@@ -7,7 +7,6 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -61,12 +60,15 @@ export default function TripFiltersScreen() {
 
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
-  const [showCalendar, setShowCalendar] = useState(false);
+  // 'start' | 'end' | null — which calendar is open
+  const [calendarMode, setCalendarMode] = useState<'start' | 'end' | null>(null);
   const [budget, setBudget] = useState<number>(1500);
   const [vibe, setVibe] = useState<Vibe>('relaxation');
   const [pace, setPace] = useState<Pace>('balanced');
   const [activitiesEnabled, setActivitiesEnabled] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const today = new Date();
 
   const formatDate = (d: Date | null) =>
     d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Select';
@@ -157,19 +159,29 @@ export default function TripFiltersScreen() {
             </View>
             <View style={styles.dateRow}>
               <TouchableOpacity
-                style={[styles.datePill, { backgroundColor: startDate ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF') }]}
-                onPress={() => setShowCalendar(true)}
+                style={[styles.datePill, {
+                  backgroundColor: startDate ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF'),
+                }]}
+                onPress={() => setCalendarMode('start')}
               >
-                <Text style={[styles.datePillText, { color: startDate ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.6)' : '#8C829E') }]}>
+                <Text style={[styles.datePillLabel, { color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#8C829E' }]}>
+                  Depart
+                </Text>
+                <Text style={[styles.datePillText, { color: startDate ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.6)' : '#5B47B0') }]}>
                   {formatDate(startDate)}
                 </Text>
               </TouchableOpacity>
               <Text style={[styles.dateSep, { color: colors.textMuted }]}>→</Text>
               <TouchableOpacity
-                style={[styles.datePill, { backgroundColor: endDate ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF') }]}
-                onPress={() => setShowCalendar(true)}
+                style={[styles.datePill, {
+                  backgroundColor: endDate ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF'),
+                }]}
+                onPress={() => setCalendarMode('end')}
               >
-                <Text style={[styles.datePillText, { color: endDate ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.6)' : '#8C829E') }]}>
+                <Text style={[styles.datePillLabel, { color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#8C829E' }]}>
+                  Return
+                </Text>
+                <Text style={[styles.datePillText, { color: endDate ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.6)' : '#5B47B0') }]}>
                   {formatDate(endDate)}
                 </Text>
               </TouchableOpacity>
@@ -189,9 +201,7 @@ export default function TripFiltersScreen() {
                   style={[
                     styles.chip,
                     {
-                      backgroundColor: budget === opt.value
-                        ? '#6B4EFF'
-                        : isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                      backgroundColor: budget === opt.value ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF'),
                       borderColor: budget === opt.value ? '#6B4EFF' : 'transparent',
                     },
                   ]}
@@ -218,9 +228,7 @@ export default function TripFiltersScreen() {
                   style={[
                     styles.chip,
                     {
-                      backgroundColor: vibe === opt.id
-                        ? '#6B4EFF'
-                        : isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                      backgroundColor: vibe === opt.id ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF'),
                       borderColor: vibe === opt.id ? '#6B4EFF' : 'transparent',
                     },
                   ]}
@@ -249,8 +257,8 @@ export default function TripFiltersScreen() {
                     styles.paceCard,
                     {
                       backgroundColor: pace === opt.id
-                        ? isDarkMode ? 'rgba(107,78,255,0.22)' : '#EDE8FF'
-                        : isDarkMode ? 'rgba(255,255,255,0.05)' : '#F9F7FF',
+                        ? (isDarkMode ? 'rgba(107,78,255,0.22)' : '#EDE8FF')
+                        : (isDarkMode ? 'rgba(255,255,255,0.05)' : '#F9F7FF'),
                       borderColor: pace === opt.id ? '#6B4EFF' : 'transparent',
                       flex: 1,
                     },
@@ -307,18 +315,36 @@ export default function TripFiltersScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      {showCalendar && (
-        <CalendarPicker
-          startDate={startDate}
-          endDate={endDate}
-          onConfirm={(start: Date, end: Date) => {
-            setStartDate(start);
-            setEndDate(end);
-            setShowCalendar(false);
-          }}
-          onClose={() => setShowCalendar(false)}
-        />
-      )}
+      {/* Departure date picker */}
+      <CalendarPicker
+        visible={calendarMode === 'start'}
+        title="Departure date"
+        selectedDate={startDate}
+        minDate={today}
+        onSelect={(date) => {
+          setStartDate(date);
+          // Automatically open end date next
+          setCalendarMode('end');
+        }}
+        onClose={() => setCalendarMode(null)}
+        colors={colors}
+        isDarkMode={isDarkMode}
+      />
+
+      {/* Return date picker */}
+      <CalendarPicker
+        visible={calendarMode === 'end'}
+        title="Return date"
+        selectedDate={endDate}
+        minDate={startDate ?? today}
+        onSelect={(date) => {
+          setEndDate(date);
+          setCalendarMode(null);
+        }}
+        onClose={() => setCalendarMode(null)}
+        colors={colors}
+        isDarkMode={isDarkMode}
+      />
     </View>
   );
 }
@@ -362,11 +388,12 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     paddingHorizontal: 14,
-    borderRadius: 10,
-    alignItems: 'center',
+    borderRadius: 12,
+    gap: 2,
   },
-  datePillText: { fontSize: 14, fontWeight: '500' as const },
-  dateSep: { fontSize: 16 },
+  datePillLabel: { fontSize: 11, fontWeight: '600' as const, textTransform: 'uppercase' as const, letterSpacing: 0.4 },
+  datePillText: { fontSize: 14, fontWeight: '600' as const },
+  dateSep: { fontSize: 18 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: 'row',
