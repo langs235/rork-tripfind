@@ -63,7 +63,7 @@ const MENU_ITEMS = [
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isLoggedIn } = useAuth();
   const { colors, isDarkMode, toggleTheme } = useAppSettings();
   const { subscription, generationsRemaining, generationLimit } = useSubscription();
 
@@ -99,6 +99,32 @@ export default function ProfileScreen() {
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.loadingText}>Loading profile...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!isLoggedIn) {
+    return (
+      <SafeAreaView style={styles.container} edges={["top"]}>
+        <View style={styles.header}>
+          <Text style={styles.headerTitle}>Profile</Text>
+          <TouchableOpacity style={styles.themeButton} onPress={toggleTheme}>
+            {isDarkMode ? <Sun size={20} color={colors.text} /> : <Moon size={20} color={colors.text} />}
+          </TouchableOpacity>
+        </View>
+        <View style={styles.guestContainer}>
+          <View style={styles.guestAvatarPlaceholder}>
+            <Text style={styles.guestAvatarIcon}>✈️</Text>
+          </View>
+          <Text style={styles.guestTitle}>Start your journey</Text>
+          <Text style={styles.guestSubtitle}>Create an account to save trips, track your adventures, and more.</Text>
+          <TouchableOpacity style={styles.guestPrimaryButton} onPress={() => router.push('/(auth)/register')}>
+            <Text style={styles.guestPrimaryButtonText}>Create Account</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.guestSecondaryButton} onPress={() => router.push('/(auth)/login')}>
+            <Text style={styles.guestSecondaryButtonText}>Sign In</Text>
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
@@ -286,6 +312,64 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     marginTop: 16,
     fontSize: 15,
     color: colors.textTertiary,
+  },
+  guestContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 40,
+  },
+  guestAvatarPlaceholder: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.12)' : 'rgba(107,78,255,0.08)',
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 24,
+  },
+  guestAvatarIcon: {
+    fontSize: 40,
+  },
+  guestTitle: {
+    fontSize: 24,
+    fontWeight: "800" as const,
+    color: colors.text,
+    letterSpacing: -0.5,
+    marginBottom: 10,
+    textAlign: "center",
+  },
+  guestSubtitle: {
+    fontSize: 15,
+    color: colors.textTertiary,
+    textAlign: "center",
+    lineHeight: 22,
+    marginBottom: 36,
+  },
+  guestPrimaryButton: {
+    width: "100%",
+    backgroundColor: colors.primary,
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  guestPrimaryButtonText: {
+    fontSize: 16,
+    fontWeight: "700" as const,
+    color: "#fff",
+  },
+  guestSecondaryButton: {
+    width: "100%",
+    backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: "center",
+  },
+  guestSecondaryButtonText: {
+    fontSize: 16,
+    fontWeight: "600" as const,
+    color: colors.text,
   },
   header: {
     flexDirection: "row",

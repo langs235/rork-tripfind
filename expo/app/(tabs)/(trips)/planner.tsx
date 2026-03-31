@@ -46,6 +46,7 @@ import {
 } from "lucide-react-native";
 import ShareTripModal from '@/components/ShareTripModal';
 import type { ShareTripData } from '@/components/ShareTripModal';
+import { useAuth } from '@/contexts/AuthContext';
 
 const _width = Dimensions.get("window").width;
 
@@ -143,6 +144,7 @@ const BUDGET_LIMIT = 2400;
 
 export default function TripPlannerScreen() {
   const router = useRouter();
+  const { isLoggedIn } = useAuth();
   const [days, setDays] = useState<Day[]>(INITIAL_DAYS);
   const [selectedDayId, setSelectedDayId] = useState<string>("day1");
   const [collaborators] = useState<Collaborator[]>(INITIAL_COLLABORATORS);
@@ -362,6 +364,10 @@ export default function TripPlannerScreen() {
   }, [optimizeProgressAnim]);
 
   const handleSaveTrip = useCallback(async () => {
+    if (!isLoggedIn) {
+      router.push('/(auth)/register');
+      return;
+    }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setIsSaving(true);
     await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -369,7 +375,7 @@ export default function TripPlannerScreen() {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     Alert.alert("Success", "Trip saved successfully!");
     console.log("Trip saved");
-  }, []);
+  }, [isLoggedIn, router]);
 
   const handleInvite = useCallback(() => {
     if (!inviteEmail.trim()) {
