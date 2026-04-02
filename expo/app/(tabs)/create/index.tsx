@@ -19,6 +19,7 @@ import { Link2, ImagePlus, Sparkles, X, ChevronRight } from 'lucide-react-native
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
+import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -84,20 +85,31 @@ export default function CreateScreen() {
 
     setIsUploading(true);
     try {
-      // Convert to JPEG (handles HEIC and any other format from iOS)
+      // Convert to JPEG (handles HEIC and any other format from iOS/Android)
       const manipulated = await ImageManipulator.manipulateAsync(
         uri,
         [],
         { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG }
       );
-      const response = await fetch(manipulated.uri);
-      const blob = await response.blob();
+
+      // Read as base64 via FileSystem — avoids React Native blob corruption on mobile
+      const base64 = await FileSystem.readAsStringAsync(manipulated.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+
+      // Decode base64 → ArrayBuffer for a clean binary upload
+      const binaryString = atob(base64);
+      const bytes = new Uint8Array(binaryString.length);
+      for (let i = 0; i < binaryString.length; i++) {
+        bytes[i] = binaryString.charCodeAt(i);
+      }
+
       const fileName = `${user.id}/${Date.now()}.jpg`;
 
       // Upload to Supabase Storage bucket "media"
       const { error: uploadError } = await supabase.storage
         .from('media')
-        .upload(fileName, blob, { contentType: 'image/jpeg' });
+        .upload(fileName, bytes, { contentType: 'image/jpeg' });
 
       if (uploadError) throw uploadError;
 
