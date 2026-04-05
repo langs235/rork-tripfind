@@ -1,12 +1,14 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Dimensions, ActivityIndicator, RefreshControl, Modal, Animated, FlatList } from "react-native";
 import { useRouter } from "expo-router";
 import { useState, useEffect, useCallback, useRef, memo } from "react";
-import { 
-  Search, Plus, Calendar, MapPin, DollarSign, ChevronDown, 
-  Grid3X3, List, Filter, ArrowUpDown, X, Check, 
+import {
+  Search, Plus, Calendar, MapPin, DollarSign, ChevronDown,
+  Grid3X3, List, Filter, ArrowUpDown, X, Check,
   Compass, ClipboardList, Ticket, History, Tag, RefreshCw,
   ChevronRight, MoreHorizontal, Heart
 } from "lucide-react-native";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/lib/supabase";
 
 const { width } = Dimensions.get("window");
 
@@ -44,7 +46,7 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 
 const ALL_TAGS = ['Beach', 'Adventure', 'Culture', 'Romantic', 'Family', 'Solo', 'Budget', 'Luxury'];
 
-const MOCK_SAVED_TRIPS: SavedTrip[] = [
+const _MOCK_SAVED_TRIPS: SavedTrip[] = [
   {
     id: '1',
     title: 'Bali Paradise Escape',
@@ -157,9 +159,34 @@ const MOCK_SAVED_TRIPS: SavedTrip[] = [
   },
 ];
 
-const fetchSavedTrips = async (): Promise<SavedTrip[]> => {
-  await new Promise(resolve => setTimeout(resolve, 1200));
-  return MOCK_SAVED_TRIPS;
+const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
+  const { data, error } = await supabase
+    .from('trip_requests')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('status', 'completed')
+    .order('created_at', { ascending: false });
+  if (error || !data) return [];
+  return data.map(req => {
+    const start = req.filter_start_date ?? req.created_at;
+    const end = req.filter_end_date ?? req.created_at;
+    const days = start && end
+      ? Math.max(1, Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000))
+      : 0;
+    return {
+      id: req.id,
+      title: req.destination_name,
+      destination: `${req.destination_name}, ${req.destination_country}`,
+      image: 'https://images.unsplash.com/photo-1488085061387-422e29b40080?w=800',
+      startDate: start,
+      endDate: end,
+      price: req.filter_budget_eur ?? 0,
+      status: 'planned' as TripStatus,
+      tags: [],
+      isFavorite: false,
+      daysCount: days,
+    };
+  });
 };
 
 const updateTripStatus = async (tripId: string, newStatus: TripStatus): Promise<boolean> => {
@@ -170,6 +197,7 @@ const updateTripStatus = async (tripId: string, newStatus: TripStatus): Promise<
 
 export default function MyTripsScreen() {
   const router = useRouter();
+  const { user } = useAuth();
   const [trips, setTrips] = useState<SavedTrip[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -200,7 +228,7 @@ export default function MyTripsScreen() {
       }
       setError(null);
       
-      const data = await fetchSavedTrips();
+      const data = await fetchSavedTrips(user?.id ?? '');
       setTrips(data);
       
       Animated.timing(fadeAnim, {
@@ -215,7 +243,7 @@ export default function MyTripsScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, [fadeAnim]);
+  }, [fadeAnim, user]);
 
   useEffect(() => {
     void loadTrips();

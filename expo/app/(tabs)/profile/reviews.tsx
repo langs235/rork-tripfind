@@ -1,13 +1,7 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, FlatList } from "react-native";
 import { useState, useCallback, memo } from "react";
 import { Star, ThumbsUp, MessageSquare, MapPin, ChevronDown, Check, Edit2 } from "lucide-react-native";
-
-const USER_DATA = {
-  name: "Sarah Chen",
-  avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&h=150&fit=crop",
-  reviewCount: 23,
-  avgRating: 4.8,
-};
+import { useAuth } from "@/contexts/AuthContext";
 
 const TABS = ["Trips (47)", "Reviews (23)", "Photos (156)", "Saved (12)"];
 const FILTER_TABS = ["All Reviews", "Hotels", "Restaurants", "Activities", "Destinations"];
@@ -111,9 +105,14 @@ const REVIEWS = [
 ];
 
 export default function ReviewsScreen() {
-  const [activeTab, setActiveTab] = useState("Reviews (23)");
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState("Reviews (0)");
   const [activeFilter, setActiveFilter] = useState("All Reviews");
   const [sortBy, setSortBy] = useState("Most Recent");
+
+  const displayName = user?.fullName || user?.email?.split('@')[0] || 'Traveler';
+  const avatarUrl = (user as any)?.avatar ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=6B4EFF&color=fff&size=150`;
 
   const renderStars = (rating: number) => {
     return (
@@ -203,12 +202,12 @@ export default function ReviewsScreen() {
   const ListHeaderComponent = useCallback(() => (
     <>
       <View style={styles.header}>
-        <Image source={{ uri: USER_DATA.avatar }} style={styles.avatar} />
+        <Image source={{ uri: avatarUrl }} style={styles.avatar} />
         <View style={styles.headerInfo}>
-          <Text style={styles.userName}>{USER_DATA.name}</Text>
+          <Text style={styles.userName}>{displayName}</Text>
           <View style={styles.ratingRow}>
             <Star size={16} color="#F59E0B" fill="#F59E0B" />
-            <Text style={styles.ratingText}>{USER_DATA.avgRating} average rating</Text>
+            <Text style={styles.ratingText}>No reviews yet</Text>
           </View>
         </View>
         <TouchableOpacity style={styles.writeReviewButton}>
@@ -253,13 +252,22 @@ export default function ReviewsScreen() {
 
   return (
     <FlatList
-      data={REVIEWS}
+      data={[]}
       renderItem={renderReviewItem}
       keyExtractor={(item) => item.id}
       style={styles.container}
       contentContainerStyle={styles.reviewsList}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={ListHeaderComponent}
+      ListEmptyComponent={
+        <View style={{ alignItems: 'center', paddingVertical: 48, paddingHorizontal: 32 }}>
+          <Text style={{ fontSize: 40, marginBottom: 12 }}>✍️</Text>
+          <Text style={{ fontSize: 17, fontWeight: '600', color: '#1a1a1a', marginBottom: 8 }}>No reviews yet</Text>
+          <Text style={{ fontSize: 14, color: '#666', textAlign: 'center' }}>
+            After completing a trip, you'll be able to leave reviews here.
+          </Text>
+        </View>
+      }
     />
   );
 }
