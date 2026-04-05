@@ -1,58 +1,16 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions, ActivityIndicator } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Compass, Moon, Sun } from "lucide-react-native";
-import { useMemo, useCallback, useState } from "react";
+import { useMemo, useCallback, useState, useEffect } from "react";
 import { LinearGradient } from "expo-linear-gradient";
-import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
+import { supabase } from "@/lib/supabase";
 
 const { width: _width } = Dimensions.get("window");
 
-const DEFAULT_USER_DATA = {
-  name: "Sarah Chen",
-  username: "@sarahexplores",
-  bio: "Digital nomad • Travel photographer",
-  location: "San Francisco, CA",
-  joinedDate: "March 2023",
-  avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&h=150&fit=crop",
-  isVerified: true,
-  stats: {
-    tripsPlanned: 47,
-    tripsCompleted: 38,
-    reviewsWritten: 23,
-    countriesVisited: 15,
-  },
-  preferences: ["Adventure", "Photography", "Food", "Culture"],
-  recentTrips: [
-    {
-      id: "1",
-      destination: "Santorini",
-      image: "https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=400",
-      date: "Oct 2023",
-    },
-    {
-      id: "2",
-      destination: "Tokyo",
-      image: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=400",
-      date: "Sep 2023",
-    },
-    {
-      id: "3",
-      destination: "Bali",
-      image: "https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=400",
-      date: "Aug 2023",
-    },
-  ],
-};
-
-const fetchUserProfile = async (userId: string | undefined) => {
-  console.log('[Profile] Fetching user profile...', userId);
-  await new Promise(resolve => setTimeout(resolve, 500));
-  return DEFAULT_USER_DATA;
-};
 
 const MENU_ITEMS = [
   { id: 'trips', label: 'My Trips', icon: Compass, count: 47, route: '/(tabs)/profile/my-trips' },
@@ -69,13 +27,35 @@ export default function ProfileScreen() {
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
-  const { data: profileData, isLoading } = useQuery({
-    queryKey: ['user-profile', user?.id],
-    queryFn: () => fetchUserProfile(user?.id),
-    staleTime: 60000,
-  });
+  const [tripCount, setTripCount] = useState(0);
 
-  const userData = profileData || DEFAULT_USER_DATA;
+  useEffect(() => {
+    if (!user) return;
+    supabase
+      .from('trip_requests')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .eq('status', 'completed')
+      .then(({ count }) => setTripCount(count ?? 0));
+  }, [user]);
+
+  const avatarUrl = (user as any)?.avatar ||
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.fullName || 'T')}&background=6B4EFF&color=fff&size=150`;
+
+  const userData = {
+    name: user?.fullName || user?.email?.split('@')[0] || 'Traveler',
+    username: user?.email ? `@${user.email.split('@')[0]}` : '',
+    bio: '',
+    location: '',
+    joinedDate: user?.createdAt
+      ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+      : '',
+    avatar: avatarUrl,
+    isVerified: false,
+    stats: { tripsPlanned: tripCount, tripsCompleted: 0, reviewsWritten: 0, countriesVisited: 0 },
+    preferences: [] as string[],
+    recentTrips: [] as { id: string; destination: string; image: string; date: string }[],
+  };
 
   const [_activeTab, _setActiveTab] = useState<'trips' | 'reviews' | 'photos' | 'saved'>('trips');
 
@@ -92,17 +72,6 @@ export default function ProfileScreen() {
       router.push(item.route as any);
     }
   }, [router]);
-
-  if (isLoading) {
-    return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Loading profile...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   if (!isLoggedIn) {
     return (
