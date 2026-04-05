@@ -12,9 +12,9 @@ import { supabase } from "@/lib/supabase";
 const { width: _width } = Dimensions.get("window");
 
 
-const MENU_ITEMS = [
-  { id: 'trips', label: 'My Trips', icon: Compass, count: 47, route: '/(tabs)/profile/my-trips' },
-  { id: 'reviews', label: 'My Reviews', icon: Star, count: 23, route: '/(tabs)/profile/reviews' },
+const BASE_MENU_ITEMS = [
+  { id: 'trips', label: 'My Trips', icon: Compass, route: '/(tabs)/profile/my-trips' },
+  { id: 'reviews', label: 'My Reviews', icon: Star, route: '/(tabs)/profile/reviews' },
   { id: 'preferences', label: 'Travel Preferences', icon: Globe, route: '/(tabs)/profile/travel-preferences' },
   { id: 'settings', label: 'Settings', icon: Settings, route: '/(tabs)/profile/settings' },
 ];
@@ -66,6 +66,11 @@ export default function ProfileScreen() {
   const handleShare = useCallback(() => {
     console.log('[Profile] Sharing profile');
   }, []);
+
+  const MENU_ITEMS = useMemo(() => BASE_MENU_ITEMS.map(item => ({
+    ...item,
+    count: item.id === 'trips' ? tripCount : undefined,
+  })), [tripCount]);
 
   const handleMenuItem = useCallback((item: typeof MENU_ITEMS[0]) => {
     if (item.route) {
