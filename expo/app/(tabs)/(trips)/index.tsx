@@ -38,6 +38,9 @@ import {
 import { Modal } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/lib/supabase';
+import { TripRequest } from '@/types/supabase';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -63,81 +66,37 @@ interface Trip {
   travelers?: number;
 }
 
-const INITIAL_TRIPS_DATA: Trip[] = [
-  {
-    id: '1',
-    title: 'Tokyo Adventure',
-    country: 'Japan',
-    image: 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=800',
-    status: 'draft',
-    duration: '7 days',
-    budgetEstimate: '$3,200 - $4,500',
-    budgetBreakdown: { flights: '$1,200', hotels: '$1,400', activities: '$600' },
-    completionPercent: 25,
-    nextAction: 'continue',
-    nextActionLabel: 'Continue Planning',
-    updatedAt: '2 hours ago',
-    travelers: 2,
-  },
-  {
-    id: '2',
-    title: 'Santorini Getaway',
-    country: 'Greece',
-    image: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800',
+function mapRequestToTrip(req: TripRequest): Trip {
+  return {
+    id: req.id,
+    title: req.destination_name,
+    country: req.destination_country,
+    image: 'https://images.unsplash.com/photo-1488085061387-422e29b40080?w=800',
     status: 'planned',
-    dates: 'Jul 15-22, 2024',
-    duration: '7 days',
-    budgetEstimate: '$4,100',
-    budgetBreakdown: { flights: '$1,800', hotels: '$1,600', activities: '$700' },
-    completionPercent: 70,
-    nextAction: 'options',
-    nextActionLabel: 'View Options',
-    updatedAt: '1 day ago',
-    travelers: 2,
-  },
-  {
-    id: '3',
-    title: 'Bali Retreat',
-    country: 'Indonesia',
-    image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=800',
-    status: 'options_selected',
-    dates: 'Aug 5-15, 2024',
-    duration: '10 days',
-    budgetEstimate: '$2,850',
-    completionPercent: 90,
-    nextAction: 'book',
-    nextActionLabel: 'Book My Trip',
-    updatedAt: '3 days ago',
-    travelers: 1,
-  },
-  {
-    id: '4',
-    title: 'Paris Romance',
-    country: 'France',
-    image: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=800',
-    status: 'booked',
-    dates: 'Sep 1-7, 2024',
-    duration: '6 days',
-    budgetEstimate: '$3,600',
+    dates: req.filter_start_date && req.filter_end_date
+      ? `${req.filter_start_date} – ${req.filter_end_date}`
+      : undefined,
+    duration: 'Multiple options',
+    budgetEstimate: req.filter_budget_eur ? `€${req.filter_budget_eur}` : 'Flexible',
     completionPercent: 100,
     nextAction: 'view',
-    nextActionLabel: 'View Details',
-    updatedAt: '1 week ago',
-    travelers: 2,
-  },
-];
+    nextActionLabel: 'View Trip Options',
+    updatedAt: new Date(req.created_at).toLocaleDateString(),
+  };
+}
 
 export default function TripsScreen() {
   const router = useRouter();
   const { colors, isDarkMode } = useAppSettings();
+  const { isLoggedIn, user } = useAuth();
   const params = useLocalSearchParams<{ newTrip?: string; destinationName?: string }>();
   const [showNewTripBanner, setShowNewTripBanner] = useState(false);
   const [activeTab, setActiveTab] = useState<FilterTab>('all');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const bannerAnim = useRef(new Animated.Value(0)).current;
 
-  const [tripsData, setTripsData] = useState<Trip[]>(INITIAL_TRIPS_DATA);
+  const [tripsData, setTripsData] = useState<Trip[]>([]);
   const [breakdownTrip, setBreakdownTrip] = useState<Trip | null>(null);
   const [menuTrip, setMenuTrip] = useState<Trip | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -173,6 +132,29 @@ export default function TripsScreen() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.newTrip]);
+
+  const fetchTrips = useCallback(async () => {
+    if (!user) { setIsLoading(false); return; }
+    setIsLoading(true);
+    setHasError(false);
+    const { data, error } = await supabase
+      .from('trip_requests')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('status', 'completed')
+      .order('created_at', { ascending: false });
+    if (error) {
+      console.error('[Trips] Fetch error:', error);
+      setHasError(true);
+    } else {
+      setTripsData((data ?? []).map(mapRequestToTrip));
+    }
+    setIsLoading(false);
+  }, [user]);
+
+  useEffect(() => {
+    void fetchTrips();
+  }, [fetchTrips]);
 
   const handleOpenBreakdown = useCallback((trip: Trip) => {
     setBreakdownTrip(trip);
@@ -283,13 +265,8 @@ export default function TripsScreen() {
   }, [activeTab, tripsData]);
 
   const handleRetry = useCallback(() => {
-    setHasError(false);
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 1500);
-    console.log('[Trips] Retrying data fetch');
-  }, []);
+    void fetchTrips();
+  }, [fetchTrips]);
 
   const handleTripAction = useCallback((trip: Trip) => {
     if (Platform.OS !== 'web') {
@@ -307,7 +284,10 @@ export default function TripsScreen() {
         router.push({ pathname: '/(tabs)/(trips)/booking-options', params: { tripId: trip.id, destination: trip.title, budget: trip.budgetEstimate, duration: trip.duration } });
         break;
       case 'view':
-        router.push(`/(tabs)/(trips)/${trip.id}`);
+        router.push({
+          pathname: '/(tabs)/(trips)/trip-results',
+          params: { tripRequestId: trip.id },
+        });
         break;
     }
   }, [router]);
@@ -423,6 +403,28 @@ export default function TripsScreen() {
       </TouchableOpacity>
     );
   }, [styles, colors, getStatusConfig, getActionConfig, handleTripAction, handleOpenBreakdown, handleOpenMenu, router]);
+
+  if (!isLoggedIn) {
+    return (
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40, gap: 16 }}>
+          <Text style={[styles.pageTitle, { textAlign: 'center' }]}>My Trips</Text>
+          <Text style={{ color: colors.textSecondary, textAlign: 'center', fontSize: 15 }}>
+            Sign in to see your saved trips
+          </Text>
+          <TouchableOpacity
+            style={{ backgroundColor: colors.primary, paddingHorizontal: 32, paddingVertical: 14, borderRadius: 12, marginTop: 8 }}
+            onPress={() => router.push('/(auth)/register')}
+          >
+            <Text style={{ color: '#fff', fontSize: 15, fontWeight: '600' }}>Create Account</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
+            <Text style={{ color: colors.primary, fontSize: 15 }}>Sign In</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (isLoading) {
     return (
