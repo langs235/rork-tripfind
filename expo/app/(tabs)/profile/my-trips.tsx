@@ -189,6 +189,7 @@ export default function MyTripsScreen() {
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scrollY = useRef(new Animated.Value(0)).current;
 
   const loadTrips = useCallback(async (showRefresh = false) => {
     try {
@@ -673,7 +674,6 @@ export default function MyTripsScreen() {
     );
   }
 
-  const scrollY = useRef(new Animated.Value(0)).current;
   const headerHeight = scrollY.interpolate({
     inputRange: [0, 60],
     outputRange: [1, 0],
