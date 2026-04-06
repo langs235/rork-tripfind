@@ -177,7 +177,7 @@ const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
       id: req.id,
       title: req.destination_name,
       destination: `${req.destination_name}, ${req.destination_country}`,
-      image: 'https://images.unsplash.com/photo-1488085061387-422e29b40080?w=800',
+      image: `https://source.unsplash.com/featured/800x400/?${encodeURIComponent(req.destination_name)},travel`,
       startDate: start,
       endDate: end,
       price: req.filter_budget_eur ?? 0,

@@ -71,7 +71,7 @@ function mapRequestToTrip(req: TripRequest): Trip {
     id: req.id,
     title: req.destination_name,
     country: req.destination_country,
-    image: 'https://images.unsplash.com/photo-1488085061387-422e29b40080?w=800',
+    image: `https://source.unsplash.com/featured/800x400/?${encodeURIComponent(req.destination_name)},travel`,
     status: 'planned',
     dates: req.filter_start_date && req.filter_end_date
       ? `${req.filter_start_date} – ${req.filter_end_date}`
