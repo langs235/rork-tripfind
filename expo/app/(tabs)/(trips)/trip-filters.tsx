@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -81,6 +81,7 @@ export default function TripFiltersScreen() {
   const [vibe, setVibe] = useState<Vibe>('relaxation');
   const [pace, setPace] = useState<Pace>('balanced');
   const [activitiesEnabled, setActivitiesEnabled] = useState(true);
+  const prefInitialized = useRef(false);
   const [departureAirport, setDepartureAirport] = useState('');
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -107,6 +108,47 @@ export default function TripFiltersScreen() {
     };
     void init();
   }, []);
+
+  // Sync vibe/budget/pace from onboarding preferences (runs once when prefs are loaded)
+  useEffect(() => {
+    if (prefInitialized.current) return;
+    const hasPrefs = preferences.travelStyles.length > 0 || preferences.budgetTier !== 'moderate';
+    if (!hasPrefs) return;
+    prefInitialized.current = true;
+
+    // Map first matching travel style to vibe
+    const styleToVibe: Record<string, Vibe> = {
+      adventure: 'adventure',
+      relaxation: 'relaxation',
+      culture: 'culture',
+      nightlife: 'nightlife',
+      foodie: 'food',
+      food: 'food',
+      nature: 'nature',
+      romance: 'romance',
+      family: 'family',
+    };
+    const matchedVibe = preferences.travelStyles
+      .map((s) => styleToVibe[s])
+      .find((v) => v !== undefined);
+    if (matchedVibe) setVibe(matchedVibe);
+
+    // Map budget tier to nearest budget option
+    const tierToBudget: Record<string, number> = {
+      budget: 500,
+      moderate: 1500,
+      premium: 2500,
+      luxury: 4000,
+    };
+    if (preferences.budgetTier && tierToBudget[preferences.budgetTier]) {
+      setBudget(tierToBudget[preferences.budgetTier]);
+    }
+
+    // Derive pace from primary travel style
+    if (matchedVibe === 'relaxation') setPace('chill');
+    else if (matchedVibe === 'adventure') setPace('packed');
+    // otherwise keep 'balanced'
+  }, [preferences]);
 
   const today = new Date();
 

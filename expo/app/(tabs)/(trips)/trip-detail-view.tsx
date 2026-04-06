@@ -8,8 +8,8 @@ import {
   ActivityIndicator,
   Linking,
   Alert,
-  Share,
   Platform,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -32,6 +32,8 @@ import {
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { getDestinationImage } from '@/lib/destinationImage';
+import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
 
 const BUNDLE_ACCENT: Record<string, string> = {
@@ -64,6 +66,7 @@ export default function TripDetailViewScreen() {
   const [bundle, setBundle] = useState<TripBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [shareModalVisible, setShareModalVisible] = useState(false);
 
   useEffect(() => {
     if (!bundleId) {
@@ -130,22 +133,28 @@ export default function TripDetailViewScreen() {
 
   const accent = BUNDLE_ACCENT[bundle.bundle_type] ?? '#6B4EFF';
 
-  const handleShare = useCallback(async () => {
+  const handleShare = useCallback(() => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    const title = bundle.trip_title ?? `${bundle.destination_name} Trip`;
-    const label = BUNDLE_LABEL[bundle.bundle_type] ?? '';
-    const price = bundle.total_price_eur ? `€${bundle.total_price_eur.toLocaleString()}` : '';
-    try {
-      await Share.share({
-        title: `${title} – TripFind`,
-        message: `Check out my ${label} trip to ${bundle.destination_name}, ${bundle.destination_country}!\n\n${price}${bundle.trip_summary ? `\n\n${bundle.trip_summary}` : ''}\n\nMade with TripFind`,
-      });
-    } catch {
-      // user dismissed share sheet — ignore
-    }
-  }, [bundle]);
+    setShareModalVisible(true);
+  }, []);
+
+  const shareData: ShareTripData | null = bundle ? {
+    id: bundleId ?? '',
+    title: bundle.trip_title ?? `${bundle.destination_name} Trip`,
+    destination: `${bundle.destination_name}, ${bundle.destination_country}`,
+    image: getDestinationImage(bundle.destination_name, bundle.destination_country),
+    duration: (() => {
+      const days = Array.isArray(bundle.itinerary) ? bundle.itinerary.length : 0;
+      return days > 0 ? `${days} days` : 'Multi-day trip';
+    })(),
+    budget: bundle.total_price_eur ? `€${bundle.total_price_eur.toLocaleString()}` : 'See trip',
+    highlights: Array.isArray(bundle.itinerary)
+      ? bundle.itinerary.slice(0, 3).map((d: { title?: string }) => d.title ?? '').filter(Boolean)
+      : [],
+    vibes: [bundle.bundle_type ?? 'trip'],
+  } : null;
   const itinerary: ItineraryDay[] = Array.isArray(bundle.itinerary) ? bundle.itinerary : [];
   const activities: ActivityItem[] = Array.isArray(bundle.activities) ? bundle.activities : [];
 
@@ -163,6 +172,23 @@ export default function TripDetailViewScreen() {
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
       />
+      {/* Destination hero image */}
+      {(() => {
+        const heroImg = getDestinationImage(bundle.destination_name, bundle.destination_country);
+        return (
+          <View style={styles.heroImageWrap} pointerEvents="none">
+            <Image source={{ uri: heroImg }} style={styles.heroImage} />
+            <LinearGradient
+              colors={isDarkMode
+                ? ['rgba(14,11,20,0)', 'rgba(14,11,20,0.7)', '#0E0B14']
+                : ['rgba(235,227,255,0)', 'rgba(235,227,255,0.7)', '#EBE3FF']}
+              style={StyleSheet.absoluteFill}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+            />
+          </View>
+        );
+      })()}
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         {/* Top bar */}
         <View style={styles.topBar}>
@@ -208,6 +234,50 @@ export default function TripDetailViewScreen() {
               </Text>
             </View>
           </View>
+
+          {/* Cost breakdown */}
+          {(bundle.transport_price_eur || bundle.stay_price_eur || activities.length > 0) ? (() => {
+            const flightCost = bundle.transport_price_eur ?? 0;
+            const stayCost = bundle.stay_price_eur ?? 0;
+            const activitiesCost = activities.reduce((sum, a) => sum + (a.price_eur ?? 0), 0);
+            const total = bundle.total_price_eur ?? (flightCost + stayCost + activitiesCost) || 1;
+            const rows = [
+              { label: 'Flight', cost: flightCost, color: '#3B82F6', emoji: '✈️' },
+              { label: 'Stay', cost: stayCost, color: '#10B981', emoji: '🏨' },
+              { label: 'Activities', cost: activitiesCost, color: '#F59E0B', emoji: '🎯' },
+            ].filter(r => r.cost > 0);
+            if (rows.length < 2) return null;
+            return (
+              <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+                <View style={styles.cardHeaderRow}>
+                  <DollarSign size={16} color={accent} />
+                  <Text style={[styles.cardHeaderText, { color: colors.text }]}>Cost Breakdown</Text>
+                </View>
+                <View style={styles.breakdownBarRow}>
+                  {rows.map((r) => (
+                    <View
+                      key={r.label}
+                      style={[styles.breakdownBarSegment, { backgroundColor: r.color, flex: r.cost / total }]}
+                    />
+                  ))}
+                </View>
+                <View style={styles.breakdownLegend}>
+                  {rows.map((r) => (
+                    <View key={r.label} style={styles.breakdownLegendItem}>
+                      <View style={[styles.breakdownDot, { backgroundColor: r.color }]} />
+                      <View>
+                        <Text style={[styles.breakdownLegendLabel, { color: sectionLabel }]}>{r.emoji} {r.label}</Text>
+                        <Text style={[styles.breakdownLegendValue, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                          €{r.cost.toLocaleString()}
+                          <Text style={[styles.breakdownPct, { color: sectionLabel }]}> {Math.round((r.cost / total) * 100)}%</Text>
+                        </Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            );
+          })() : null}
 
           {/* Why this fits */}
           {bundle.why_this_fits ? (
@@ -442,12 +512,20 @@ export default function TripDetailViewScreen() {
 
         </ScrollView>
       </SafeAreaView>
+
+      <ShareTripModal
+        visible={shareModalVisible}
+        onClose={() => setShareModalVisible(false)}
+        trip={shareData}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  heroImageWrap: { position: 'absolute', top: 0, left: 0, right: 0, height: 220, zIndex: 0 },
+  heroImage: { width: '100%', height: '100%', opacity: 0.5 },
   safeArea: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 14, padding: 40 },
   errorTitle: { fontSize: 20, fontWeight: '700' as const, textAlign: 'center' },
@@ -574,6 +652,15 @@ const styles = StyleSheet.create({
   mealEmoji: { fontSize: 13, marginTop: 2 },
   tipBox: { borderRadius: 8, padding: 10, marginTop: 4 },
   tipText: { fontSize: 12, lineHeight: 18 },
+
+  breakdownBarRow: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, marginBottom: 14 },
+  breakdownBarSegment: { borderRadius: 3 },
+  breakdownLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  breakdownLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: '40%' },
+  breakdownDot: { width: 10, height: 10, borderRadius: 5 },
+  breakdownLegendLabel: { fontSize: 11, marginBottom: 2 },
+  breakdownLegendValue: { fontSize: 14, fontWeight: '600' as const },
+  breakdownPct: { fontSize: 11 },
 
   bottomCtas: { gap: 12, marginTop: 8 },
   ctaBtn: {

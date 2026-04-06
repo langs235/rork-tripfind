@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Animated,
   TouchableOpacity,
+  ActivityIndicator,
   Easing,
   Image,
   Platform,
@@ -41,6 +42,7 @@ export default function GeneratingScreen() {
   const [destinationName, setDestinationName] = useState('');
   const [destinationCountry, setDestinationCountry] = useState('');
   const [notified, setNotified] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   const spinAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(0.92)).current;
@@ -141,6 +143,34 @@ export default function GeneratingScreen() {
     return () => stopPolling();
   }, [tripRequestId, poll, stopPolling]);
 
+  const handleRetry = useCallback(async () => {
+    if (!tripRequestId) return;
+    setIsRetrying(true);
+    try {
+      const { error } = await supabase
+        .from('trip_requests')
+        .update({ status: 'pending_inventory' })
+        .eq('id', tripRequestId);
+      if (error) throw error;
+      // Reset state and restart polling
+      setTimedOut(false);
+      setErrorMessage('');
+      setStepIndex(0);
+      destLoadedRef.current = false;
+      notifIdRef.current = null;
+      void poll();
+      intervalRef.current = setInterval(() => void poll(), POLL_INTERVAL_MS);
+      timeoutRef.current = setTimeout(() => {
+        stopPolling();
+        setTimedOut(true);
+      }, TIMEOUT_MS);
+    } catch {
+      setErrorMessage('Could not retry. Please start over.');
+    } finally {
+      setIsRetrying(false);
+    }
+  }, [tripRequestId, poll, stopPolling]);
+
   const handleNotifyAndLeave = useCallback(async () => {
     const name = destinationName || 'your destination';
     const id = await scheduleCompletionNotification(name, 100);
@@ -173,10 +203,20 @@ export default function GeneratingScreen() {
                 : errorMessage}
             </Text>
             <TouchableOpacity
-              style={styles.retryButton}
+              style={[styles.retryButton, isRetrying && { opacity: 0.7 }]}
+              onPress={() => void handleRetry()}
+              disabled={isRetrying}
+            >
+              {isRetrying
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <Text style={styles.retryButtonText}>Try again</Text>
+              }
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.startOverButton}
               onPress={() => router.replace('/(tabs)/create')}
             >
-              <Text style={styles.retryButtonText}>Start over</Text>
+              <Text style={styles.startOverButtonText}>Start over</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>
@@ -362,6 +402,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     paddingVertical: 14,
     borderRadius: 12,
+    minWidth: 160,
+    alignItems: 'center',
   },
   retryButtonText: { color: '#fff', fontSize: 15, fontWeight: '600' as const },
+  startOverButton: {
+    paddingHorizontal: 32,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  startOverButtonText: { color: '#888', fontSize: 14, fontWeight: '500' as const },
 });
