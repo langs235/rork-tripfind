@@ -28,6 +28,7 @@ export default function ProfileScreen() {
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
   const [tripCount, setTripCount] = useState(0);
+  const [countriesVisited, setCountriesVisited] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -37,6 +38,15 @@ export default function ProfileScreen() {
       .eq('user_id', user.id)
       .eq('status', 'completed')
       .then(({ count }) => setTripCount(count ?? 0));
+    supabase
+      .from('trip_requests')
+      .select('destination_country')
+      .eq('user_id', user.id)
+      .eq('status', 'completed')
+      .then(({ data }) => {
+        const unique = new Set((data ?? []).map(r => r.destination_country).filter(Boolean));
+        setCountriesVisited(unique.size);
+      });
   }, [user]);
 
   const avatarUrl = (user as any)?.avatar ||
@@ -52,7 +62,7 @@ export default function ProfileScreen() {
       : '',
     avatar: avatarUrl,
     isVerified: false,
-    stats: { tripsPlanned: tripCount, tripsCompleted: 0, reviewsWritten: 0, countriesVisited: 0 },
+    stats: { tripsPlanned: tripCount, tripsCompleted: 0, reviewsWritten: 0, countriesVisited },
     preferences: [] as string[],
     recentTrips: [] as { id: string; destination: string; image: string; date: string }[],
   };

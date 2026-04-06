@@ -12,6 +12,7 @@ import {
   ScrollView,
   Dimensions,
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   X,
@@ -45,13 +46,14 @@ interface ShareTripModalProps {
 }
 
 export default function ShareTripModal({ visible, onClose, trip }: ShareTripModalProps) {
-  const handleCopyLink = useCallback(() => {
+  const handleCopyLink = useCallback(async () => {
     if (!trip) return;
     if (Platform.OS !== 'web') {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
-    Alert.alert('Link Copied', `Share link for "${trip.title}" copied to clipboard.`);
-    console.log('[ShareTrip] Link copied for:', trip.title);
+    const link = `tripfind.app/trip/${trip.id}`;
+    await Clipboard.setStringAsync(link);
+    Alert.alert('Link Copied', `"${trip.title}" link copied to clipboard.`);
   }, [trip]);
 
   const handleShareNative = useCallback(async () => {
