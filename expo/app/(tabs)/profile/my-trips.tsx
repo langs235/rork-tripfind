@@ -391,7 +391,7 @@ export default function MyTripsScreen() {
         <TouchableOpacity 
           key={trip.id} 
           style={styles.gridCard}
-          onPress={() => router.push(`/(tabs)/(trips)/${trip.id}`)}
+          onPress={() => router.push({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId: trip.id } })}
           activeOpacity={0.8}
         >
           <Image source={{ uri: trip.image }} style={styles.gridImage} />
@@ -430,7 +430,7 @@ export default function MyTripsScreen() {
       <TouchableOpacity 
         key={trip.id} 
         style={styles.listCard}
-        onPress={() => router.push(`/(tabs)/(trips)/${trip.id}`)}
+        onPress={() => router.push({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId: trip.id } })}
         activeOpacity={0.8}
       >
         <Image source={{ uri: trip.image }} style={styles.listImage} />
