@@ -159,6 +159,11 @@ export default function CreateScreen() {
       return;
     }
 
+    if (isInstagram) {
+      Alert.alert('Instagram coming soon', 'Instagram Reels detection is not supported yet. Try a TikTok link instead.');
+      return;
+    }
+
     setIsUploading(true);
     try {
       const { data: mediaRow, error: insertError } = await supabase
