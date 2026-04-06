@@ -144,10 +144,18 @@ export default function CreateScreen() {
     }
   }, [user, router]);
 
-  // Insert TikTok/link row into media_inputs
+  // Insert TikTok/Instagram link row into media_inputs
   const submitLinkAndDetect = useCallback(async (link: string) => {
     if (!user) {
       Alert.alert('Not signed in', 'Please sign in to continue.');
+      return;
+    }
+
+    const isInstagram = link.includes('instagram.com') || link.includes('instagr.am');
+    const isTikTok = link.includes('tiktok.com') || link.includes('vm.tiktok.com');
+
+    if (!isInstagram && !isTikTok) {
+      Alert.alert('Unsupported link', 'Please paste a TikTok or Instagram Reels link.');
       return;
     }
 
@@ -403,7 +411,7 @@ export default function CreateScreen() {
                   borderColor: isDarkMode ? colors.border : '#E5E7EB',
                 },
               ]}
-              placeholder="https://tiktok.com/@..."
+              placeholder="https://tiktok.com/... or instagram.com/reel/..."
               placeholderTextColor={colors.textMuted}
               value={linkInput}
               onChangeText={setLinkInput}
