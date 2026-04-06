@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,8 @@ import {
   ActivityIndicator,
   Linking,
   Alert,
+  Share,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -24,7 +26,9 @@ import {
   ExternalLink,
   MapPin,
   Clock,
+  Share2,
 } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
@@ -124,6 +128,23 @@ export default function TripDetailViewScreen() {
   }
 
   const accent = BUNDLE_ACCENT[bundle.bundle_type] ?? '#6B4EFF';
+
+  const handleShare = useCallback(async () => {
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    const title = bundle.trip_title ?? `${bundle.destination_name} Trip`;
+    const label = BUNDLE_LABEL[bundle.bundle_type] ?? '';
+    const price = bundle.total_price_eur ? `€${bundle.total_price_eur.toLocaleString()}` : '';
+    try {
+      await Share.share({
+        title: `${title} – TripFind`,
+        message: `Check out my ${label} trip to ${bundle.destination_name}, ${bundle.destination_country}!\n\n${price}${bundle.trip_summary ? `\n\n${bundle.trip_summary}` : ''}\n\nMade with TripFind`,
+      });
+    } catch {
+      // user dismissed share sheet — ignore
+    }
+  }, [bundle]);
   const itinerary: ItineraryDay[] = Array.isArray(bundle.itinerary) ? bundle.itinerary : [];
   const activities: ActivityItem[] = Array.isArray(bundle.activities) ? bundle.activities : [];
 
@@ -155,7 +176,9 @@ export default function TripDetailViewScreen() {
               {BUNDLE_LABEL[bundle.bundle_type] ?? bundle.bundle_type}
             </Text>
           </View>
-          <View style={{ width: 44 }} />
+          <TouchableOpacity onPress={() => void handleShare()} style={styles.backBtn}>
+            <Share2 size={20} color={colors.text} />
+          </TouchableOpacity>
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
