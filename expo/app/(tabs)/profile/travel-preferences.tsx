@@ -52,10 +52,10 @@ export default function TravelPreferencesScreen() {
   
   const [smartMatching, setSmartMatching] = useState(true);
   const [selectedTripTypes, setSelectedTripTypes] = useState<string[]>([]);
-  const [selectedBudget, setSelectedBudget] = useState("mid");
+  const [selectedBudget, setSelectedBudget] = useState("");
   const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
   const [selectedAccommodations, setSelectedAccommodations] = useState<string[]>([]);
-  const [selectedTravelStyle, setSelectedTravelStyle] = useState("spontaneous");
+  const [selectedTravelStyle, setSelectedTravelStyle] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -70,7 +70,8 @@ export default function TravelPreferencesScreen() {
     
     if (preferences.budgetTier === 'budget') setSelectedBudget('budget');
     else if (preferences.budgetTier === 'luxury' || preferences.budgetTier === 'premium') setSelectedBudget('luxury');
-    else setSelectedBudget('mid');
+    else if (preferences.budgetTier === 'moderate') setSelectedBudget('mid');
+    // if budgetTier is null/undefined, leave selectedBudget as '' (nothing pre-selected)
   }, [preferences]);
 
   const toggleTripType = (id: string) => {

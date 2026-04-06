@@ -164,7 +164,7 @@ const splashStyles = StyleSheet.create({
 });
 
 function RootLayoutNav() {
-  const { isLoggedIn, isLoading } = useAuth();
+  const { isLoggedIn, isLoading, hasCompletedOnboarding } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -173,13 +173,16 @@ function RootLayoutNav() {
 
     const inAuthGroup = segments[0] === "(auth)";
     const inOnboardingGroup = segments[0] === "(onboarding)";
+    const inTabsGroup = segments[0] === "(tabs)";
 
     if (!isLoggedIn && !inAuthGroup) {
       router.replace("/(auth)/login");
-    } else if (isLoggedIn && (inAuthGroup || inOnboardingGroup)) {
+    } else if (isLoggedIn && !hasCompletedOnboarding && !inOnboardingGroup) {
+      router.replace("/(onboarding)/travel-style");
+    } else if (isLoggedIn && hasCompletedOnboarding && (inAuthGroup || inOnboardingGroup)) {
       router.replace("/(tabs)/create");
     }
-  }, [isLoggedIn, isLoading, segments]);
+  }, [isLoggedIn, isLoading, hasCompletedOnboarding, segments]);
 
   return (
     <Stack screenOptions={{ headerBackTitle: "Back" }}>
