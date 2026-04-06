@@ -215,12 +215,16 @@ export default function TripsScreen() {
     setShowRenameInput(true);
   }, []);
 
-  const handleMenuRenameSubmit = useCallback(() => {
+  const handleMenuRenameSubmit = useCallback(async () => {
     if (!menuTrip || !renameValue.trim()) return;
-    setTripsData(prev => prev.map(t => t.id === menuTrip.id ? { ...t, title: renameValue.trim() } : t));
+    const newName = renameValue.trim();
+    setTripsData(prev => prev.map(t => t.id === menuTrip.id ? { ...t, title: newName } : t));
     setMenuTrip(null);
     setShowRenameInput(false);
-    console.log('[Trips] Renamed trip:', menuTrip.id, 'to', renameValue.trim());
+    await supabase
+      .from('trip_requests')
+      .update({ destination_name: newName })
+      .eq('id', menuTrip.id);
   }, [menuTrip, renameValue]);
 
   const handleMenuShare = useCallback(() => {
@@ -240,10 +244,10 @@ export default function TripsScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
             setTripsData(prev => prev.filter(t => t.id !== menuTrip.id));
             setMenuTrip(null);
-            console.log('[Trips] Deleted trip:', menuTrip.id);
+            await supabase.from('trip_requests').delete().eq('id', menuTrip.id);
           },
         },
       ]
@@ -534,20 +538,32 @@ export default function TripsScreen() {
         <View style={styles.tripsSection}>
           {filteredTrips.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <EmptyState
-                title="No trips yet"
-                message="Start planning your first adventure"
-                icon="map"
-              />
-              <TouchableOpacity
-                style={styles.emptyCreateButton}
-                onPress={() => router.push('/(tabs)/create')}
-                activeOpacity={0.8}
-                testID="empty-create-trip"
-              >
-                <Sparkles size={18} color="#fff" />
-                <Text style={styles.emptyCreateText}>Create your first trip</Text>
-              </TouchableOpacity>
+              {activeTab === 'completed' ? (
+                <>
+                  <EmptyState
+                    title="No completed trips"
+                    message="Once you've taken a trip, open it and tap ⋯ → Mark as taken"
+                    icon="map"
+                  />
+                </>
+              ) : (
+                <>
+                  <EmptyState
+                    title="No trips yet"
+                    message="Start planning your first adventure"
+                    icon="map"
+                  />
+                  <TouchableOpacity
+                    style={styles.emptyCreateButton}
+                    onPress={() => router.push('/(tabs)/create')}
+                    activeOpacity={0.8}
+                    testID="empty-create-trip"
+                  >
+                    <Sparkles size={18} color="#fff" />
+                    <Text style={styles.emptyCreateText}>Create your first trip</Text>
+                  </TouchableOpacity>
+                </>
+              )}
             </View>
           ) : (
             filteredTrips.map((trip) => renderTripCard(trip))

@@ -31,6 +31,7 @@ export default function ProfileScreen() {
   const [tripCount, setTripCount] = useState(0);
   const [tripsCompleted, setTripsCompleted] = useState(0);
   const [countriesVisited, setCountriesVisited] = useState(0);
+  const [reviewsWritten, setReviewsWritten] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -53,6 +54,11 @@ export default function ProfileScreen() {
       const ids: string[] = stored ? JSON.parse(stored) : [];
       setTripsCompleted(ids.length);
     });
+    supabase
+      .from('trip_reviews')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', user.id)
+      .then(({ count }) => setReviewsWritten(count ?? 0));
   }, [user]);
 
   const avatarUrl = (user as any)?.avatar ||
@@ -68,7 +74,7 @@ export default function ProfileScreen() {
       : '',
     avatar: avatarUrl,
     isVerified: false,
-    stats: { tripsPlanned: tripCount, tripsCompleted, reviewsWritten: 0, countriesVisited },
+    stats: { tripsPlanned: tripCount, tripsCompleted, reviewsWritten, countriesVisited },
     preferences: [] as string[],
     recentTrips: [] as { id: string; destination: string; image: string; date: string }[],
   };

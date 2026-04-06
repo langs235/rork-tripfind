@@ -105,7 +105,7 @@ export default function TripResultsScreen() {
             <Text style={[styles.errorBody, { color: colors.textSecondary }]}>
               {error || 'No trip options were generated. Please try again.'}
             </Text>
-            <TouchableOpacity style={styles.retryButton} onPress={() => router.replace('/(tabs)/create')}>
+            <TouchableOpacity style={styles.retryButton} onPress={() => router.back()}>
               <Text style={styles.retryButtonText}>Start over</Text>
             </TouchableOpacity>
           </View>
@@ -143,7 +143,7 @@ export default function TripResultsScreen() {
       <SafeAreaView style={styles.safeArea}>
         {/* Header */}
         <View style={styles.topBar}>
-          <TouchableOpacity onPress={() => router.replace('/(tabs)/create')} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <ArrowLeft size={20} color={colors.text} />
           </TouchableOpacity>
           <View style={styles.topCenter}>
