@@ -54,6 +54,19 @@ export interface ItineraryDay {
   tips?: string;
 }
 
+export interface TripReview {
+  id: string;
+  user_id: string;
+  trip_request_id: string;
+  bundle_id: string | null;
+  destination_name: string;
+  destination_country: string;
+  rating: number;
+  headline: string | null;
+  content: string | null;
+  created_at: string;
+}
+
 export interface TripBundle {
   id: string;
   trip_request_id: string;

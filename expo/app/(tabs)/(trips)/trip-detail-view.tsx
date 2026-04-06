@@ -27,6 +27,7 @@ import {
   MapPin,
   Clock,
   Share2,
+  Star,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
@@ -419,6 +420,24 @@ export default function TripDetailViewScreen() {
                 <ExternalLink size={15} color={accent + 'AA'} />
               </TouchableOpacity>
             ) : null}
+
+            {/* Write a review */}
+            <TouchableOpacity
+              style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}
+              onPress={() => router.push({
+                pathname: '/(tabs)/profile/write-review',
+                params: {
+                  tripRequestId: bundle.trip_request_id,
+                  bundleId: bundle.id,
+                  destinationName: bundle.destination_name,
+                  destinationCountry: bundle.destination_country,
+                },
+              })}
+              activeOpacity={0.85}
+            >
+              <Star size={18} color={accent} />
+              <Text style={[styles.ctaBtnText, { color: accent }]}>Write a Review</Text>
+            </TouchableOpacity>
           </View>
 
         </ScrollView>

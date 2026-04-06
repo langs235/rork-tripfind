@@ -56,15 +56,23 @@ export default function TripFiltersScreen() {
   const { colors, isDarkMode } = useAppSettings();
   const { user } = useAuth();
 
-  const { destinationName, destinationCountry, mediaId, source } = useLocalSearchParams<{
+  const { destinationName, destinationCountry, mediaId, source, startDate: startDateParam, endDate: endDateParam } = useLocalSearchParams<{
     destinationName: string;
     destinationCountry: string;
     mediaId: string;
     source: string;
+    startDate: string;
+    endDate: string;
   }>();
 
-  const [startDate, setStartDate] = useState<Date | null>(null);
-  const [endDate, setEndDate] = useState<Date | null>(null);
+  const parseParamDate = (s?: string): Date | null => {
+    if (!s) return null;
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? null : d;
+  };
+
+  const [startDate, setStartDate] = useState<Date | null>(() => parseParamDate(startDateParam));
+  const [endDate, setEndDate] = useState<Date | null>(() => parseParamDate(endDateParam));
   // 'start' | 'end' | null — which calendar is open
   const [calendarMode, setCalendarMode] = useState<'start' | 'end' | null>(null);
   const [budget, setBudget] = useState<number>(1500);

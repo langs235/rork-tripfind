@@ -6,13 +6,17 @@ import {
   Animated,
   TouchableOpacity,
   Easing,
+  Image,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Sparkles, AlertCircle } from 'lucide-react-native';
+import { Sparkles, AlertCircle, Bell } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { getDestinationImage } from '@/lib/destinationImage';
+import { scheduleCompletionNotification, cancelNotification } from '@/lib/notifications';
 
 const POLL_INTERVAL_MS = 3000;
 const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes
@@ -34,12 +38,17 @@ export default function GeneratingScreen() {
   const [stepIndex, setStepIndex] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [destinationName, setDestinationName] = useState('');
+  const [destinationCountry, setDestinationCountry] = useState('');
+  const [notified, setNotified] = useState(false);
 
   const spinAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(0.92)).current;
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const notifIdRef = useRef<string | null>(null);
+  const destLoadedRef = useRef(false);
 
   useEffect(() => {
     Animated.loop(
@@ -79,7 +88,7 @@ export default function GeneratingScreen() {
     try {
       const { data, error } = await supabase
         .from('trip_requests')
-        .select('status')
+        .select('status, destination_name, destination_country')
         .eq('id', tripRequestId)
         .single();
 
@@ -88,14 +97,23 @@ export default function GeneratingScreen() {
         return;
       }
 
+      // Capture destination name on first successful poll
+      if (data.destination_name && !destLoadedRef.current) {
+        destLoadedRef.current = true;
+        setDestinationName(data.destination_name.split('(')[0].trim());
+        setDestinationCountry(data.destination_country ?? '');
+      }
+
       if (data.status === 'failed') {
         stopPolling();
+        void cancelNotification(notifIdRef.current);
         setErrorMessage('Trip generation failed. Please try again.');
         return;
       }
 
       if (data.status === 'completed') {
         stopPolling();
+        void cancelNotification(notifIdRef.current);
         router.replace({
           pathname: '/(tabs)/(trips)/trip-results',
           params: { tripRequestId },
@@ -123,7 +141,22 @@ export default function GeneratingScreen() {
     return () => stopPolling();
   }, [tripRequestId, poll, stopPolling]);
 
+  const handleNotifyAndLeave = useCallback(async () => {
+    const name = destinationName || 'your destination';
+    const id = await scheduleCompletionNotification(name, 100);
+    notifIdRef.current = id;
+    setNotified(true);
+    setTimeout(() => {
+      stopPolling();
+      router.replace('/(tabs)/(trips)');
+    }, 1200);
+  }, [destinationName, stopPolling, router]);
+
   const spin = spinAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+
+  const destinationImage = destinationName
+    ? getDestinationImage(destinationName, destinationCountry)
+    : null;
 
   if (timedOut || errorMessage) {
     return (
@@ -163,24 +196,32 @@ export default function GeneratingScreen() {
       />
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.center}>
-          {/* Outer spinning ring */}
+
+          {destinationImage ? (
+            <View style={styles.destImageWrap}>
+              <Image source={{ uri: destinationImage }} style={styles.destImage} />
+              <LinearGradient
+                colors={['transparent', isDarkMode ? '#0E0B14' : '#EBE3FF']}
+                style={styles.destImageFade}
+              />
+            </View>
+          ) : null}
+
           <Animated.View style={[styles.outerRing, { transform: [{ rotate: spin }] }]}>
             <View style={styles.outerRingInner} />
           </Animated.View>
 
-          {/* Inner pulsing icon */}
           <Animated.View style={[styles.iconCircle, { transform: [{ scale: pulseAnim }] }]}>
             <Sparkles size={40} color="#6B4EFF" strokeWidth={1.8} />
           </Animated.View>
 
           <Text style={[styles.headline, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-            Building your trips
+            {destinationName ? `Building your ${destinationName} trips` : 'Building your trips'}
           </Text>
           <Text style={[styles.stepLabel, { color: isDarkMode ? 'rgba(255,255,255,0.55)' : '#8C829E' }]}>
             {STEPS[stepIndex]}
           </Text>
 
-          {/* Three dots / bundle previews */}
           <View style={styles.dotRow}>
             {['Cheapest', 'Best fit', 'Best value'].map((label, i) => (
               <View key={i} style={styles.dotItem}>
@@ -203,6 +244,18 @@ export default function GeneratingScreen() {
           <Text style={[styles.hint, { color: isDarkMode ? 'rgba(255,255,255,0.3)' : '#C4BBC8' }]}>
             Takes up to 2 minutes
           </Text>
+
+          {Platform.OS !== 'web' && !notified ? (
+            <TouchableOpacity style={styles.notifyBtn} onPress={() => void handleNotifyAndLeave()}>
+              <Bell size={16} color="#6B4EFF" />
+              <Text style={styles.notifyBtnText}>Notify me when ready</Text>
+            </TouchableOpacity>
+          ) : notified ? (
+            <Text style={[styles.notifiedText, { color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#8C829E' }]}>
+              We'll notify you! Going back...
+            </Text>
+          ) : null}
+
         </View>
       </SafeAreaView>
     </View>
@@ -219,6 +272,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
     gap: 14,
   },
+  destImageWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 220,
+    overflow: 'hidden',
+  },
+  destImage: {
+    width: '100%',
+    height: '100%',
+    opacity: 0.35,
+  },
+  destImageFade: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 80,
+  },
   outerRing: {
     position: 'absolute',
     width: 160,
@@ -228,7 +301,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     borderTopColor: '#6B4EFF',
     borderRightColor: '#E8475F',
-    top: '25%',
+    top: '35%',
     marginTop: -80,
   },
   outerRingInner: {
@@ -260,6 +333,20 @@ const styles = StyleSheet.create({
   dot: { width: 12, height: 12, borderRadius: 6 },
   dotLabel: { fontSize: 11, fontWeight: '500' as const },
   hint: { fontSize: 13, textAlign: 'center', marginTop: 8 },
+  notifyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 24,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#6B4EFF',
+    backgroundColor: 'rgba(107,78,255,0.06)',
+  },
+  notifyBtnText: { fontSize: 14, fontWeight: '600' as const, color: '#6B4EFF' },
+  notifiedText: { fontSize: 14, marginTop: 24, textAlign: 'center' },
   errorCenter: {
     flex: 1,
     justifyContent: 'center',

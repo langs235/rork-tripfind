@@ -267,13 +267,12 @@ export default function DiscoverScreen() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     }
     setShowPlanModal(false);
-    console.log('[Discover] Planning trip to:', planDestination.name, 'dates:', startDate, '-', endDate);
     router.push({
-      pathname: '/(tabs)/(trips)/generate-trip',
+      pathname: '/(tabs)/(trips)/trip-filters',
       params: {
-        destinationId: planDestination.id,
         destinationName: planDestination.name,
-        country: planDestination.country,
+        destinationCountry: planDestination.country,
+        source: 'discover',
         ...(startDate ? { startDate } : {}),
         ...(endDate ? { endDate } : {}),
       }
