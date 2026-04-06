@@ -25,7 +25,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
 
   useEffect(() => {
     // Load initial session
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
+    supabase.auth.getSession().then(async ({ data: { session }, error }) => {
+      if (error?.message?.toLowerCase().includes('refresh token')) {
+        // Stale/invalid token — clear everything and go to login
+        await supabase.auth.signOut();
+        await AsyncStorage.removeItem(ONBOARDING_KEY);
+        setIsLoading(false);
+        return;
+      }
       if (session?.user) {
         setIsLoggedIn(true);
         setUser(mapSupabaseUser(session.user));
@@ -37,7 +44,17 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     });
 
     // Listen for auth state changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'TOKEN_REFRESHED' && !session) {
+        // Refresh failed — clear session
+        await supabase.auth.signOut();
+        await AsyncStorage.removeItem(ONBOARDING_KEY);
+        setIsLoggedIn(false);
+        setUser(null);
+        setToken(null);
+        setHasCompletedOnboarding(false);
+        return;
+      }
       if (session?.user) {
         setIsLoggedIn(true);
         setUser(mapSupabaseUser(session.user));
