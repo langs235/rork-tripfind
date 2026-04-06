@@ -40,6 +40,7 @@ import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { getDestinationImage } from '@/lib/destinationImage';
 import { TripRequest } from '@/types/supabase';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
@@ -71,7 +72,7 @@ function mapRequestToTrip(req: TripRequest): Trip {
     id: req.id,
     title: req.destination_name.split('(')[0].trim(),
     country: req.destination_country,
-    image: `https://picsum.photos/seed/${encodeURIComponent(req.destination_name)}/800/400`,
+    image: getDestinationImage(req.destination_name, req.destination_country),
     status: 'planned',
     dates: req.filter_start_date && req.filter_end_date
       ? `${req.filter_start_date} – ${req.filter_end_date}`

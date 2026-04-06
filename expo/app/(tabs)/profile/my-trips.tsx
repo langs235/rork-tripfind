@@ -9,6 +9,7 @@ import {
 } from "lucide-react-native";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { getDestinationImage } from "@/lib/destinationImage";
 
 const { width } = Dimensions.get("window");
 
@@ -177,7 +178,7 @@ const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
       id: req.id,
       title: req.destination_name.split('(')[0].trim(),
       destination: `${req.destination_name}, ${req.destination_country}`,
-      image: `https://picsum.photos/seed/${encodeURIComponent(req.destination_name)}/800/400`,
+      image: getDestinationImage(req.destination_name, req.destination_country),
       startDate: start,
       endDate: end,
       price: req.filter_budget_eur ?? 0,
