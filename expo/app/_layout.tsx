@@ -175,7 +175,7 @@ function RootLayoutNav() {
     const inOnboardingGroup = segments[0] === "(onboarding)";
 
     if (!isLoggedIn && !inAuthGroup) {
-      router.replace("/(auth)/register");
+      router.replace("/(auth)/login");
     } else if (isLoggedIn && (inAuthGroup || inOnboardingGroup)) {
       router.replace("/(tabs)/create");
     }

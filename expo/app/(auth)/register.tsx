@@ -311,7 +311,7 @@ export default function RegisterScreen() {
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.formScrollContent}>
             <TouchableOpacity 
               style={styles.mobileBackButton} 
-              onPress={() => router.back()}
+              onPress={() => router.canGoBack() ? router.back() : router.replace('/(auth)/login')}
               testID="register-back-button"
             >
               <ArrowLeft size={20} color="#333" />
