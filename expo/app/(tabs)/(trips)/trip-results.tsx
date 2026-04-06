@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -14,6 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Plane, Hotel, ChevronRight, MapPin, ArrowLeft, Zap, Star, DollarSign } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { getDestinationImage } from '@/lib/destinationImage';
 import type { TripBundle } from '@/types/supabase';
 
 const BUNDLE_META: Record<string, { label: string; tagline: string; emoji: string; accentColor: string; badgeBg: string }> = {
@@ -112,6 +114,10 @@ export default function TripResultsScreen() {
     );
   }
 
+  const destName = bundles[0]?.destination_name ?? '';
+  const destCountry = bundles[0]?.destination_country ?? '';
+  const destImage = destName ? getDestinationImage(destName, destCountry) : null;
+
   return (
     <View style={styles.container}>
       <LinearGradient
@@ -122,6 +128,18 @@ export default function TripResultsScreen() {
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
       />
+      {/* Destination hero image */}
+      {destImage ? (
+        <View style={styles.heroImageWrap}>
+          <Image source={{ uri: destImage }} style={styles.heroImage} />
+          <LinearGradient
+            colors={isDarkMode
+              ? ['rgba(14,11,20,0)', 'rgba(14,11,20,0.7)', '#0E0B14']
+              : ['rgba(235,227,255,0)', 'rgba(235,227,255,0.7)', '#EBE3FF']}
+            style={styles.heroImageFade}
+          />
+        </View>
+      ) : null}
       <SafeAreaView style={styles.safeArea}>
         {/* Header */}
         <View style={styles.topBar}>
@@ -131,7 +149,7 @@ export default function TripResultsScreen() {
           <View style={styles.topCenter}>
             <Text style={[styles.topTitle, { color: colors.text }]}>Your Trip Options</Text>
             <Text style={[styles.topSub, { color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#8C829E' }]}>
-              {bundles[0]?.destination_name}, {bundles[0]?.destination_country}
+              {destName}, {destCountry}
             </Text>
           </View>
           <View style={{ width: 44 }} />
@@ -243,6 +261,25 @@ export default function TripResultsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   safeArea: { flex: 1 },
+  heroImageWrap: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 240,
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
+    opacity: 0.45,
+  },
+  heroImageFade: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 120,
+  },
   loadingCenter: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 40 },
   loadingText: { fontSize: 15 },
   errorTitle: { fontSize: 20, fontWeight: '700' as const, textAlign: 'center' },

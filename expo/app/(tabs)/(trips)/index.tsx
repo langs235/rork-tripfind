@@ -42,6 +42,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { getDestinationImage } from '@/lib/destinationImage';
 import { TripRequest } from '@/types/supabase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -98,10 +99,19 @@ export default function TripsScreen() {
   const bannerAnim = useRef(new Animated.Value(0)).current;
 
   const [tripsData, setTripsData] = useState<Trip[]>([]);
+  const [takenTripIds, setTakenTripIds] = useState<Set<string>>(new Set());
   const [breakdownTrip, setBreakdownTrip] = useState<Trip | null>(null);
   const [menuTrip, setMenuTrip] = useState<Trip | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [showRenameInput, setShowRenameInput] = useState(false);
+
+  const TAKEN_TRIPS_KEY = 'tripfind_taken_trips';
+
+  useEffect(() => {
+    AsyncStorage.getItem(TAKEN_TRIPS_KEY).then((stored) => {
+      if (stored) setTakenTripIds(new Set(JSON.parse(stored) as string[]));
+    });
+  }, []);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
@@ -148,7 +158,14 @@ export default function TripsScreen() {
       console.error('[Trips] Fetch error:', error);
       setHasError(true);
     } else {
-      setTripsData((data ?? []).map(mapRequestToTrip));
+      const stored = await AsyncStorage.getItem(TAKEN_TRIPS_KEY);
+      const takenIds = new Set<string>(stored ? JSON.parse(stored) : []);
+      setTakenTripIds(takenIds);
+      setTripsData((data ?? []).map((req) => {
+        const trip = mapRequestToTrip(req);
+        if (takenIds.has(req.id)) trip.status = 'completed';
+        return trip;
+      }));
     }
     setIsLoading(false);
   }, [user]);
@@ -178,8 +195,21 @@ export default function TripsScreen() {
   const handleMenuViewDetails = useCallback(() => {
     if (!menuTrip) return;
     setMenuTrip(null);
-    router.push(`/(tabs)/(trips)/${menuTrip.id}`);
+    router.push({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId: menuTrip.id } });
   }, [menuTrip, router]);
+
+  const handleMenuMarkTaken = useCallback(async () => {
+    if (!menuTrip) return;
+    const newSet = new Set(takenTripIds);
+    newSet.add(menuTrip.id);
+    setTakenTripIds(newSet);
+    await AsyncStorage.setItem(TAKEN_TRIPS_KEY, JSON.stringify([...newSet]));
+    setTripsData(prev => prev.map(t => t.id === menuTrip.id ? { ...t, status: 'completed' as TripStatus } : t));
+    setMenuTrip(null);
+    if (Platform.OS !== 'web') {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+  }, [menuTrip, takenTripIds]);
 
   const handleMenuRename = useCallback(() => {
     setShowRenameInput(true);
@@ -658,6 +688,14 @@ export default function TripsScreen() {
                       </View>
                       <Text style={styles.menuOptionText}>Share trip</Text>
                     </TouchableOpacity>
+                    {menuTrip.status !== 'completed' ? (
+                      <TouchableOpacity style={styles.menuOption} onPress={() => void handleMenuMarkTaken()}>
+                        <View style={[styles.menuOptionIcon, { backgroundColor: isDarkMode ? '#064E3B' : '#D1FAE5' }]}>
+                          <CheckCircle2 size={16} color="#10B981" />
+                        </View>
+                        <Text style={styles.menuOptionText}>Mark as taken</Text>
+                      </TouchableOpacity>
+                    ) : null}
                     <View style={styles.menuDivider} />
                     <TouchableOpacity style={styles.menuOption} onPress={handleMenuDelete}>
                       <View style={[styles.menuOptionIcon, { backgroundColor: isDarkMode ? '#7F1D1D' : '#FEE2E2' }]}>

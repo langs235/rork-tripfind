@@ -8,6 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { supabase } from "@/lib/supabase";
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width: _width } = Dimensions.get("window");
 
@@ -28,6 +29,7 @@ export default function ProfileScreen() {
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
   const [tripCount, setTripCount] = useState(0);
+  const [tripsCompleted, setTripsCompleted] = useState(0);
   const [countriesVisited, setCountriesVisited] = useState(0);
 
   useEffect(() => {
@@ -47,6 +49,10 @@ export default function ProfileScreen() {
         const unique = new Set((data ?? []).map(r => r.destination_country).filter(Boolean));
         setCountriesVisited(unique.size);
       });
+    AsyncStorage.getItem('tripfind_taken_trips').then((stored) => {
+      const ids: string[] = stored ? JSON.parse(stored) : [];
+      setTripsCompleted(ids.length);
+    });
   }, [user]);
 
   const avatarUrl = (user as any)?.avatar ||
@@ -62,7 +68,7 @@ export default function ProfileScreen() {
       : '',
     avatar: avatarUrl,
     isVerified: false,
-    stats: { tripsPlanned: tripCount, tripsCompleted: 0, reviewsWritten: 0, countriesVisited },
+    stats: { tripsPlanned: tripCount, tripsCompleted, reviewsWritten: 0, countriesVisited },
     preferences: [] as string[],
     recentTrips: [] as { id: string; destination: string; image: string; date: string }[],
   };
