@@ -303,7 +303,7 @@ export default function TripsScreen() {
         key={trip.id}
         style={styles.tripCard}
         activeOpacity={0.95}
-        onPress={() => router.push(`/(tabs)/(trips)/${trip.id}`)}
+        onPress={() => router.push({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId: trip.id } })}
       >
         <View style={styles.cardImageContainer}>
           <Image source={{ uri: trip.image }} style={styles.cardImage} />
