@@ -15,6 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft, Plane } from 'lucide-react-native';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import { supabase } from '@/lib/supabase';
 import CalendarPicker from '@/components/CalendarPicker';
 import * as Location from 'expo-location';
@@ -55,6 +56,7 @@ export default function TripFiltersScreen() {
   const router = useRouter();
   const { colors, isDarkMode } = useAppSettings();
   const { user } = useAuth();
+  const { preferences } = useUserPreferences();
 
   const { destinationName, destinationCountry, mediaId, source, startDate: startDateParam, endDate: endDateParam } = useLocalSearchParams<{
     destinationName: string;
@@ -145,6 +147,11 @@ export default function TripFiltersScreen() {
           departure_airport: departureAirport.trim() || null,
           created_from: (source as 'image' | 'tiktok') ?? 'image',
           status: 'pending_inventory',
+          // User profile preferences for personalized itinerary generation
+          profile_travel_styles: preferences.travelStyles.length > 0 ? preferences.travelStyles : null,
+          profile_travel_group: preferences.tripType ?? null,
+          profile_budget_per_person: preferences.budget ?? null,
+          profile_usual_trip_duration: preferences.duration ? parseInt(preferences.duration, 10) : null,
         })
         .select()
         .single();
@@ -161,7 +168,7 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, source, router]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, source, preferences, router]);
 
   const cardBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.88)';
   const cardBorder = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
