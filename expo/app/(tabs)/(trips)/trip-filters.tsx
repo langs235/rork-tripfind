@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,15 +7,20 @@ import {
   ScrollView,
   Alert,
   ActivityIndicator,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft } from 'lucide-react-native';
+import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft, Plane } from 'lucide-react-native';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import CalendarPicker from '@/components/CalendarPicker';
+import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const AIRPORT_KEY = 'tripfind_departure_airport';
 
 type Vibe = 'adventure' | 'relaxation' | 'culture' | 'nightlife' | 'food' | 'nature' | 'romance' | 'family';
 type Pace = 'chill' | 'balanced' | 'packed';
@@ -66,7 +71,32 @@ export default function TripFiltersScreen() {
   const [vibe, setVibe] = useState<Vibe>('relaxation');
   const [pace, setPace] = useState<Pace>('balanced');
   const [activitiesEnabled, setActivitiesEnabled] = useState(true);
+  const [departureAirport, setDepartureAirport] = useState('');
+  const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Load saved airport or auto-detect on mount
+  useEffect(() => {
+    const init = async () => {
+      const saved = await AsyncStorage.getItem(AIRPORT_KEY);
+      if (saved) { setDepartureAirport(saved); return; }
+      // Auto-detect from device location
+      setIsDetectingLocation(true);
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') return;
+        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+        const [geo] = await Location.reverseGeocodeAsync({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
+        const city = geo?.city || geo?.region || '';
+        if (city) setDepartureAirport(city);
+      } catch {
+        // silently fail — user can type manually
+      } finally {
+        setIsDetectingLocation(false);
+      }
+    };
+    void init();
+  }, []);
 
   const today = new Date();
 
@@ -87,6 +117,11 @@ export default function TripFiltersScreen() {
 
     setIsSubmitting(true);
     try {
+      // Save departure airport for next time
+      if (departureAirport.trim()) {
+        await AsyncStorage.setItem(AIRPORT_KEY, departureAirport.trim());
+      }
+
       const { data: tripRequest, error } = await supabase
         .from('trip_requests')
         .insert({
@@ -99,6 +134,7 @@ export default function TripFiltersScreen() {
           filter_vibe: vibe,
           filter_pace: pace,
           activities_enabled: activitiesEnabled,
+          departure_airport: departureAirport.trim() || null,
           created_from: (source as 'image' | 'tiktok') ?? 'image',
           status: 'pending_inventory',
         })
@@ -117,7 +153,7 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, source, router]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, source, router]);
 
   const cardBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.88)';
   const cardBorder = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
@@ -186,6 +222,28 @@ export default function TripFiltersScreen() {
                 </Text>
               </TouchableOpacity>
             </View>
+          </View>
+
+          {/* Departure airport */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <Plane size={18} color="#6B4EFF" />
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Flying from</Text>
+              {isDetectingLocation && <ActivityIndicator size="small" color="#6B4EFF" style={{ marginLeft: 8 }} />}
+            </View>
+            <TextInput
+              style={[styles.airportInput, {
+                backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                color: colors.text,
+                borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(107,78,255,0.2)',
+              }]}
+              placeholder="City or airport (e.g. Vienna, VIE)"
+              placeholderTextColor={colors.textMuted}
+              value={departureAirport}
+              onChangeText={setDepartureAirport}
+              autoCapitalize="words"
+              autoCorrect={false}
+            />
           </View>
 
           {/* Budget */}
@@ -381,6 +439,7 @@ const styles = StyleSheet.create({
   destinationText: { fontSize: 15, fontWeight: '600' as const },
   card: { borderRadius: 18, padding: 18, borderWidth: 1, gap: 14 },
   cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  airportInput: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
   cardIcon: { fontSize: 18 },
   cardTitle: { fontSize: 15, fontWeight: '600' as const },
   dateRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
