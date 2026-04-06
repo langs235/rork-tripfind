@@ -69,9 +69,9 @@ interface Trip {
 function mapRequestToTrip(req: TripRequest): Trip {
   return {
     id: req.id,
-    title: req.destination_name,
+    title: req.destination_name.split('(')[0].trim(),
     country: req.destination_country,
-    image: `https://source.unsplash.com/featured/800x400/?${encodeURIComponent(req.destination_name)},travel`,
+    image: `https://picsum.photos/seed/${encodeURIComponent(req.destination_name)}/800/400`,
     status: 'planned',
     dates: req.filter_start_date && req.filter_end_date
       ? `${req.filter_start_date} – ${req.filter_end_date}`
