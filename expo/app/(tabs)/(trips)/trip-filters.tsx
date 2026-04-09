@@ -16,6 +16,7 @@ import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft, Plane } fro
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
+import { useSubscription } from '@/contexts/SubscriptionContext';
 import { supabase } from '@/lib/supabase';
 import CalendarPicker from '@/components/CalendarPicker';
 import * as Location from 'expo-location';
@@ -57,6 +58,7 @@ export default function TripFiltersScreen() {
   const { colors, isDarkMode } = useAppSettings();
   const { user } = useAuth();
   const { preferences } = useUserPreferences();
+  const { canGenerate, generationsRemaining, generationLimit, incrementGenerations } = useSubscription();
 
   const { destinationName, destinationCountry, mediaId, source, startDate: startDateParam, endDate: endDateParam } = useLocalSearchParams<{
     destinationName: string;
@@ -166,6 +168,17 @@ export default function TripFiltersScreen() {
       Alert.alert('Missing destination', 'Please go back and select a destination.');
       return;
     }
+    if (!canGenerate) {
+      Alert.alert(
+        'Generation limit reached',
+        `You've used all ${generationLimit} trip generation${generationLimit !== 1 ? 's' : ''} for this month. Upgrade your plan to unlock more.`,
+        [
+          { text: 'Maybe Later', style: 'cancel' },
+          { text: 'See Plans', onPress: () => router.push('/(tabs)/(trips)/premium') },
+        ]
+      );
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -200,6 +213,9 @@ export default function TripFiltersScreen() {
 
       if (error) throw error;
 
+      // Track generation usage
+      await incrementGenerations();
+
       router.push({
         pathname: '/(tabs)/(trips)/generating',
         params: { tripRequestId: tripRequest.id },
@@ -210,7 +226,7 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, source, preferences, router]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, source, preferences, router, canGenerate, generationLimit, incrementGenerations]);
 
   const cardBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.88)';
   const cardBorder = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
@@ -411,9 +427,14 @@ export default function TripFiltersScreen() {
             </View>
           </TouchableOpacity>
 
+          {/* Generation counter */}
+          <Text style={[styles.generationCounter, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#9B91AC' }]}>
+            {generationsRemaining} generation{generationsRemaining !== 1 ? 's' : ''} remaining this month
+          </Text>
+
           {/* Submit */}
           <TouchableOpacity
-            style={[styles.submitButton, isSubmitting && { opacity: 0.7 }]}
+            style={[styles.submitButton, (isSubmitting || !canGenerate) && { opacity: 0.7 }]}
             onPress={handleConfirm}
             disabled={isSubmitting}
             activeOpacity={0.85}
@@ -422,7 +443,7 @@ export default function TripFiltersScreen() {
               <ActivityIndicator size="small" color="#fff" />
             ) : (
               <>
-                <Text style={styles.submitText}>Build my trips</Text>
+                <Text style={styles.submitText}>{canGenerate ? 'Build my trips' : 'Upgrade to generate'}</Text>
                 <ChevronRight size={20} color="#fff" />
               </>
             )}
@@ -566,4 +587,5 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   submitText: { fontSize: 16, fontWeight: '700' as const, color: '#fff' },
+  generationCounter: { fontSize: 12, textAlign: 'center' as const, marginBottom: 4, marginTop: 8 },
 });

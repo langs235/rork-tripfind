@@ -37,6 +37,13 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         setIsLoggedIn(true);
         setUser(mapSupabaseUser(session.user));
         setToken(session.access_token);
+        // Sync onboarding from Supabase user_metadata (cross-device)
+        if (session.user.user_metadata?.onboarding_completed === true) {
+          await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+          setHasCompletedOnboarding(true);
+          setIsLoading(false);
+          return;
+        }
       }
       const onboarding = await AsyncStorage.getItem(ONBOARDING_KEY);
       setHasCompletedOnboarding(onboarding === 'true');
@@ -59,6 +66,11 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         setIsLoggedIn(true);
         setUser(mapSupabaseUser(session.user));
         setToken(session.access_token);
+        // Sync onboarding state from Supabase user_metadata
+        if (session.user.user_metadata?.onboarding_completed === true) {
+          await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+          setHasCompletedOnboarding(true);
+        }
       } else {
         setIsLoggedIn(false);
         setUser(null);
@@ -102,6 +114,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const completeOnboarding = useCallback(async () => {
     await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
     setHasCompletedOnboarding(true);
+    // Persist to Supabase so onboarding isn't shown again on new devices
+    await supabase.auth.updateUser({ data: { onboarding_completed: true } });
   }, []);
 
   const updateUser = useCallback(async (updates: Partial<User>) => {

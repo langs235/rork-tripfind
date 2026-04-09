@@ -28,11 +28,14 @@ import {
   Clock,
   Share2,
   Star,
+  Heart,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { getDestinationImage } from '@/lib/destinationImage';
+import { isTripSaved, toggleSavedTrip } from '@/lib/savedTrips';
 import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
 
@@ -62,11 +65,13 @@ export default function TripDetailViewScreen() {
   const router = useRouter();
   const { bundleId } = useLocalSearchParams<{ bundleId: string }>();
   const { colors, isDarkMode } = useAppSettings();
+  const { user } = useAuth();
 
   const [bundle, setBundle] = useState<TripBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [shareModalVisible, setShareModalVisible] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
 
   useEffect(() => {
     if (!bundleId) {
@@ -96,12 +101,16 @@ export default function TripDetailViewScreen() {
           }
         }
         setBundle(data);
+        if (data && user) {
+          const saved = await isTripSaved(user.id, data.trip_request_id);
+          setIsSaved(saved);
+        }
       }
       setLoading(false);
     };
 
     void fetchBundle();
-  }, [bundleId]);
+  }, [bundleId, user]);
 
   if (loading) {
     return (
@@ -139,6 +148,15 @@ export default function TripDetailViewScreen() {
     }
     setShareModalVisible(true);
   }, []);
+
+  const handleToggleSave = useCallback(async () => {
+    if (!bundle || !user) return;
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    const nowSaved = await toggleSavedTrip(user.id, bundle.trip_request_id);
+    setIsSaved(nowSaved);
+  }, [bundle, user]);
 
   const shareData: ShareTripData | null = bundle ? {
     id: bundleId ?? '',
@@ -203,9 +221,14 @@ export default function TripDetailViewScreen() {
               {BUNDLE_LABEL[bundle.bundle_type] ?? bundle.bundle_type}
             </Text>
           </View>
-          <TouchableOpacity onPress={() => void handleShare()} style={styles.backBtn}>
-            <Share2 size={20} color={colors.text} />
-          </TouchableOpacity>
+          <View style={styles.topActions}>
+            <TouchableOpacity onPress={() => void handleToggleSave()} style={styles.backBtn}>
+              <Heart size={20} color={isSaved ? '#FF6B6B' : colors.text} fill={isSaved ? '#FF6B6B' : 'none'} />
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => void handleShare()} style={styles.backBtn}>
+              <Share2 size={20} color={colors.text} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -554,6 +577,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.15)',
   },
+  topActions: { flexDirection: 'row', gap: 8 },
   topCenter: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
   topTitle: { fontSize: 16, fontWeight: '700' as const, textAlign: 'center' },
   topSub: { fontSize: 12, marginTop: 2 },
