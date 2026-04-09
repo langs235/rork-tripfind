@@ -8,7 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { supabase } from "@/lib/supabase";
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getTakenTripIds } from "@/lib/tripStatus";
 
 const { width: _width } = Dimensions.get("window");
 
@@ -50,10 +50,7 @@ export default function ProfileScreen() {
         const unique = new Set((data ?? []).map(r => r.destination_country).filter(Boolean));
         setCountriesVisited(unique.size);
       });
-    AsyncStorage.getItem('tripfind_taken_trips').then((stored) => {
-      const ids: string[] = stored ? JSON.parse(stored) : [];
-      setTripsCompleted(ids.length);
-    });
+    getTakenTripIds().then(ids => setTripsCompleted(ids.size));
     supabase
       .from('trip_reviews')
       .select('id', { count: 'exact', head: true })
@@ -61,14 +58,14 @@ export default function ProfileScreen() {
       .then(({ count }) => setReviewsWritten(count ?? 0));
   }, [user]);
 
-  const avatarUrl = (user as any)?.avatar ||
+  const avatarUrl = user?.avatarUrl ||
     `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.fullName || 'T')}&background=6B4EFF&color=fff&size=150`;
 
   const userData = {
     name: user?.fullName || user?.email?.split('@')[0] || 'Traveler',
     username: user?.email ? `@${user.email.split('@')[0]}` : '',
-    bio: '',
-    location: '',
+    bio: user?.bio ?? '',
+    location: user?.location ?? '',
     joinedDate: user?.createdAt
       ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
       : '',

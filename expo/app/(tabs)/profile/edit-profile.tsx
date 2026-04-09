@@ -1,93 +1,33 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, Switch, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, TextInput, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useState, useCallback, useRef } from "react";
 import { useRouter } from "expo-router";
-import { Camera, Upload, Check, ChevronLeft, ChevronRight, Plus, X, ChevronDown, AlertCircle } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Camera, Check, ChevronLeft, X, AlertCircle } from "lucide-react-native";
 import { useAuth } from "@/contexts/AuthContext";
 import * as Haptics from "expo-haptics";
 
-const TRAVELER_TYPES = [
-  { id: "adventurer", label: "Adventure Seeker", selected: true },
-  { id: "cultural", label: "Cultural Explorer", selected: false },
-  { id: "luxury", label: "Luxury Traveler", selected: false },
-  { id: "budget", label: "Budget Backpacker", selected: true },
-  { id: "nature", label: "Nature Lover", selected: true },
-  { id: "digital", label: "Digital Nomad", selected: false },
-];
-
-const INTERESTS = [
-  { id: "adventure", label: "Adventure", selected: true, color: "#6B4EFF" },
-  { id: "nature", label: "Nature", selected: true, color: "#10B981" },
-  { id: "photography", label: "Photography", selected: true, color: "#3B82F6" },
-  { id: "food", label: "Food", selected: true, color: "#F59E0B" },
-  { id: "culture", label: "Culture", selected: true, color: "#EC4899" },
-  { id: "beaches", label: "Beaches", selected: false, color: "#06B6D4" },
-  { id: "museums", label: "Museums", selected: false, color: "#8B5CF6" },
-  { id: "nightlife", label: "Nightlife", selected: false, color: "#EF4444" },
-  { id: "shopping", label: "Shopping", selected: false, color: "#F97316" },
-];
-
-const saveProfileToServer = async (profileData: Record<string, unknown>) => {
-  console.log('[EditProfile] Saving profile data...', profileData);
-  await new Promise(resolve => setTimeout(resolve, 1200));
-  return { success: true };
-};
 
 export default function EditProfileScreen() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const { user, updateUser } = useAuth();
-  
-  const [firstName, setFirstName] = useState("Sarah");
-  const [lastName, setLastName] = useState("Chen");
-  const [username, setUsername] = useState("sarahchen");
-  const [email, setEmail] = useState("sarah.chen@email.com");
-  const [phone, setPhone] = useState("+1 (555) 123-4567");
-  const [dateOfBirth, setDateOfBirth] = useState("15/06/1992");
-  const [location, setLocation] = useState("San Francisco, CA");
-  const [bio, setBio] = useState("Passionate about discovering hidden gems and authentic local experiences. Always looking for the next adventure! 🌍✈️");
-  
-  const [travelerTypes, setTravelerTypes] = useState(TRAVELER_TYPES);
-  const [interests, setInterests] = useState(INTERESTS);
-  
-  const [publicProfile, setPublicProfile] = useState(true);
-  const [showTravelHistory, setShowTravelHistory] = useState(true);
-  const [messageRequests, setMessageRequests] = useState(true);
-  
-  const [emailVerified, setEmailVerified] = useState(true);
-  const [phoneVerified, setPhoneVerified] = useState(false);
 
+  const nameParts = (user?.fullName ?? '').trim().split(' ');
+  const [firstName, setFirstName] = useState(nameParts[0] ?? '');
+  const [lastName, setLastName] = useState(nameParts.slice(1).join(' '));
+  const [email] = useState(user?.email ?? '');
+  const [location, setLocation] = useState(user?.location ?? '');
+  const [bio, setBio] = useState(user?.bio ?? '');
+  const [isSaving, setIsSaving] = useState(false);
+  
   const [hasChanges, setHasChanges] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const errorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showError = useCallback((message: string) => {
     setErrorMessage(message);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    if (errorTimeoutRef.current) {
-      clearTimeout(errorTimeoutRef.current);
-    }
-    errorTimeoutRef.current = setTimeout(() => {
-      setErrorMessage(null);
-    }, 4000);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current);
+    errorTimeoutRef.current = setTimeout(() => setErrorMessage(null), 4000);
   }, []);
-
-  const saveMutation = useMutation({
-    mutationFn: saveProfileToServer,
-    onSuccess: async () => {
-      console.log('[EditProfile] Profile saved successfully');
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      await updateUser({ fullName: `${firstName} ${lastName}` });
-      queryClient.invalidateQueries({ queryKey: ['user-profile'] });
-      setHasChanges(false);
-      router.back();
-    },
-    onError: (error) => {
-      console.error('[EditProfile] Save error:', error);
-      showError('Failed to save profile. Please try again.');
-    },
-  });
 
   const handleFieldChange = useCallback((setter: (value: string) => void) => {
     return (value: string) => {
@@ -96,59 +36,27 @@ export default function EditProfileScreen() {
     };
   }, []);
 
-  const handleSaveProfile = useCallback(() => {
-    if (!firstName.trim() || !lastName.trim()) {
-      showError('Please enter your first and last name.');
+  const handleSaveProfile = useCallback(async () => {
+    if (!firstName.trim()) {
+      showError('Please enter your first name.');
       return;
     }
-    if (!username.trim()) {
-      showError('Please enter a username.');
-      return;
+    setIsSaving(true);
+    try {
+      await updateUser({
+        fullName: `${firstName.trim()} ${lastName.trim()}`.trim(),
+        bio: bio.trim(),
+        location: location.trim(),
+      });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setHasChanges(false);
+      router.back();
+    } catch {
+      showError('Failed to save profile. Please try again.');
+    } finally {
+      setIsSaving(false);
     }
-    if (!email.trim() || !email.includes('@')) {
-      showError('Please enter a valid email address.');
-      return;
-    }
-
-    const profileData = {
-      firstName,
-      lastName,
-      username,
-      email,
-      phone,
-      dateOfBirth,
-      location,
-      bio,
-      travelerTypes: travelerTypes.filter(t => t.selected).map(t => t.id),
-      interests: interests.filter(i => i.selected).map(i => i.id),
-      publicProfile,
-      showTravelHistory,
-      messageRequests,
-    };
-
-    saveMutation.mutate(profileData);
-  }, [firstName, lastName, username, email, phone, dateOfBirth, location, bio, travelerTypes, interests, publicProfile, showTravelHistory, messageRequests, saveMutation, showError]);
-
-  const toggleTravelerType = useCallback((id: string) => {
-    setTravelerTypes(prev => 
-      prev.map(type => type.id === id ? { ...type, selected: !type.selected } : type)
-    );
-    setHasChanges(true);
-  }, []);
-
-  const toggleInterest = useCallback((id: string) => {
-    setInterests(prev => 
-      prev.map(interest => interest.id === id ? { ...interest, selected: !interest.selected } : interest)
-    );
-    setHasChanges(true);
-  }, []);
-
-  const handleToggleChange = useCallback((setter: (value: boolean) => void) => {
-    return (value: boolean) => {
-      setter(value);
-      setHasChanges(true);
-    };
-  }, []);
+  }, [firstName, lastName, bio, location, updateUser, showError, router]);
 
   return (
     <View style={styles.mainContainer}>
@@ -186,8 +94,8 @@ export default function EditProfileScreen() {
         <Text style={styles.sectionTitle}>Profile Photo</Text>
         <View style={styles.photoSection}>
           <View style={styles.avatarContainer}>
-            <Image 
-              source={{ uri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&h=150&fit=crop" }}
+            <Image
+              source={{ uri: user?.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.fullName || 'T')}&background=6B4EFF&color=fff&size=150` }}
               style={styles.avatar}
             />
             <TouchableOpacity style={styles.cameraButton}>
@@ -196,45 +104,6 @@ export default function EditProfileScreen() {
           </View>
           <View style={styles.photoInfo}>
             <Text style={styles.photoHint}>JPG, GIF or PNG. Max size 1MB</Text>
-            <TouchableOpacity style={styles.uploadPhotoButton}>
-              <Upload size={14} color="#6B4EFF" />
-              <Text style={styles.uploadPhotoText}>Upload New Photo</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <Text style={styles.fieldLabel}>Cover Photo</Text>
-        <TouchableOpacity style={styles.coverPhotoButton}>
-          <LinearGradient
-            colors={["#667eea", "#764ba2"]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.coverGradient}
-          />
-          <View style={styles.coverButtonContent}>
-            <Camera size={16} color="#fff" />
-            <Text style={styles.coverButtonText}>Change Cover</Text>
-          </View>
-        </TouchableOpacity>
-
-        <View style={styles.verificationSection}>
-          <Text style={styles.fieldLabel}>Verification</Text>
-          <View style={styles.verificationItem}>
-            <View style={[styles.verificationBadge, emailVerified && styles.verifiedBadge]}>
-              {emailVerified && <Check size={12} color="#fff" />}
-              <Text style={[styles.verificationText, emailVerified && styles.verifiedText]}>
-                Email Verified
-              </Text>
-            </View>
-            {emailVerified && <Check size={16} color="#10B981" />}
-          </View>
-          <View style={styles.verificationItem}>
-            <View style={[styles.verificationBadge, !phoneVerified && styles.unverifiedBadge]}>
-              <Text style={styles.unverifiedText}>Phone Number</Text>
-            </View>
-            <TouchableOpacity>
-              <Text style={styles.verifyLink}>Verify</Text>
-            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -262,46 +131,14 @@ export default function EditProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.formRow}>
-          <View style={styles.formFieldHalf}>
-            <Text style={styles.fieldLabel}>Username</Text>
-            <TextInput
-              style={styles.input}
-              value={username}
-              onChangeText={handleFieldChange(setUsername)}
-              placeholder="@username"
-            />
-          </View>
-          <View style={styles.formFieldHalf}>
-            <Text style={styles.fieldLabel}>Email</Text>
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={handleFieldChange(setEmail)}
-              placeholder="Email"
-              keyboardType="email-address"
-            />
-          </View>
-        </View>
-
-        <View style={styles.formRow}>
-          <View style={styles.formFieldHalf}>
-            <Text style={styles.fieldLabel}>Phone Number</Text>
-            <TextInput
-              style={styles.input}
-              value={phone}
-              onChangeText={handleFieldChange(setPhone)}
-              placeholder="Phone"
-              keyboardType="phone-pad"
-            />
-          </View>
-          <View style={styles.formFieldHalf}>
-            <Text style={styles.fieldLabel}>Date of Birth</Text>
-            <TouchableOpacity style={styles.dateInput}>
-              <Text style={styles.dateText}>{dateOfBirth}</Text>
-              <ChevronDown size={16} color="#666" />
-            </TouchableOpacity>
-          </View>
+        <View style={styles.formField}>
+          <Text style={styles.fieldLabel}>Email</Text>
+          <TextInput
+            style={[styles.input, { color: '#999' }]}
+            value={email}
+            editable={false}
+            placeholder="Email"
+          />
         </View>
 
         <View style={styles.formField}>
@@ -328,127 +165,28 @@ export default function EditProfileScreen() {
         </View>
       </View>
 
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Travel Interests</Text>
-        <Text style={styles.sectionSubtitle}>What type of traveler are you?</Text>
-        <View style={styles.tagsContainer}>
-          {travelerTypes.map((type) => (
-            <TouchableOpacity
-              key={type.id}
-              style={[styles.typeTag, type.selected && styles.selectedTypeTag]}
-              onPress={() => toggleTravelerType(type.id)}
-            >
-              <Text style={[styles.typeTagText, type.selected && styles.selectedTypeTagText]}>
-                {type.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <Text style={styles.sectionSubtitle}>Interests & Activities</Text>
-        <View style={styles.tagsContainer}>
-          {interests.map((interest) => (
-            <TouchableOpacity
-              key={interest.id}
-              style={[
-                styles.interestTag, 
-                interest.selected && { backgroundColor: interest.color + "20", borderColor: interest.color }
-              ]}
-              onPress={() => toggleInterest(interest.id)}
-            >
-              <Text style={[
-                styles.interestTagText, 
-                interest.selected && { color: interest.color }
-              ]}>
-                {interest.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-          <TouchableOpacity style={styles.addInterestButton}>
-            <Plus size={14} color="#6B4EFF" />
-            <Text style={styles.addInterestText}>Add Interest</Text>
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.dropdownsRow}>
-          <View style={styles.dropdownField}>
-            <Text style={styles.fieldLabel}>Preferred Budget Range</Text>
-            <TouchableOpacity style={styles.dropdown}>
-              <Text style={styles.dropdownText}>Mid-Range ($100-2...</Text>
-              <ChevronDown size={16} color="#666" />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.dropdownField}>
-            <Text style={styles.fieldLabel}>Travel Style</Text>
-            <TouchableOpacity style={styles.dropdown}>
-              <Text style={styles.dropdownText}>Small Group</Text>
-              <ChevronDown size={16} color="#666" />
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Privacy & Settings</Text>
-        <View style={styles.settingItem}>
-          <View style={styles.settingInfo}>
-            <Text style={styles.settingLabel}>Public Profile</Text>
-            <Text style={styles.settingDescription}>Allow others to find and view your profile</Text>
-          </View>
-          <Switch
-            value={publicProfile}
-            onValueChange={handleToggleChange(setPublicProfile)}
-            trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
-            thumbColor="#fff"
-          />
-        </View>
-        <View style={styles.settingItem}>
-          <View style={styles.settingInfo}>
-            <Text style={styles.settingLabel}>Show Travel History</Text>
-            <Text style={styles.settingDescription}>Display your past trips on your profile</Text>
-          </View>
-          <Switch
-            value={showTravelHistory}
-            onValueChange={handleToggleChange(setShowTravelHistory)}
-            trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
-            thumbColor="#fff"
-          />
-        </View>
-        <View style={styles.settingItem}>
-          <View style={styles.settingInfo}>
-            <Text style={styles.settingLabel}>Message Requests</Text>
-            <Text style={styles.settingDescription}>Allow others to send you messages</Text>
-          </View>
-          <Switch
-            value={messageRequests}
-            onValueChange={handleToggleChange(setMessageRequests)}
-            trackColor={{ false: "#E5E5E5", true: "#6B4EFF" }}
-            thumbColor="#fff"
-          />
-        </View>
-      </View>
 
       </ScrollView>
       </KeyboardAvoidingView>
 
       <View style={styles.footer}>
-        <TouchableOpacity 
-          style={styles.cancelButton} 
+        <TouchableOpacity
+          style={styles.cancelButton}
           onPress={() => router.back()}
-          disabled={saveMutation.isPending}
+          disabled={isSaving}
         >
           <Text style={styles.cancelButtonText}>Cancel</Text>
         </TouchableOpacity>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={[
-            styles.saveButton, 
+            styles.saveButton,
             !hasChanges && styles.saveButtonDisabled,
-            saveMutation.isPending && styles.saveButtonLoading
+            isSaving && styles.saveButtonLoading,
           ]}
-          onPress={handleSaveProfile}
-          disabled={!hasChanges || saveMutation.isPending}
+          onPress={() => void handleSaveProfile()}
+          disabled={!hasChanges || isSaving}
         >
-          {saveMutation.isPending ? (
+          {isSaving ? (
             <ActivityIndicator size="small" color="#fff" />
           ) : (
             <>

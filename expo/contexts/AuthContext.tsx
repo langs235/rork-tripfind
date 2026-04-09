@@ -11,8 +11,10 @@ function mapSupabaseUser(supaUser: { id: string; email?: string; created_at?: st
     id: supaUser.id,
     email: supaUser.email ?? '',
     fullName: supaUser.user_metadata?.full_name ?? supaUser.user_metadata?.name ?? '',
-    avatar: supaUser.user_metadata?.avatar_url ?? '',
-    createdAt: supaUser.created_at,
+    avatarUrl: supaUser.user_metadata?.avatar_url ?? '',
+    bio: supaUser.user_metadata?.bio ?? '',
+    location: supaUser.user_metadata?.location ?? '',
+    createdAt: supaUser.created_at ?? '',
   };
 }
 
@@ -119,12 +121,13 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   }, []);
 
   const updateUser = useCallback(async (updates: Partial<User>) => {
-    const { data, error } = await supabase.auth.updateUser({
-      data: {
-        full_name: updates.fullName,
-        avatar_url: updates.avatar,
-      },
-    });
+    const metaUpdates: Record<string, string | undefined> = {};
+    if (updates.fullName !== undefined) metaUpdates.full_name = updates.fullName;
+    if (updates.avatarUrl !== undefined) metaUpdates.avatar_url = updates.avatarUrl;
+    if (updates.bio !== undefined) metaUpdates.bio = updates.bio;
+    if (updates.location !== undefined) metaUpdates.location = updates.location;
+
+    const { data, error } = await supabase.auth.updateUser({ data: metaUpdates });
     if (!error && data.user) {
       setUser(mapSupabaseUser(data.user));
     }

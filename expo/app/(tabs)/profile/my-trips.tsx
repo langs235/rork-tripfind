@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { getDestinationImage } from "@/lib/destinationImage";
 import { getSavedTripIds, toggleSavedTrip } from "@/lib/savedTrips";
+import { getTripStatuses, setTripStatus } from "@/lib/tripStatus";
 
 const { width } = Dimensions.get("window");
 
@@ -162,7 +163,7 @@ const _MOCK_SAVED_TRIPS: SavedTrip[] = [
 ];
 
 const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
-  const [{ data, error }, savedIds] = await Promise.all([
+  const [{ data, error }, savedIds, tripStatuses] = await Promise.all([
     supabase
       .from('trip_requests')
       .select('*')
@@ -170,6 +171,7 @@ const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
       .eq('status', 'completed')
       .order('created_at', { ascending: false }),
     getSavedTripIds(userId),
+    getTripStatuses(),
   ]);
   if (error || !data) return [];
   return data.map(req => {
@@ -186,7 +188,7 @@ const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
       startDate: start,
       endDate: end,
       price: req.filter_budget_eur ?? 0,
-      status: 'planned' as TripStatus,
+      status: (tripStatuses[req.id] as TripStatus) ?? 'planned',
       tags: [],
       isFavorite: savedIds.has(req.id),
       daysCount: days,
@@ -195,9 +197,12 @@ const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
 };
 
 const updateTripStatus = async (tripId: string, newStatus: TripStatus): Promise<boolean> => {
-  await new Promise(resolve => setTimeout(resolve, 800));
-  console.log(`[API] Updating trip ${tripId} status to ${newStatus}`);
-  return true;
+  try {
+    await setTripStatus(tripId, newStatus);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export default function MyTripsScreen() {
