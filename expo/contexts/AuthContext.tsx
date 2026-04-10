@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { supabase } from '@/lib/supabase';
+import { registerForPushNotifications } from '@/lib/notifications';
 import type { User, AuthResponse } from '@/types';
 
 const ONBOARDING_KEY = 'tripfind_onboarding_complete';
@@ -54,6 +55,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_IN' && session?.user) {
+        // Register for push notifications and persist token cross-device
+        registerForPushNotifications().then((pushToken) => {
+          if (pushToken) {
+            void supabase.auth.updateUser({ data: { push_token: pushToken } });
+          }
+        });
+      }
       if (event === 'TOKEN_REFRESHED' && !session) {
         // Refresh failed — clear session
         await supabase.auth.signOut();

@@ -72,6 +72,7 @@ export default function TripDetailViewScreen() {
   const [error, setError] = useState('');
   const [shareModalVisible, setShareModalVisible] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [reviewStats, setReviewStats] = useState<{ avg: number; count: number } | null>(null);
 
   useEffect(() => {
     if (!bundleId) {
@@ -104,6 +105,17 @@ export default function TripDetailViewScreen() {
         if (data && user) {
           const saved = await isTripSaved(user.id, data.trip_request_id);
           setIsSaved(saved);
+        }
+        // Fetch review stats for this destination
+        if (data?.destination_name) {
+          const { data: reviews } = await supabase
+            .from('trip_reviews')
+            .select('rating')
+            .eq('destination_name', data.destination_name);
+          if (reviews && reviews.length > 0) {
+            const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+            setReviewStats({ avg, count: reviews.length });
+          }
         }
       }
       setLoading(false);
@@ -489,6 +501,50 @@ export default function TripDetailViewScreen() {
             </View>
           ) : null}
 
+          {/* Reviews summary card */}
+          <TouchableOpacity
+            style={[styles.card, styles.reviewsCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
+            onPress={() => router.push({
+              pathname: '/(tabs)/(trips)/trip-reviews',
+              params: {
+                destinationName: bundle.destination_name,
+                destinationCountry: bundle.destination_country,
+                tripRequestId: bundle.trip_request_id,
+                bundleId: bundle.id,
+              },
+            })}
+            activeOpacity={0.8}
+          >
+            <View style={styles.reviewsCardLeft}>
+              <Star size={18} color="#F59E0B" fill="#F59E0B" />
+              <View style={styles.reviewsCardInfo}>
+                {reviewStats ? (
+                  <>
+                    <Text style={[styles.reviewsCardRating, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                      {reviewStats.avg.toFixed(1)}
+                      <Text style={[styles.reviewsCardCount, { color: sectionLabel }]}>
+                        {' '}({reviewStats.count} review{reviewStats.count !== 1 ? 's' : ''})
+                      </Text>
+                    </Text>
+                    <Text style={[styles.reviewsCardSub, { color: sectionLabel }]}>
+                      Traveler reviews for {bundle.destination_name}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={[styles.reviewsCardRating, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                      Reviews
+                    </Text>
+                    <Text style={[styles.reviewsCardSub, { color: sectionLabel }]}>
+                      Be the first to review {bundle.destination_name}
+                    </Text>
+                  </>
+                )}
+              </View>
+            </View>
+            <ChevronRight size={18} color={sectionLabel} />
+          </TouchableOpacity>
+
           {/* Bottom Book All CTA */}
           <View style={styles.bottomCtas}>
             {bundle.transport_booking_url ? (
@@ -701,4 +757,11 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   ctaBtnText: { fontSize: 16, fontWeight: '700' as const, color: '#fff' },
+
+  reviewsCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  reviewsCardLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  reviewsCardInfo: { flex: 1, gap: 2 },
+  reviewsCardRating: { fontSize: 15, fontWeight: '700' as const },
+  reviewsCardCount: { fontSize: 13, fontWeight: '400' as const },
+  reviewsCardSub: { fontSize: 12 },
 });
