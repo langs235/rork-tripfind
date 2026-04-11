@@ -275,7 +275,7 @@ export default function TripDetailViewScreen() {
             const flightCost = bundle.transport_price_eur ?? 0;
             const stayCost = bundle.stay_price_eur ?? 0;
             const activitiesCost = activities.reduce((sum, a) => sum + (a.price_eur ?? 0), 0);
-            const total = bundle.total_price_eur ?? (flightCost + stayCost + activitiesCost) || 1;
+            const total = (bundle.total_price_eur ?? (flightCost + stayCost + activitiesCost)) || 1;
             const rows = [
               { label: 'Flight', cost: flightCost, color: '#3B82F6', emoji: '✈️' },
               { label: 'Stay', cost: stayCost, color: '#10B981', emoji: '🏨' },
