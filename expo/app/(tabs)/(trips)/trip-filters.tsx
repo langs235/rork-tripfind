@@ -207,6 +207,10 @@ export default function TripFiltersScreen() {
           profile_travel_group: preferences.tripType ?? null,
           profile_budget_per_person: preferences.budget ?? null,
           profile_usual_trip_duration: preferences.duration ? parseInt(preferences.duration, 10) : null,
+          profile_activities: (preferences.activities?.length ?? 0) > 0 ? preferences.activities : null,
+          profile_accommodations: (preferences.accommodations?.length ?? 0) > 0 ? preferences.accommodations : null,
+          profile_travel_style: preferences.travelStyle || null,
+          profile_travel_bio: preferences.travelBio || null,
         })
         .select()
         .single();
