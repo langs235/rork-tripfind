@@ -83,9 +83,11 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           setHasCompletedOnboarding(true);
         }
       } else {
+        // Batch ALL auth-state resets together so the redirect effect fires once
         setIsLoggedIn(false);
         setUser(null);
         setToken(null);
+        setHasCompletedOnboarding(false);
       }
     });
 
@@ -119,7 +121,6 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const logout = useCallback(async () => {
     await supabase.auth.signOut();
     await AsyncStorage.removeItem(ONBOARDING_KEY);
-    setHasCompletedOnboarding(false);
   }, []);
 
   const completeOnboarding = useCallback(async () => {

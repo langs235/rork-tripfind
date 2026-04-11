@@ -252,13 +252,15 @@ export default function LoginScreen() {
       >
         <SafeAreaView style={styles.rightContent}>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.formScrollContent}>
-            <TouchableOpacity 
-              style={styles.mobileBackButton} 
-              onPress={() => router.back()}
-              testID="login-back-button"
-            >
-              <ArrowLeft size={20} color="#333" />
-            </TouchableOpacity>
+            {router.canGoBack() && (
+              <TouchableOpacity
+                style={styles.mobileBackButton}
+                onPress={() => router.back()}
+                testID="login-back-button"
+              >
+                <ArrowLeft size={20} color="#333" />
+              </TouchableOpacity>
+            )}
 
             <View style={styles.headerSection}>
               <View style={styles.logoContainer}>
