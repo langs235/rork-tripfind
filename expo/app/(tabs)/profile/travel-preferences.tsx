@@ -1,10 +1,8 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityIndicator } from "react-native";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useRouter } from "expo-router";
 import { Mountain, Building2, Trees, Umbrella, Landmark, UtensilsCrossed, Camera, Moon, Sparkles, ShoppingBag, Dumbbell, Hotel, Home, Tent, Compass } from "lucide-react-native";
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
-import { useAuth } from '@/contexts/AuthContext';
-import { authService } from '@/services/authService';
 
 const TRIP_TYPES = [
   { id: "adventure", label: "Adventure", subtitle: "Hiking, extreme sports", icon: Mountain, color: "#10B981" },
@@ -48,17 +46,9 @@ const TRAVEL_STYLES = [
 export default function TravelPreferencesScreen() {
   const router = useRouter();
   const { preferences, updatePreferences } = useUserPreferences();
-  const { user } = useAuth();
-  
-  const [smartMatching, setSmartMatching] = useState(true);
-  const [selectedTripTypes, setSelectedTripTypes] = useState<string[]>([]);
-  const [selectedBudget, setSelectedBudget] = useState("");
-  const [selectedActivities, setSelectedActivities] = useState<string[]>([]);
-  const [selectedAccommodations, setSelectedAccommodations] = useState<string[]>([]);
-  const [selectedTravelStyle, setSelectedTravelStyle] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => {
+  const [smartMatching, setSmartMatching] = useState(preferences.smartMatching ?? true);
+  const [selectedTripTypes, setSelectedTripTypes] = useState<string[]>(() => {
     const mappedStyles = preferences.travelStyles.map(style => {
       if (style === 'relaxation' || style === 'beach') return 'beach';
       if (style === 'culture') return 'cultural';
@@ -66,13 +56,18 @@ export default function TravelPreferencesScreen() {
       if (style === 'urban' || style === 'nightlife') return 'city';
       return style;
     });
-    setSelectedTripTypes([...new Set(mappedStyles.filter(s => TRIP_TYPES.some(t => t.id === s)))]);
-    
-    if (preferences.budgetTier === 'budget') setSelectedBudget('budget');
-    else if (preferences.budgetTier === 'luxury' || preferences.budgetTier === 'premium') setSelectedBudget('luxury');
-    else if (preferences.budgetTier === 'moderate') setSelectedBudget('mid');
-    // if budgetTier is null/undefined, leave selectedBudget as '' (nothing pre-selected)
-  }, [preferences]);
+    return [...new Set(mappedStyles.filter(s => TRIP_TYPES.some(t => t.id === s)))];
+  });
+  const [selectedBudget, setSelectedBudget] = useState<string>(() => {
+    if (preferences.budgetTier === 'budget') return 'budget';
+    if (preferences.budgetTier === 'luxury' || preferences.budgetTier === 'premium') return 'luxury';
+    if (preferences.budgetTier === 'moderate') return 'mid';
+    return '';
+  });
+  const [selectedActivities, setSelectedActivities] = useState<string[]>(preferences.activities ?? []);
+  const [selectedAccommodations, setSelectedAccommodations] = useState<string[]>(preferences.accommodations ?? []);
+  const [selectedTravelStyle, setSelectedTravelStyle] = useState(preferences.travelStyle ?? '');
+  const [isSaving, setIsSaving] = useState(false);
 
   const toggleTripType = (id: string) => {
     setSelectedTripTypes(prev => 
@@ -94,8 +89,6 @@ export default function TravelPreferencesScreen() {
 
   const handleSave = async () => {
     setIsSaving(true);
-    console.log('[TravelPreferences] Saving advanced preferences...');
-    
     try {
       const mappedStyles = selectedTripTypes.map(type => {
         if (type === 'beach') return 'relaxation';
@@ -104,30 +97,20 @@ export default function TravelPreferencesScreen() {
         if (type === 'city') return 'urban';
         return type;
       });
-      
+
       let budgetTier: 'budget' | 'moderate' | 'premium' | 'luxury' = 'moderate';
       if (selectedBudget === 'budget') budgetTier = 'budget';
       else if (selectedBudget === 'luxury') budgetTier = 'luxury';
-      
+
       await updatePreferences({
         travelStyles: mappedStyles,
         budgetTier,
+        activities: selectedActivities,
+        accommodations: selectedAccommodations,
+        travelStyle: selectedTravelStyle,
+        smartMatching,
       });
 
-      if (user?.id) {
-        await authService.saveUserPreferences(user.id, {
-          travelStyles: mappedStyles,
-          budgetTier,
-          advancedPreferences: {
-            activities: selectedActivities,
-            accommodations: selectedAccommodations,
-            travelStyle: selectedTravelStyle,
-            smartMatching,
-          },
-        });
-      }
-
-      console.log('[TravelPreferences] Preferences saved');
       router.back();
     } catch (error) {
       console.error('[TravelPreferences] Error saving:', error);

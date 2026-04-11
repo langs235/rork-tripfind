@@ -42,11 +42,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { getDestinationImage } from '@/lib/destinationImage';
 import { TripRequest } from '@/types/supabase';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getTakenTripIds, markTripTaken } from '@/lib/tripStatus';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
-
 
 type TripStatus = 'draft' | 'planned' | 'options_selected' | 'booked' | 'completed';
 type FilterTab = 'all' | 'exploring' | 'planned' | 'completed';
@@ -105,12 +104,8 @@ export default function TripsScreen() {
   const [renameValue, setRenameValue] = useState('');
   const [showRenameInput, setShowRenameInput] = useState(false);
 
-  const TAKEN_TRIPS_KEY = 'tripfind_taken_trips';
-
   useEffect(() => {
-    AsyncStorage.getItem(TAKEN_TRIPS_KEY).then((stored) => {
-      if (stored) setTakenTripIds(new Set(JSON.parse(stored) as string[]));
-    });
+    getTakenTripIds().then(ids => setTakenTripIds(ids));
   }, []);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
@@ -158,8 +153,7 @@ export default function TripsScreen() {
       console.error('[Trips] Fetch error:', error);
       setHasError(true);
     } else {
-      const stored = await AsyncStorage.getItem(TAKEN_TRIPS_KEY);
-      const takenIds = new Set<string>(stored ? JSON.parse(stored) : []);
+      const takenIds = await getTakenTripIds();
       setTakenTripIds(takenIds);
       setTripsData((data ?? []).map((req) => {
         const trip = mapRequestToTrip(req);
@@ -200,10 +194,8 @@ export default function TripsScreen() {
 
   const handleMenuMarkTaken = useCallback(async () => {
     if (!menuTrip) return;
-    const newSet = new Set(takenTripIds);
-    newSet.add(menuTrip.id);
+    const newSet = await markTripTaken(menuTrip.id);
     setTakenTripIds(newSet);
-    await AsyncStorage.setItem(TAKEN_TRIPS_KEY, JSON.stringify([...newSet]));
     setTripsData(prev => prev.map(t => t.id === menuTrip.id ? { ...t, status: 'completed' as TripStatus } : t));
     setMenuTrip(null);
     if (Platform.OS !== 'web') {

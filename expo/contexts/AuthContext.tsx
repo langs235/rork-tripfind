@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { supabase } from '@/lib/supabase';
+import { registerForPushNotifications } from '@/lib/notifications';
 import type { User, AuthResponse } from '@/types';
 
 const ONBOARDING_KEY = 'tripfind_onboarding_complete';
@@ -11,8 +12,10 @@ function mapSupabaseUser(supaUser: { id: string; email?: string; created_at?: st
     id: supaUser.id,
     email: supaUser.email ?? '',
     fullName: supaUser.user_metadata?.full_name ?? supaUser.user_metadata?.name ?? '',
-    avatar: supaUser.user_metadata?.avatar_url ?? '',
-    createdAt: supaUser.created_at,
+    avatarUrl: supaUser.user_metadata?.avatar_url ?? '',
+    bio: supaUser.user_metadata?.bio ?? '',
+    location: supaUser.user_metadata?.location ?? '',
+    createdAt: supaUser.created_at ?? '',
   };
 }
 
@@ -37,6 +40,13 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         setIsLoggedIn(true);
         setUser(mapSupabaseUser(session.user));
         setToken(session.access_token);
+        // Sync onboarding from Supabase user_metadata (cross-device)
+        if (session.user.user_metadata?.onboarding_completed === true) {
+          await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+          setHasCompletedOnboarding(true);
+          setIsLoading(false);
+          return;
+        }
       }
       const onboarding = await AsyncStorage.getItem(ONBOARDING_KEY);
       setHasCompletedOnboarding(onboarding === 'true');
@@ -45,6 +55,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_IN' && session?.user) {
+        // Register for push notifications and persist token cross-device
+        registerForPushNotifications().then((pushToken) => {
+          if (pushToken) {
+            void supabase.auth.updateUser({ data: { push_token: pushToken } });
+          }
+        });
+      }
       if (event === 'TOKEN_REFRESHED' && !session) {
         // Refresh failed — clear session
         await supabase.auth.signOut();
@@ -59,6 +77,11 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         setIsLoggedIn(true);
         setUser(mapSupabaseUser(session.user));
         setToken(session.access_token);
+        // Sync onboarding state from Supabase user_metadata
+        if (session.user.user_metadata?.onboarding_completed === true) {
+          await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+          setHasCompletedOnboarding(true);
+        }
       } else {
         setIsLoggedIn(false);
         setUser(null);
@@ -102,15 +125,18 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const completeOnboarding = useCallback(async () => {
     await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
     setHasCompletedOnboarding(true);
+    // Persist to Supabase so onboarding isn't shown again on new devices
+    await supabase.auth.updateUser({ data: { onboarding_completed: true } });
   }, []);
 
   const updateUser = useCallback(async (updates: Partial<User>) => {
-    const { data, error } = await supabase.auth.updateUser({
-      data: {
-        full_name: updates.fullName,
-        avatar_url: updates.avatar,
-      },
-    });
+    const metaUpdates: Record<string, string | undefined> = {};
+    if (updates.fullName !== undefined) metaUpdates.full_name = updates.fullName;
+    if (updates.avatarUrl !== undefined) metaUpdates.avatar_url = updates.avatarUrl;
+    if (updates.bio !== undefined) metaUpdates.bio = updates.bio;
+    if (updates.location !== undefined) metaUpdates.location = updates.location;
+
+    const { data, error } = await supabase.auth.updateUser({ data: metaUpdates });
     if (!error && data.user) {
       setUser(mapSupabaseUser(data.user));
     }

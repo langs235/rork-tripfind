@@ -9,6 +9,7 @@ import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
 import { TripCollaborationProvider } from "@/contexts/TripCollaborationContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import OfflineBanner from "@/components/OfflineBanner";
 import { View, StyleSheet, Animated } from "react-native";
 import { Compass } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -236,6 +237,7 @@ export default function RootLayout() {
                   <TripCollaborationProvider>
                     <RootLayoutNav />
                     {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
+                    <OfflineBanner />
                   </TripCollaborationProvider>
                 </AppSettingsProvider>
               </UserPreferencesProvider>

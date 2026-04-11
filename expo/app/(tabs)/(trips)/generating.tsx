@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Animated,
   TouchableOpacity,
+  ActivityIndicator,
   Easing,
   Image,
   Platform,
@@ -18,7 +19,6 @@ import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { getDestinationImage } from '@/lib/destinationImage';
 import { scheduleCompletionNotification, cancelNotification } from '@/lib/notifications';
 
-const POLL_INTERVAL_MS = 3000;
 const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes
 
 const STEPS = [
@@ -41,10 +41,11 @@ export default function GeneratingScreen() {
   const [destinationName, setDestinationName] = useState('');
   const [destinationCountry, setDestinationCountry] = useState('');
   const [notified, setNotified] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   const spinAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(0.92)).current;
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const notifIdRef = useRef<string | null>(null);
@@ -77,14 +78,17 @@ export default function GeneratingScreen() {
   }, [spinAnim, pulseAnim]);
 
   const stopPolling = useCallback(() => {
-    if (intervalRef.current) clearInterval(intervalRef.current);
+    if (channelRef.current) {
+      void channelRef.current.unsubscribe();
+      channelRef.current = null;
+    }
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     if (stepTimerRef.current) clearInterval(stepTimerRef.current);
   }, []);
 
+  // One-shot poll: checks current status immediately (catches trips already done)
   const poll = useCallback(async () => {
     if (!tripRequestId) return;
-
     try {
       const { data, error } = await supabase
         .from('trip_requests')
@@ -92,12 +96,8 @@ export default function GeneratingScreen() {
         .eq('id', tripRequestId)
         .single();
 
-      if (error) {
-        console.error('[Generating] Poll error:', error);
-        return;
-      }
+      if (error) return;
 
-      // Capture destination name on first successful poll
       if (data.destination_name && !destLoadedRef.current) {
         destLoadedRef.current = true;
         setDestinationName(data.destination_name.split('(')[0].trim());
@@ -108,20 +108,48 @@ export default function GeneratingScreen() {
         stopPolling();
         void cancelNotification(notifIdRef.current);
         setErrorMessage('Trip generation failed. Please try again.');
-        return;
-      }
-
-      if (data.status === 'completed') {
+      } else if (data.status === 'completed') {
         stopPolling();
         void cancelNotification(notifIdRef.current);
-        router.replace({
-          pathname: '/(tabs)/(trips)/trip-results',
-          params: { tripRequestId },
-        });
+        router.replace({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId } });
       }
     } catch (err) {
-      console.error('[Generating] Unexpected error:', err);
+      console.error('[Generating] Poll error:', err);
     }
+  }, [tripRequestId, router, stopPolling]);
+
+  // Sets up Supabase Realtime subscription for status changes
+  const startRealtime = useCallback(() => {
+    if (!tripRequestId) return;
+
+    const channel = supabase
+      .channel(`trip-${tripRequestId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'trip_requests', filter: `id=eq.${tripRequestId}` },
+        (payload) => {
+          const row = payload.new as { status?: string; destination_name?: string; destination_country?: string };
+
+          if (row.destination_name && !destLoadedRef.current) {
+            destLoadedRef.current = true;
+            setDestinationName(row.destination_name.split('(')[0].trim());
+            setDestinationCountry(row.destination_country ?? '');
+          }
+
+          if (row.status === 'failed') {
+            stopPolling();
+            void cancelNotification(notifIdRef.current);
+            setErrorMessage('Trip generation failed. Please try again.');
+          } else if (row.status === 'completed') {
+            stopPolling();
+            void cancelNotification(notifIdRef.current);
+            router.replace({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId } });
+          }
+        },
+      )
+      .subscribe();
+
+    channelRef.current = channel;
   }, [tripRequestId, router, stopPolling]);
 
   useEffect(() => {
@@ -130,8 +158,9 @@ export default function GeneratingScreen() {
       return;
     }
 
+    // Subscribe first (avoid missing events), then check current state
+    startRealtime();
     void poll();
-    intervalRef.current = setInterval(() => void poll(), POLL_INTERVAL_MS);
 
     timeoutRef.current = setTimeout(() => {
       stopPolling();
@@ -139,7 +168,35 @@ export default function GeneratingScreen() {
     }, TIMEOUT_MS);
 
     return () => stopPolling();
-  }, [tripRequestId, poll, stopPolling]);
+  }, [tripRequestId, poll, stopPolling, startRealtime]);
+
+  const handleRetry = useCallback(async () => {
+    if (!tripRequestId) return;
+    setIsRetrying(true);
+    try {
+      const { error } = await supabase
+        .from('trip_requests')
+        .update({ status: 'pending_inventory' })
+        .eq('id', tripRequestId);
+      if (error) throw error;
+      // Reset state and restart polling
+      setTimedOut(false);
+      setErrorMessage('');
+      setStepIndex(0);
+      destLoadedRef.current = false;
+      notifIdRef.current = null;
+      startRealtime();
+      void poll();
+      timeoutRef.current = setTimeout(() => {
+        stopPolling();
+        setTimedOut(true);
+      }, TIMEOUT_MS);
+    } catch {
+      setErrorMessage('Could not retry. Please start over.');
+    } finally {
+      setIsRetrying(false);
+    }
+  }, [tripRequestId, poll, stopPolling, startRealtime]);
 
   const handleNotifyAndLeave = useCallback(async () => {
     const name = destinationName || 'your destination';
@@ -173,10 +230,20 @@ export default function GeneratingScreen() {
                 : errorMessage}
             </Text>
             <TouchableOpacity
-              style={styles.retryButton}
+              style={[styles.retryButton, isRetrying && { opacity: 0.7 }]}
+              onPress={() => void handleRetry()}
+              disabled={isRetrying}
+            >
+              {isRetrying
+                ? <ActivityIndicator size="small" color="#fff" />
+                : <Text style={styles.retryButtonText}>Try again</Text>
+              }
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.startOverButton}
               onPress={() => router.replace('/(tabs)/create')}
             >
-              <Text style={styles.retryButtonText}>Start over</Text>
+              <Text style={styles.startOverButtonText}>Start over</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>
@@ -362,6 +429,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     paddingVertical: 14,
     borderRadius: 12,
+    minWidth: 160,
+    alignItems: 'center',
   },
   retryButtonText: { color: '#fff', fontSize: 15, fontWeight: '600' as const },
+  startOverButton: {
+    paddingHorizontal: 32,
+    paddingVertical: 12,
+    borderRadius: 12,
+  },
+  startOverButtonText: { color: '#888', fontSize: 14, fontWeight: '500' as const },
 });

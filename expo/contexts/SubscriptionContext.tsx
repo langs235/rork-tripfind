@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
+import { supabase } from '@/lib/supabase';
 
 const SUBSCRIPTION_KEY = 'tripfind_subscription';
 const GENERATION_KEY = 'tripfind_generations';
@@ -173,22 +174,42 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
   useEffect(() => {
     void loadSubscription();
     void loadGenerations();
+
+    const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN') {
+        void loadSubscription();
+        void loadGenerations();
+      }
+    });
+    return () => authSub.unsubscribe();
   }, []);
 
   const loadSubscription = async () => {
     try {
       console.log('[Subscription] Loading subscription state...');
-      const stored = await AsyncStorage.getItem(SUBSCRIPTION_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored) as SubscriptionState;
-        if (parsed.expiresAt && new Date(parsed.expiresAt) < new Date()) {
+      const [stored, { data: { session } }] = await Promise.all([
+        AsyncStorage.getItem(SUBSCRIPTION_KEY),
+        supabase.auth.getSession(),
+      ]);
+
+      // Supabase user_metadata is cross-device source of truth
+      const remote = session?.user?.user_metadata?.subscription as SubscriptionState | undefined;
+      const local: SubscriptionState | null = stored ? JSON.parse(stored) : null;
+      const raw = remote ?? local;
+
+      if (raw) {
+        if (raw.expiresAt && new Date(raw.expiresAt) < new Date()) {
           console.log('[Subscription] Subscription expired, resetting to free');
           const expired: SubscriptionState = { ...DEFAULT_SUBSCRIPTION };
-          await AsyncStorage.setItem(SUBSCRIPTION_KEY, JSON.stringify(expired));
+          await Promise.all([
+            AsyncStorage.setItem(SUBSCRIPTION_KEY, JSON.stringify(expired)),
+            supabase.auth.updateUser({ data: { subscription: expired } }),
+          ]);
           setSubscription(expired);
         } else {
-          setSubscription(parsed);
-          console.log('[Subscription] Loaded:', parsed.plan);
+          if (remote) await AsyncStorage.setItem(SUBSCRIPTION_KEY, JSON.stringify(raw));
+          setSubscription(raw);
+          console.log('[Subscription] Loaded:', raw.plan);
         }
       }
     } catch (error) {
@@ -200,17 +221,28 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
 
   const loadGenerations = async () => {
     try {
-      const stored = await AsyncStorage.getItem(GENERATION_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored) as GenerationState;
-        if (new Date(parsed.resetAt) < new Date()) {
+      const [stored, { data: { session } }] = await Promise.all([
+        AsyncStorage.getItem(GENERATION_KEY),
+        supabase.auth.getSession(),
+      ]);
+
+      const remote = session?.user?.user_metadata?.generations as GenerationState | undefined;
+      const local: GenerationState | null = stored ? JSON.parse(stored) : null;
+      const raw = remote ?? local;
+
+      if (raw) {
+        if (new Date(raw.resetAt) < new Date()) {
           console.log('[Subscription] Generation count reset');
           const fresh = getDefaultGenerationState();
-          await AsyncStorage.setItem(GENERATION_KEY, JSON.stringify(fresh));
+          await Promise.all([
+            AsyncStorage.setItem(GENERATION_KEY, JSON.stringify(fresh)),
+            supabase.auth.updateUser({ data: { generations: fresh } }),
+          ]);
           setGenerations(fresh);
         } else {
-          setGenerations(parsed);
-          console.log('[Subscription] Generations loaded:', parsed.count);
+          if (remote) await AsyncStorage.setItem(GENERATION_KEY, JSON.stringify(raw));
+          setGenerations(raw);
+          console.log('[Subscription] Generations loaded:', raw.count);
         }
       }
     } catch (error) {
@@ -221,7 +253,10 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
   const incrementGenerations = useCallback(async () => {
     try {
       const updated: GenerationState = { ...generations, count: generations.count + 1 };
-      await AsyncStorage.setItem(GENERATION_KEY, JSON.stringify(updated));
+      await Promise.all([
+        AsyncStorage.setItem(GENERATION_KEY, JSON.stringify(updated)),
+        supabase.auth.updateUser({ data: { generations: updated } }),
+      ]);
       setGenerations(updated);
       console.log('[Subscription] Generation count:', updated.count);
       return true;
@@ -245,7 +280,10 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
         expiresAt: plan === 'free' ? null : expiresAt.toISOString(),
       };
 
-      await AsyncStorage.setItem(SUBSCRIPTION_KEY, JSON.stringify(newSubscription));
+      await Promise.all([
+        AsyncStorage.setItem(SUBSCRIPTION_KEY, JSON.stringify(newSubscription)),
+        supabase.auth.updateUser({ data: { subscription: newSubscription } }),
+      ]);
       setSubscription(newSubscription);
       console.log('[Subscription] Upgrade complete:', plan);
       return true;
@@ -262,7 +300,10 @@ export const [SubscriptionProvider, useSubscription] = createContextHook(() => {
         ...subscription,
         isActive: false,
       };
-      await AsyncStorage.setItem(SUBSCRIPTION_KEY, JSON.stringify(cancelled));
+      await Promise.all([
+        AsyncStorage.setItem(SUBSCRIPTION_KEY, JSON.stringify(cancelled)),
+        supabase.auth.updateUser({ data: { subscription: cancelled } }),
+      ]);
       setSubscription(cancelled);
       console.log('[Subscription] Subscription cancelled');
       return true;

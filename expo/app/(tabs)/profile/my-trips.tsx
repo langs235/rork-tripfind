@@ -10,6 +10,8 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { getDestinationImage } from "@/lib/destinationImage";
+import { getSavedTripIds, toggleSavedTrip } from "@/lib/savedTrips";
+import { getTripStatuses, setTripStatus } from "@/lib/tripStatus";
 
 const { width } = Dimensions.get("window");
 
@@ -161,12 +163,16 @@ const _MOCK_SAVED_TRIPS: SavedTrip[] = [
 ];
 
 const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
-  const { data, error } = await supabase
-    .from('trip_requests')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('status', 'completed')
-    .order('created_at', { ascending: false });
+  const [{ data, error }, savedIds, tripStatuses] = await Promise.all([
+    supabase
+      .from('trip_requests')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('status', 'completed')
+      .order('created_at', { ascending: false }),
+    getSavedTripIds(userId),
+    getTripStatuses(),
+  ]);
   if (error || !data) return [];
   return data.map(req => {
     const start = req.filter_start_date ?? req.created_at;
@@ -182,18 +188,21 @@ const fetchSavedTrips = async (userId: string): Promise<SavedTrip[]> => {
       startDate: start,
       endDate: end,
       price: req.filter_budget_eur ?? 0,
-      status: 'planned' as TripStatus,
+      status: (tripStatuses[req.id] as TripStatus) ?? 'planned',
       tags: [],
-      isFavorite: false,
+      isFavorite: savedIds.has(req.id),
       daysCount: days,
     };
   });
 };
 
 const updateTripStatus = async (tripId: string, newStatus: TripStatus): Promise<boolean> => {
-  await new Promise(resolve => setTimeout(resolve, 800));
-  console.log(`[API] Updating trip ${tripId} status to ${newStatus}`);
-  return true;
+  try {
+    await setTripStatus(tripId, newStatus);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export default function MyTripsScreen() {
@@ -249,6 +258,12 @@ export default function MyTripsScreen() {
   useEffect(() => {
     void loadTrips();
   }, [loadTrips]);
+
+  const handleToggleFavorite = useCallback(async (tripId: string) => {
+    if (!user) return;
+    const nowSaved = await toggleSavedTrip(user.id, tripId);
+    setTrips(prev => prev.map(t => t.id === tripId ? { ...t, isFavorite: nowSaved } : t));
+  }, [user]);
 
   const handleStatusChange = useCallback(async (tripId: string, newStatus: TripStatus) => {
     setIsUpdatingStatus(true);
@@ -399,11 +414,13 @@ export default function MyTripsScreen() {
             <StatusIcon size={10} color="#fff" />
             <Text style={styles.gridStatusText}>{config.label}</Text>
           </View>
-          {trip.isFavorite && (
-            <View style={styles.gridFavorite}>
-              <Heart size={14} color="#FF6B6B" fill="#FF6B6B" />
-            </View>
-          )}
+          <TouchableOpacity
+            style={styles.gridFavorite}
+            onPress={(e) => { e.stopPropagation(); void handleToggleFavorite(trip.id); }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Heart size={14} color={trip.isFavorite ? '#FF6B6B' : '#fff'} fill={trip.isFavorite ? '#FF6B6B' : 'none'} />
+          </TouchableOpacity>
           <View style={styles.gridContent}>
             <Text style={styles.gridTitle} numberOfLines={1}>{trip.title}</Text>
             <Text style={styles.gridDestination} numberOfLines={1}>{trip.destination}</Text>
@@ -493,11 +510,13 @@ export default function MyTripsScreen() {
           </View>
         </View>
         
-        {trip.isFavorite && (
-          <View style={styles.listFavorite}>
-            <Heart size={16} color="#FF6B6B" fill="#FF6B6B" />
-          </View>
-        )}
+        <TouchableOpacity
+          style={styles.listFavorite}
+          onPress={(e) => { e.stopPropagation(); void handleToggleFavorite(trip.id); }}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Heart size={16} color={trip.isFavorite ? '#FF6B6B' : '#CCC'} fill={trip.isFavorite ? '#FF6B6B' : 'none'} />
+        </TouchableOpacity>
       </TouchableOpacity>
     );
   });

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
+import { supabase } from '@/lib/supabase';
 
 const PREFERENCES_STORAGE_KEY = 'tripfind_user_preferences';
 const USER_ACTIONS_KEY = 'tripfind_user_actions';
@@ -12,6 +13,10 @@ export interface TravelPreferences {
   duration: string;
   tripType: 'solo' | 'couple' | 'friends' | 'family' | null;
   travelBio: string;
+  activities: string[];
+  accommodations: string[];
+  travelStyle: string;
+  smartMatching: boolean;
 }
 
 export interface UserAction {
@@ -35,6 +40,10 @@ const DEFAULT_PREFERENCES: TravelPreferences = {
   duration: '7',
   tripType: null,
   travelBio: '',
+  activities: [],
+  accommodations: [],
+  travelStyle: '',
+  smartMatching: true,
 };
 
 export const [UserPreferencesProvider, useUserPreferences] = createContextHook(() => {
@@ -47,17 +56,46 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
 
   useEffect(() => {
     loadPreferences();
+
+    // Re-sync from Supabase whenever auth state changes (e.g. login on new device)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN') {
+        loadPreferences();
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
   const loadPreferences = async () => {
     try {
-      console.log('[UserPreferences] Loading preferences from storage...');
-      const [prefsData, actionsData] = await Promise.all([
+      console.log('[UserPreferences] Loading preferences...');
+
+      // Run local and remote fetches in parallel
+      const [prefsData, actionsData, { data: { session } }] = await Promise.all([
         AsyncStorage.getItem(PREFERENCES_STORAGE_KEY),
         AsyncStorage.getItem(USER_ACTIONS_KEY),
+        supabase.auth.getSession(),
       ]);
 
-      const preferences = prefsData ? JSON.parse(prefsData) : DEFAULT_PREFERENCES;
+      // Supabase user_metadata is the cross-device source of truth
+      const remotePrefs = session?.user?.user_metadata?.travel_preferences as TravelPreferences | undefined;
+      const localPrefs: TravelPreferences | null = prefsData ? JSON.parse(prefsData) : null;
+
+      let preferences: TravelPreferences;
+      if (remotePrefs) {
+        // Remote wins — sync back to local storage
+        preferences = { ...DEFAULT_PREFERENCES, ...remotePrefs };
+        await AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+        console.log('[UserPreferences] Loaded from Supabase');
+      } else if (localPrefs) {
+        preferences = localPrefs;
+        console.log('[UserPreferences] Loaded from AsyncStorage');
+      } else {
+        preferences = DEFAULT_PREFERENCES;
+        console.log('[UserPreferences] Using defaults');
+      }
+
       const userActions = actionsData ? JSON.parse(actionsData) : [];
 
       setState({
@@ -66,7 +104,6 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
         isLoading: false,
         lastUpdated: Date.now(),
       });
-      console.log('[UserPreferences] Preferences loaded:', preferences);
     } catch (error) {
       console.error('[UserPreferences] Error loading preferences:', error);
       setState(prev => ({ ...prev, isLoading: false }));
@@ -76,13 +113,17 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
   const updatePreferences = useCallback(async (updates: Partial<TravelPreferences>) => {
     try {
       const newPreferences = { ...state.preferences, ...updates };
-      await AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(newPreferences));
+      // Write locally and push to Supabase in parallel
+      await Promise.all([
+        AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(newPreferences)),
+        supabase.auth.updateUser({ data: { travel_preferences: newPreferences } }),
+      ]);
       setState(prev => ({
         ...prev,
         preferences: newPreferences,
         lastUpdated: Date.now(),
       }));
-      console.log('[UserPreferences] Preferences updated:', updates);
+      console.log('[UserPreferences] Preferences updated and synced:', updates);
     } catch (error) {
       console.error('[UserPreferences] Error updating preferences:', error);
     }
@@ -161,6 +202,7 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
       await Promise.all([
         AsyncStorage.removeItem(PREFERENCES_STORAGE_KEY),
         AsyncStorage.removeItem(USER_ACTIONS_KEY),
+        supabase.auth.updateUser({ data: { travel_preferences: null } }),
       ]);
       setState({
         preferences: DEFAULT_PREFERENCES,

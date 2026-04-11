@@ -46,16 +46,17 @@ const simulateAccountDeletion = async (): Promise<{ success: boolean }> => {
 
 export default function AccountSettingsScreen() {
   const router = useRouter();
-  const { logout } = useAuth();
-  const [fullName, setFullName] = useState("Sarah Chen");
-  const [username, setUsername] = useState("sarahchen");
-  const [bio, setBio] = useState("Adventure seeker | Travel photographer | Exploring the world one city at a time ✈️");
-  const [email] = useState("sarah.chen@email.com");
-  const [phone] = useState("+1 (555) 123-4567");
-  const [location, setLocation] = useState("San Francisco, CA");
+  const { user, logout, updateUser, setNewPassword: changePassword } = useAuth();
+  const [fullName, setFullName] = useState(user?.fullName ?? '');
+  const [username] = useState(user?.email?.split('@')[0] ?? '');
+  const [bio, setBio] = useState(user?.bio ?? '');
+  const [email] = useState(user?.email ?? '');
+  const [phone] = useState('');
+  const [location, setLocation] = useState(user?.location ?? '');
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
-  const [travelStyle] = useState("Adventure & Outdoor");
-  const [budgetRange] = useState("$500 - $1500");
+  const [travelStyle] = useState('');
+  const [budgetRange] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -183,9 +184,23 @@ export default function AccountSettingsScreen() {
     }
   }, [deleteConfirmText, deleteMutation]);
 
+  const handleSaveProfile = useCallback(async () => {
+    setIsSavingProfile(true);
+    try {
+      await updateUser({ fullName: fullName.trim(), bio: bio.trim(), location: location.trim() });
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert('Saved', 'Your profile has been updated.');
+    } catch {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert('Error', 'Failed to save profile. Please try again.');
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }, [fullName, bio, location, updateUser]);
+
   const handleUpdatePassword = useCallback(async () => {
     if (!isPasswordValid) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setPasswordError("Please fix the validation errors before updating");
       return;
     }
@@ -194,28 +209,22 @@ export default function AccountSettingsScreen() {
     setPasswordError(null);
 
     try {
-      console.log('[AccountSettings] Updating password...');
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert(
-        "Password Updated",
-        "Your password has been successfully changed.",
-        [{ text: "OK" }]
-      );
-      
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      console.log('[AccountSettings] Password updated successfully');
+      const result = await changePassword('', '', newPassword);
+      if (!result.success) throw new Error(result.error ?? 'Unknown error');
+
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert('Password Updated', 'Your password has been successfully changed.', [{ text: 'OK' }]);
+
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
     } catch (error) {
-      console.error('[AccountSettings] Password update failed:', error);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setPasswordError("Failed to update password. Please try again.");
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      setPasswordError('Failed to update password. Please try again.');
     } finally {
       setIsUpdatingPassword(false);
     }
-  }, [isPasswordValid]);
+  }, [isPasswordValid, newPassword, changePassword]);
 
   return (
     <>
@@ -249,7 +258,7 @@ export default function AccountSettingsScreen() {
 
           <View style={styles.avatarRow}>
             <Image
-              source={{ uri: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&h=150&fit=crop" }}
+              source={{ uri: user?.avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.fullName || 'T')}&background=6B4EFF&color=fff&size=150` }}
               style={styles.avatar}
             />
             <TouchableOpacity style={styles.changeAvatarButton}>
@@ -270,10 +279,10 @@ export default function AccountSettingsScreen() {
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Username</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: '#999' }]}
               value={username}
-              onChangeText={setUsername}
-              placeholder="Enter your username"
+              editable={false}
+              placeholder="Username"
             />
           </View>
 
@@ -290,9 +299,15 @@ export default function AccountSettingsScreen() {
             <Text style={styles.charCount}>{bio.length} characters remaining</Text>
           </View>
 
-          <TouchableOpacity style={styles.saveButton}>
-            <Check size={16} color="#fff" />
-            <Text style={styles.saveButtonText}>Save Changes</Text>
+          <TouchableOpacity
+            style={[styles.saveButton, isSavingProfile && { opacity: 0.7 }]}
+            onPress={() => void handleSaveProfile()}
+            disabled={isSavingProfile}
+          >
+            {isSavingProfile
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <><Check size={16} color="#fff" /><Text style={styles.saveButtonText}>Save Changes</Text></>
+            }
           </TouchableOpacity>
         </View>
 

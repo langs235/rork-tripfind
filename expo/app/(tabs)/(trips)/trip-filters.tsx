@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft, Plane } fro
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
+import { useSubscription } from '@/contexts/SubscriptionContext';
 import { supabase } from '@/lib/supabase';
 import CalendarPicker from '@/components/CalendarPicker';
 import * as Location from 'expo-location';
@@ -57,6 +58,7 @@ export default function TripFiltersScreen() {
   const { colors, isDarkMode } = useAppSettings();
   const { user } = useAuth();
   const { preferences } = useUserPreferences();
+  const { canGenerate, generationsRemaining, generationLimit, incrementGenerations } = useSubscription();
 
   const { destinationName, destinationCountry, mediaId, source, startDate: startDateParam, endDate: endDateParam } = useLocalSearchParams<{
     destinationName: string;
@@ -81,6 +83,7 @@ export default function TripFiltersScreen() {
   const [vibe, setVibe] = useState<Vibe>('relaxation');
   const [pace, setPace] = useState<Pace>('balanced');
   const [activitiesEnabled, setActivitiesEnabled] = useState(true);
+  const prefInitialized = useRef(false);
   const [departureAirport, setDepartureAirport] = useState('');
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -108,6 +111,47 @@ export default function TripFiltersScreen() {
     void init();
   }, []);
 
+  // Sync vibe/budget/pace from onboarding preferences (runs once when prefs are loaded)
+  useEffect(() => {
+    if (prefInitialized.current) return;
+    const hasPrefs = preferences.travelStyles.length > 0 || preferences.budgetTier !== 'moderate';
+    if (!hasPrefs) return;
+    prefInitialized.current = true;
+
+    // Map first matching travel style to vibe
+    const styleToVibe: Record<string, Vibe> = {
+      adventure: 'adventure',
+      relaxation: 'relaxation',
+      culture: 'culture',
+      nightlife: 'nightlife',
+      foodie: 'food',
+      food: 'food',
+      nature: 'nature',
+      romance: 'romance',
+      family: 'family',
+    };
+    const matchedVibe = preferences.travelStyles
+      .map((s) => styleToVibe[s])
+      .find((v) => v !== undefined);
+    if (matchedVibe) setVibe(matchedVibe);
+
+    // Map budget tier to nearest budget option
+    const tierToBudget: Record<string, number> = {
+      budget: 500,
+      moderate: 1500,
+      premium: 2500,
+      luxury: 4000,
+    };
+    if (preferences.budgetTier && tierToBudget[preferences.budgetTier]) {
+      setBudget(tierToBudget[preferences.budgetTier]);
+    }
+
+    // Derive pace from primary travel style
+    if (matchedVibe === 'relaxation') setPace('chill');
+    else if (matchedVibe === 'adventure') setPace('packed');
+    // otherwise keep 'balanced'
+  }, [preferences]);
+
   const today = new Date();
 
   const formatDate = (d: Date | null) =>
@@ -122,6 +166,17 @@ export default function TripFiltersScreen() {
     }
     if (!destinationName?.trim()) {
       Alert.alert('Missing destination', 'Please go back and select a destination.');
+      return;
+    }
+    if (!canGenerate) {
+      Alert.alert(
+        'Generation limit reached',
+        `You've used all ${generationLimit} trip generation${generationLimit !== 1 ? 's' : ''} for this month. Upgrade your plan to unlock more.`,
+        [
+          { text: 'Maybe Later', style: 'cancel' },
+          { text: 'See Plans', onPress: () => router.push('/(tabs)/(trips)/premium') },
+        ]
+      );
       return;
     }
 
@@ -158,6 +213,9 @@ export default function TripFiltersScreen() {
 
       if (error) throw error;
 
+      // Track generation usage
+      await incrementGenerations();
+
       router.push({
         pathname: '/(tabs)/(trips)/generating',
         params: { tripRequestId: tripRequest.id },
@@ -168,7 +226,7 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, source, preferences, router]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, source, preferences, router, canGenerate, generationLimit, incrementGenerations]);
 
   const cardBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.88)';
   const cardBorder = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
@@ -369,9 +427,14 @@ export default function TripFiltersScreen() {
             </View>
           </TouchableOpacity>
 
+          {/* Generation counter */}
+          <Text style={[styles.generationCounter, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#9B91AC' }]}>
+            {generationsRemaining} generation{generationsRemaining !== 1 ? 's' : ''} remaining this month
+          </Text>
+
           {/* Submit */}
           <TouchableOpacity
-            style={[styles.submitButton, isSubmitting && { opacity: 0.7 }]}
+            style={[styles.submitButton, (isSubmitting || !canGenerate) && { opacity: 0.7 }]}
             onPress={handleConfirm}
             disabled={isSubmitting}
             activeOpacity={0.85}
@@ -380,7 +443,7 @@ export default function TripFiltersScreen() {
               <ActivityIndicator size="small" color="#fff" />
             ) : (
               <>
-                <Text style={styles.submitText}>Build my trips</Text>
+                <Text style={styles.submitText}>{canGenerate ? 'Build my trips' : 'Upgrade to generate'}</Text>
                 <ChevronRight size={20} color="#fff" />
               </>
             )}
@@ -524,4 +587,5 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   submitText: { fontSize: 16, fontWeight: '700' as const, color: '#fff' },
+  generationCounter: { fontSize: 12, textAlign: 'center' as const, marginBottom: 4, marginTop: 8 },
 });
