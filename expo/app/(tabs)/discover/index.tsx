@@ -9,6 +9,8 @@ import { discoverApi } from '@/api/discover';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { toggleSavedDestination, isDestinationSaved } from '@/lib/savedDestinations';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -43,7 +45,7 @@ export default function DiscoverScreen() {
   const insets = useSafeAreaInsets();
   const { colors, isDarkMode } = useAppSettings();
   const { getLikedTags, getDislikedTags, recordUserAction } = useUserPreferences();
-
+  const { user } = useAuth();
 
   const [currentDeckIndex, setCurrentDeckIndex] = useState(0);
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
@@ -61,6 +63,7 @@ export default function DiscoverScreen() {
   const [showSortDropdown, setShowSortDropdown] = useState(false);
   const [fullDetailsPhotoIndex, setFullDetailsPhotoIndex] = useState(0);
   const [showTripInsightModal, setShowTripInsightModal] = useState(false);
+  const [savedDestIds, setSavedDestIds] = useState<Set<string>>(new Set());
 
   const currentDestRef = useRef<Destination | null>(null);
 
@@ -280,6 +283,39 @@ export default function DiscoverScreen() {
       handleSwipeRight();
     });
   }, [heartScale, handleSwipeRight]);
+
+  const handleBookmark = useCallback(async (dest: Destination) => {
+    if (!user) return;
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    const nowSaved = await toggleSavedDestination(user.id, {
+      id: dest.id,
+      name: dest.name,
+      country: dest.country,
+      image: dest.image,
+      tags: dest.tags,
+      rating: dest.rating,
+      priceRange: dest.priceRange,
+    });
+    setSavedDestIds(prev => {
+      const next = new Set(prev);
+      if (nowSaved) next.add(dest.id); else next.delete(dest.id);
+      return next;
+    });
+  }, [user]);
+
+  // Load saved destination IDs when destinations load
+  useEffect(() => {
+    if (!user || destinations.length === 0) return;
+    const load = async () => {
+      const checks = await Promise.all(
+        destinations.map(d => isDestinationSaved(user.id, d.id).then(saved => saved ? d.id : null))
+      );
+      setSavedDestIds(new Set(checks.filter(Boolean) as string[]));
+    };
+    void load();
+  }, [user, destinations]);
 
   const handlePlanTrip = useCallback((destination: Destination) => {
     if (Platform.OS !== 'web') {
@@ -635,14 +671,18 @@ export default function DiscoverScreen() {
               <TouchableOpacity
                 style={styles.dockButtonSecondary}
                 onPress={() => {
-                  if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                  handleSwipeRight();
-                  console.log('[Discover] Save/bookmark pressed');
+                  const dest = filteredDestinations[currentDeckIndex];
+                  if (dest) void handleBookmark(dest);
                 }}
                 activeOpacity={0.7}
                 testID="tinder-save"
               >
-                <Bookmark size={19} color="#fff" strokeWidth={2} />
+                <Bookmark
+                  size={19}
+                  color="#fff"
+                  strokeWidth={2}
+                  fill={filteredDestinations[currentDeckIndex] && savedDestIds.has(filteredDestinations[currentDeckIndex].id) ? '#fff' : 'transparent'}
+                />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -759,6 +799,14 @@ export default function DiscoverScreen() {
               testID="discover-search"
             />
           </View>
+          <TouchableOpacity
+            style={styles.filtersButton}
+            onPress={() => router.push('/(tabs)/discover/wishlist')}
+            activeOpacity={0.7}
+            testID="discover-wishlist-button"
+          >
+            <Bookmark size={18} color={colors.primary} />
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.filtersButton}
             onPress={() => router.push('/(tabs)/discover/filters')}
