@@ -44,6 +44,7 @@ import { markTripTaken, getTakenTripIds } from '@/lib/tripStatus';
 import { formatPrice } from '@/lib/currency';
 import { getTripNote, saveTripNote } from '@/lib/tripNotes';
 import { checkAndUnlock } from '@/lib/achievements';
+import { buildFlightSearchUrl, buildHotelSearchUrl } from '@/lib/bookingUrls';
 import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
 
@@ -77,6 +78,7 @@ export default function TripDetailViewScreen() {
   const currency = appSettings.currency ?? 'EUR';
 
   const [bundle, setBundle] = useState<TripBundle | null>(null);
+  const [tripRequest, setTripRequest] = useState<{ departure_airport?: string; filter_start_date?: string; filter_end_date?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [shareModalVisible, setShareModalVisible] = useState(false);
@@ -124,14 +126,20 @@ export default function TripDetailViewScreen() {
         }
         setBundle(data);
         if (data && user) {
-          const [saved, takenIds, existingNote] = await Promise.all([
+          const [saved, takenIds, existingNote, reqRes] = await Promise.all([
             isTripSaved(user.id, data.trip_request_id),
             getTakenTripIds(),
             getTripNote(data.id),
+            supabase
+              .from('trip_requests')
+              .select('departure_airport, filter_start_date, filter_end_date')
+              .eq('id', data.trip_request_id)
+              .single(),
           ]);
           setIsSaved(saved);
           setIsTaken(takenIds.has(data.trip_request_id));
           setNote(existingNote);
+          if (reqRes.data) setTripRequest(reqRes.data);
         }
         // Fetch review stats for this destination
         if (data?.destination_name) {
@@ -623,28 +631,43 @@ export default function TripDetailViewScreen() {
 
           {/* Bottom Book All CTA */}
           <View style={styles.bottomCtas}>
-            {bundle.transport_booking_url ? (
-              <TouchableOpacity
-                style={[styles.ctaBtn, { backgroundColor: accent }]}
-                onPress={() => void openUrl(bundle.transport_booking_url)}
-                activeOpacity={0.85}
-              >
-                <Plane size={18} color="#fff" />
-                <Text style={styles.ctaBtnText}>Book Flight</Text>
-                <ExternalLink size={15} color="rgba(255,255,255,0.75)" />
-              </TouchableOpacity>
-            ) : null}
-            {bundle.stay_booking_url ? (
-              <TouchableOpacity
-                style={[styles.ctaBtn, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#F3F0FF', borderWidth: 1.5, borderColor: accent }]}
-                onPress={() => void openUrl(bundle.stay_booking_url)}
-                activeOpacity={0.85}
-              >
-                <Hotel size={18} color={accent} />
-                <Text style={[styles.ctaBtnText, { color: accent }]}>Book Hotel</Text>
-                <ExternalLink size={15} color={accent + 'AA'} />
-              </TouchableOpacity>
-            ) : null}
+            {/* Book Flight — always visible, falls back to Google search */}
+            <TouchableOpacity
+              style={[styles.ctaBtn, { backgroundColor: accent }]}
+              onPress={() => void openUrl(
+                bundle.transport_booking_url ??
+                buildFlightSearchUrl({
+                  destinationName: bundle.destination_name ?? '',
+                  destinationCountry: bundle.destination_country ?? '',
+                  departureAirport: tripRequest?.departure_airport ?? undefined,
+                  startDate: tripRequest?.filter_start_date ?? undefined,
+                })
+              )}
+              activeOpacity={0.85}
+            >
+              <Plane size={18} color="#fff" />
+              <Text style={styles.ctaBtnText}>Book Flight</Text>
+              <ExternalLink size={15} color="rgba(255,255,255,0.75)" />
+            </TouchableOpacity>
+
+            {/* Book Hotel — always visible, falls back to Booking.com search */}
+            <TouchableOpacity
+              style={[styles.ctaBtn, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#F3F0FF', borderWidth: 1.5, borderColor: accent }]}
+              onPress={() => void openUrl(
+                bundle.stay_booking_url ??
+                buildHotelSearchUrl({
+                  destinationName: bundle.destination_name ?? '',
+                  destinationCountry: bundle.destination_country ?? '',
+                  startDate: tripRequest?.filter_start_date ?? undefined,
+                  endDate: tripRequest?.filter_end_date ?? undefined,
+                })
+              )}
+              activeOpacity={0.85}
+            >
+              <Hotel size={18} color={accent} />
+              <Text style={[styles.ctaBtnText, { color: accent }]}>Book Hotel</Text>
+              <ExternalLink size={15} color={accent + 'AA'} />
+            </TouchableOpacity>
 
             {/* Mark as Taken */}
             <TouchableOpacity
@@ -766,14 +789,14 @@ export default function TripDetailViewScreen() {
                 if (!bundle || !user || ratingStars === 0) return;
                 setSubmittingRating(true);
                 try {
-                  await supabase.from('trip_reviews').upsert({
+                  await supabase.from('trip_reviews').insert({
                     user_id: user.id,
                     trip_request_id: bundle.trip_request_id,
                     bundle_id: bundle.id,
                     destination_name: bundle.destination_name,
                     destination_country: bundle.destination_country,
                     rating: ratingStars,
-                    review_text: ratingNote.trim() || null,
+                    content: ratingNote.trim() || null,
                   });
                   void checkAndUnlock({ reviewsWritten: 1 });
                   if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
