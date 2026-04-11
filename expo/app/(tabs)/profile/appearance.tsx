@@ -1,15 +1,18 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityIndicator } from "react-native";
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityIndicator, Modal, FlatList } from "react-native";
 import { useRouter } from "expo-router";
-import { ArrowLeft, Sun, Moon, Battery, Eye, Clock, Sparkles, ChevronDown, Check } from "lucide-react-native";
-import { useCallback, useMemo } from "react";
+import { ArrowLeft, Sun, Moon, Battery, Eye, Clock, Sparkles, ChevronDown, Check, DollarSign } from "lucide-react-native";
+import { useCallback, useMemo, useState } from "react";
 import { useAppSettings, ThemeMode } from "@/contexts/AppSettingsContext";
+import { CURRENCY_OPTIONS } from "@/lib/currency";
 import * as Haptics from "expo-haptics";
 
 export default function AppearanceScreen() {
   const router = useRouter();
   const { appSettings, updateAppSettings, isSaving, isLoading, colors, isDarkMode } = useAppSettings();
+  const [showCurrencyModal, setShowCurrencyModal] = useState(false);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
+  const selectedCurrency = CURRENCY_OPTIONS.find(c => c.code === (appSettings.currency ?? 'EUR'));
 
   const handleThemeChange = useCallback(async (theme: ThemeMode) => {
     console.log(`[Appearance] Changing theme to ${theme}`);
@@ -267,6 +270,53 @@ export default function AppearanceScreen() {
           />
         </View>
       </View>
+
+      {/* Currency section */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Currency</Text>
+        <TouchableOpacity
+          style={styles.currencyRow}
+          onPress={() => setShowCurrencyModal(true)}
+          activeOpacity={0.7}
+        >
+          <View style={styles.currencyLeft}>
+            <DollarSign size={18} color={colors.primary} />
+            <View>
+              <Text style={styles.currencyLabel}>Display Currency</Text>
+              <Text style={styles.currencyValue}>{selectedCurrency?.label} ({selectedCurrency?.symbol})</Text>
+            </View>
+          </View>
+          <ChevronDown size={16} color={colors.textMuted} />
+        </TouchableOpacity>
+      </View>
+
+      <Modal visible={showCurrencyModal} transparent animationType="slide">
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowCurrencyModal(false)}>
+          <View style={[styles.modalSheet, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Select Currency</Text>
+            <FlatList
+              data={CURRENCY_OPTIONS}
+              keyExtractor={c => c.code}
+              renderItem={({ item: c }) => (
+                <TouchableOpacity
+                  style={[styles.currencyOption, { borderColor: colors.border }]}
+                  onPress={async () => {
+                    await updateAppSettings({ currency: c.code });
+                    setShowCurrencyModal(false);
+                  }}
+                >
+                  <Text style={[styles.currencyOptionSymbol, { color: colors.primary }]}>{c.symbol}</Text>
+                  <Text style={[styles.currencyOptionLabel, { color: colors.text }]}>{c.label}</Text>
+                  <Text style={[styles.currencyOptionCode, { color: colors.textSecondary }]}>{c.code}</Text>
+                  {(appSettings.currency ?? 'EUR') === c.code && (
+                    <Check size={16} color={colors.primary} />
+                  )}
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
 
       <View style={styles.autoSaveContainer}>
         <Check size={14} color="#10B981" />
@@ -651,5 +701,65 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   },
   bottomPadding: {
     height: 40,
+  },
+  currencyRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    justifyContent: 'space-between' as const,
+    paddingVertical: 10,
+    marginTop: 8,
+  },
+  currencyLeft: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 12,
+  },
+  currencyLabel: {
+    fontSize: 14,
+    fontWeight: '500' as const,
+    color: colors.text,
+    marginBottom: 2,
+  },
+  currencyValue: {
+    fontSize: 12,
+    color: colors.textTertiary,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end' as const,
+  },
+  modalSheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    maxHeight: '70%',
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700' as const,
+    marginBottom: 16,
+    textAlign: 'center' as const,
+  },
+  currencyOption: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 12,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  currencyOptionSymbol: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    width: 28,
+    textAlign: 'center' as const,
+  },
+  currencyOptionLabel: {
+    flex: 1,
+    fontSize: 15,
+  },
+  currencyOptionCode: {
+    fontSize: 13,
+    marginRight: 4,
   },
 });

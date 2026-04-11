@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Plane, Hotel, ChevronRight, MapPin, ArrowLeft, Zap, Star, DollarSign, SlidersHorizontal } from 'lucide-react-native';
+import { Plane, Hotel, ChevronRight, ArrowLeft, DollarSign, SlidersHorizontal, GitCompare } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { getDestinationImage } from '@/lib/destinationImage';
@@ -164,7 +164,12 @@ export default function TripResultsScreen() {
               {destName}, {destCountry}
             </Text>
           </View>
-          <View style={{ width: 44 }} />
+          <TouchableOpacity
+            style={styles.compareBtn}
+            onPress={() => router.push({ pathname: '/(tabs)/(trips)/trip-compare', params: { tripRequestId } })}
+          >
+            <GitCompare size={18} color={colors.text} />
+          </TouchableOpacity>
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -352,6 +357,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 14,
     borderWidth: 1,
+  },
+  compareBtn: {
+    width: 44, height: 44, borderRadius: 22,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.15)',
   },
   adjustBannerText: {
     flex: 1,

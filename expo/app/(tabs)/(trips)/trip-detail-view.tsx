@@ -36,6 +36,8 @@ import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { getDestinationImage } from '@/lib/destinationImage';
 import { isTripSaved, toggleSavedTrip } from '@/lib/savedTrips';
+import { markTripTaken, getTakenTripIds } from '@/lib/tripStatus';
+import { formatPrice } from '@/lib/currency';
 import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
 
@@ -64,14 +66,16 @@ async function openUrl(url: string | null | undefined) {
 export default function TripDetailViewScreen() {
   const router = useRouter();
   const { bundleId } = useLocalSearchParams<{ bundleId: string }>();
-  const { colors, isDarkMode } = useAppSettings();
+  const { colors, isDarkMode, appSettings } = useAppSettings();
   const { user } = useAuth();
+  const currency = appSettings.currency ?? 'EUR';
 
   const [bundle, setBundle] = useState<TripBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [shareModalVisible, setShareModalVisible] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
+  const [isTaken, setIsTaken] = useState(false);
   const [reviewStats, setReviewStats] = useState<{ avg: number; count: number } | null>(null);
 
   useEffect(() => {
@@ -103,8 +107,12 @@ export default function TripDetailViewScreen() {
         }
         setBundle(data);
         if (data && user) {
-          const saved = await isTripSaved(user.id, data.trip_request_id);
+          const [saved, takenIds] = await Promise.all([
+            isTripSaved(user.id, data.trip_request_id),
+            getTakenTripIds(),
+          ]);
           setIsSaved(saved);
+          setIsTaken(takenIds.has(data.trip_request_id));
         }
         // Fetch review stats for this destination
         if (data?.destination_name) {
@@ -255,11 +263,11 @@ export default function TripDetailViewScreen() {
                 </Text>
               </View>
               <Text style={[styles.heroPrice, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                €{bundle.total_price_eur?.toLocaleString()}
+                {formatPrice(bundle.total_price_eur, currency)}
               </Text>
               {bundle.per_person_eur ? (
                 <Text style={[styles.heroPricePer, { color: sectionLabel }]}>
-                  €{bundle.per_person_eur.toLocaleString()} per person
+                  {formatPrice(bundle.per_person_eur, currency)} per person
                 </Text>
               ) : null}
             </View>
@@ -356,7 +364,7 @@ export default function TripDetailViewScreen() {
                 </View>
                 {bundle.transport_price_eur ? (
                   <Text style={[styles.bookingPrice, { color: accent }]}>
-                    €{bundle.transport_price_eur.toLocaleString()}
+                    {formatPrice(bundle.transport_price_eur, currency)}
                   </Text>
                 ) : null}
               </View>
@@ -393,7 +401,7 @@ export default function TripDetailViewScreen() {
                 </View>
                 {bundle.stay_price_eur ? (
                   <Text style={[styles.bookingPrice, { color: accent }]}>
-                    €{bundle.stay_price_eur.toLocaleString()}
+                    {formatPrice(bundle.stay_price_eur, currency)}
                   </Text>
                 ) : null}
               </View>
@@ -569,6 +577,27 @@ export default function TripDetailViewScreen() {
                 <ExternalLink size={15} color={accent + 'AA'} />
               </TouchableOpacity>
             ) : null}
+
+            {/* Mark as Taken */}
+            <TouchableOpacity
+              style={[styles.ctaBtn, {
+                backgroundColor: isTaken ? '#10B981' : 'transparent',
+                borderWidth: isTaken ? 0 : 1.5,
+                borderColor: '#10B981',
+              }]}
+              onPress={async () => {
+                if (isTaken) return;
+                if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                await markTripTaken(bundle.trip_request_id);
+                setIsTaken(true);
+              }}
+              activeOpacity={0.85}
+            >
+              <CheckCircle size={18} color={isTaken ? '#fff' : '#10B981'} />
+              <Text style={[styles.ctaBtnText, { color: isTaken ? '#fff' : '#10B981' }]}>
+                {isTaken ? 'Trip Taken ✓' : 'Mark as Taken'}
+              </Text>
+            </TouchableOpacity>
 
             {/* Write a review */}
             <TouchableOpacity

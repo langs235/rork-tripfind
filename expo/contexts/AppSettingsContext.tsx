@@ -22,6 +22,7 @@ export interface AppSettings {
   reducedMotion: boolean;
   boldText: boolean;
   screenReaderOptimized: boolean;
+  currency: string;
 }
 
 export interface NotificationSettings {
@@ -56,6 +57,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   reducedMotion: false,
   boldText: false,
   screenReaderOptimized: false,
+  currency: 'EUR',
 };
 
 const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {

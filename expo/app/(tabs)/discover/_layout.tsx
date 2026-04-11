@@ -14,6 +14,7 @@ export default function DiscoverLayout() {
       <Stack.Screen name="[destinationId]" options={{ title: "Destination" }} />
       <Stack.Screen name="swipe-mode" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       <Stack.Screen name="wishlist" options={{ title: "Saved Destinations" }} />
+      <Stack.Screen name="swipe-history" options={{ title: "Swipe History" }} />
     </Stack>
   );
 }
