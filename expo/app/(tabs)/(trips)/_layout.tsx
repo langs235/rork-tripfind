@@ -31,6 +31,7 @@ export default function TripsLayout() {
       <Stack.Screen name="trip-album" options={{ title: 'Trip Album' }} />
       <Stack.Screen name="trip-story" options={{ title: 'Trip Recap' }} />
       <Stack.Screen name="trip-compare" options={{ title: 'Compare Bundles' }} />
+      <Stack.Screen name="packing-list" options={{ headerShown: false, title: 'Packing List' }} />
     </Stack>
   );
 }

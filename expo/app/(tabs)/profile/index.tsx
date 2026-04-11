@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Compass, Moon, Sun } from "lucide-react-native";
+import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Compass, Moon, Sun, Trophy } from "lucide-react-native";
 import { useMemo, useCallback, useState, useEffect } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "@/contexts/AuthContext";
@@ -15,6 +15,7 @@ const { width: _width } = Dimensions.get("window");
 
 const BASE_MENU_ITEMS = [
   { id: 'trips', label: 'My Trips', icon: Compass, route: '/(tabs)/profile/my-trips' },
+  { id: 'achievements', label: 'Achievements', icon: Trophy, route: '/(tabs)/profile/achievements' },
   { id: 'reviews', label: 'My Reviews', icon: Star, route: '/(tabs)/profile/reviews' },
   { id: 'preferences', label: 'Travel Preferences', icon: Globe, route: '/(tabs)/profile/travel-preferences' },
   { id: 'settings', label: 'Settings', icon: Settings, route: '/(tabs)/profile/settings' },
@@ -177,6 +178,27 @@ export default function ProfileScreen() {
               <Share2 size={18} color={colors.textTertiary} />
             </TouchableOpacity>
           </View>
+        </View>
+
+        {/* Stats grid */}
+        <View style={[styles.statsSection, { marginTop: 16, marginHorizontal: 20 }]}>
+          {[
+            { label: 'Trips Planned', value: userData.stats.tripsPlanned, icon: Compass, color: '#6B4EFF', bg: isDarkMode ? 'rgba(107,78,255,0.12)' : 'rgba(107,78,255,0.07)' },
+            { label: 'Trips Taken', value: userData.stats.tripsCompleted, icon: CheckCircle, color: '#10B981', bg: isDarkMode ? 'rgba(16,185,129,0.12)' : 'rgba(16,185,129,0.07)' },
+            { label: 'Countries', value: userData.stats.countriesVisited, icon: Globe, color: '#F59E0B', bg: isDarkMode ? 'rgba(245,158,11,0.12)' : 'rgba(245,158,11,0.07)' },
+            { label: 'Reviews', value: userData.stats.reviewsWritten, icon: Star, color: '#E8475F', bg: isDarkMode ? 'rgba(232,71,95,0.12)' : 'rgba(232,71,95,0.07)' },
+          ].map(stat => {
+            const Icon = stat.icon;
+            return (
+              <View key={stat.label} style={[styles.statCard, { backgroundColor: colors.surface, borderColor: isDarkMode ? colors.border : colors.cardBorder }]}>
+                <View style={[styles.statIconContainer, { backgroundColor: stat.bg }]}>
+                  <Icon size={16} color={stat.color} />
+                </View>
+                <Text style={[styles.statNumber, { color: colors.text }]}>{stat.value}</Text>
+                <Text style={[styles.statLabel, { color: colors.textTertiary }]}>{stat.label}</Text>
+              </View>
+            );
+          })}
         </View>
 
         <View style={styles.preferencesSection}>
@@ -513,6 +535,10 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     color: colors.text,
     marginBottom: 14,
     letterSpacing: -0.2,
+  },
+  statsSection: {
+    flexDirection: "row",
+    gap: 10,
   },
   statsGrid: {
     flexDirection: "row",

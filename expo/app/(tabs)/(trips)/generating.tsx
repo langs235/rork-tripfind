@@ -22,12 +22,12 @@ import { scheduleCompletionNotification, cancelNotification } from '@/lib/notifi
 const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes
 
 const STEPS = [
-  'Searching for flights...',
-  'Finding hotels...',
-  'Selecting activities...',
-  'Scoring 27 combinations...',
-  'Writing your itinerary...',
-  'Almost ready...',
+  { label: 'Searching flights', icon: '✈️' },
+  { label: 'Finding hotels', icon: '🏨' },
+  { label: 'Selecting activities', icon: '🎯' },
+  { label: 'Scoring combinations', icon: '⚡' },
+  { label: 'Writing itinerary', icon: '📋' },
+  { label: 'Finalizing your plan', icon: '✨' },
 ];
 
 export default function GeneratingScreen() {
@@ -36,6 +36,7 @@ export default function GeneratingScreen() {
   const { colors, isDarkMode } = useAppSettings();
 
   const [stepIndex, setStepIndex] = useState(0);
+  const stepAnims = useRef(STEPS.map(() => new Animated.Value(0))).current;
   const [timedOut, setTimedOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [destinationName, setDestinationName] = useState('');
@@ -68,8 +69,15 @@ export default function GeneratingScreen() {
       ])
     ).start();
 
+    // Fade in first step immediately
+    Animated.timing(stepAnims[0], { toValue: 1, duration: 400, useNativeDriver: true }).start();
+
     stepTimerRef.current = setInterval(() => {
-      setStepIndex((prev) => Math.min(prev + 1, STEPS.length - 1));
+      setStepIndex((prev) => {
+        const next = Math.min(prev + 1, STEPS.length - 1);
+        Animated.timing(stepAnims[next], { toValue: 1, duration: 400, useNativeDriver: true }).start();
+        return next;
+      });
     }, 8000);
 
     return () => {
@@ -285,31 +293,51 @@ export default function GeneratingScreen() {
           <Text style={[styles.headline, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
             {destinationName ? `Building your ${destinationName} trips` : 'Building your trips'}
           </Text>
-          <Text style={[styles.stepLabel, { color: isDarkMode ? 'rgba(255,255,255,0.55)' : '#8C829E' }]}>
-            {STEPS[stepIndex]}
+          <Text style={[styles.stepSubLabel, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#8C829E' }]}>
+            3 personalised bundles • Takes ~2 min
           </Text>
 
-          <View style={styles.dotRow}>
-            {['Cheapest', 'Best fit', 'Best value'].map((label, i) => (
-              <View key={i} style={styles.dotItem}>
+          {/* Step checklist */}
+          <View style={[styles.stepList, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.6)', borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(107,78,255,0.08)' }]}>
+            {STEPS.map((step, i) => {
+              const isDone = i < stepIndex;
+              const isActive = i === stepIndex;
+              return (
                 <Animated.View
-                  style={[
-                    styles.dot,
-                    {
-                      backgroundColor: '#6B4EFF',
-                      opacity: stepIndex >= i * 2 ? 1 : 0.25,
-                    },
-                  ]}
-                />
-                <Text style={[styles.dotLabel, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#B5ADC4' }]}>
-                  {label}
-                </Text>
-              </View>
-            ))}
+                  key={step.label}
+                  style={[styles.stepRow, { opacity: stepAnims[i] }]}
+                >
+                  <View style={[
+                    styles.stepDot,
+                    isDone && { backgroundColor: '#10B981' },
+                    isActive && { backgroundColor: '#6B4EFF' },
+                    !isDone && !isActive && { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#E5E5E5' },
+                  ]}>
+                    {isDone
+                      ? <Text style={styles.stepDotText}>✓</Text>
+                      : <Text style={styles.stepDotText}>{step.icon}</Text>
+                    }
+                  </View>
+                  <Text style={[
+                    styles.stepRowLabel,
+                    { color: isDone ? '#10B981' : isActive ? (isDarkMode ? '#fff' : '#1A1A1A') : (isDarkMode ? 'rgba(255,255,255,0.3)' : '#CCC') },
+                    isActive && { fontWeight: '600' as const },
+                  ]}>
+                    {step.label}
+                  </Text>
+                  {isDone && <Text style={styles.stepCheck}>✓</Text>}
+                  {isActive && (
+                    <Animated.View style={[styles.activePulse, { transform: [{ scale: pulseAnim }] }]}>
+                      <View style={styles.activePulseDot} />
+                    </Animated.View>
+                  )}
+                </Animated.View>
+              );
+            })}
           </View>
 
           <Text style={[styles.hint, { color: isDarkMode ? 'rgba(255,255,255,0.3)' : '#C4BBC8' }]}>
-            Takes up to 2 minutes
+            Powered by AI — results tailored to you
           </Text>
 
           {Platform.OS !== 'web' && !notified ? (
@@ -393,13 +421,26 @@ const styles = StyleSheet.create({
     elevation: 10,
     marginBottom: 8,
   },
-  headline: { fontSize: 26, fontWeight: '700' as const, letterSpacing: -0.5, textAlign: 'center' },
-  stepLabel: { fontSize: 15, textAlign: 'center' },
-  dotRow: { flexDirection: 'row', gap: 32, marginTop: 16 },
-  dotItem: { alignItems: 'center', gap: 8 },
-  dot: { width: 12, height: 12, borderRadius: 6 },
-  dotLabel: { fontSize: 11, fontWeight: '500' as const },
-  hint: { fontSize: 13, textAlign: 'center', marginTop: 8 },
+  headline: { fontSize: 24, fontWeight: '700' as const, letterSpacing: -0.5, textAlign: 'center' },
+  stepSubLabel: { fontSize: 13, textAlign: 'center', marginTop: -6 },
+  stepList: {
+    width: '100%', borderRadius: 18, borderWidth: 1,
+    paddingVertical: 8, marginTop: 8, gap: 0,
+  },
+  stepRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingHorizontal: 16, paddingVertical: 12,
+  },
+  stepDot: {
+    width: 32, height: 32, borderRadius: 16,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  stepDotText: { fontSize: 14 },
+  stepRowLabel: { flex: 1, fontSize: 14 },
+  stepCheck: { fontSize: 14, color: '#10B981', fontWeight: '700' as const },
+  activePulse: { width: 8, height: 8, alignItems: 'center', justifyContent: 'center' },
+  activePulseDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#6B4EFF' },
+  hint: { fontSize: 12, textAlign: 'center', marginTop: 4 },
   notifyBtn: {
     flexDirection: 'row',
     alignItems: 'center',

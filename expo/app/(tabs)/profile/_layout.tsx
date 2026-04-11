@@ -22,6 +22,7 @@ export default function ProfileLayout() {
       <Stack.Screen name="accessibility" options={{ title: "Accessibility & Dark Mode" }} />
       <Stack.Screen name="appearance" options={{ title: "Appearance" }} />
       <Stack.Screen name="creator" options={{ title: "Creator Dashboard" }} />
+      <Stack.Screen name="achievements" options={{ headerShown: false, title: "Achievements" }} />
     </Stack>
   );
 }

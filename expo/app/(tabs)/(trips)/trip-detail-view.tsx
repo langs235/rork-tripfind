@@ -10,6 +10,8 @@ import {
   Alert,
   Platform,
   Image,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -29,6 +31,8 @@ import {
   Share2,
   Star,
   Heart,
+  Luggage,
+  PenLine,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
@@ -38,6 +42,8 @@ import { getDestinationImage } from '@/lib/destinationImage';
 import { isTripSaved, toggleSavedTrip } from '@/lib/savedTrips';
 import { markTripTaken, getTakenTripIds } from '@/lib/tripStatus';
 import { formatPrice } from '@/lib/currency';
+import { getTripNote, saveTripNote } from '@/lib/tripNotes';
+import { checkAndUnlock } from '@/lib/achievements';
 import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
 
@@ -78,6 +84,17 @@ export default function TripDetailViewScreen() {
   const [isTaken, setIsTaken] = useState(false);
   const [reviewStats, setReviewStats] = useState<{ avg: number; count: number } | null>(null);
 
+  // Trip notes
+  const [note, setNote] = useState('');
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteInput, setNoteInput] = useState('');
+
+  // Post-trip rating
+  const [showRatingModal, setShowRatingModal] = useState(false);
+  const [ratingStars, setRatingStars] = useState(0);
+  const [ratingNote, setRatingNote] = useState('');
+  const [submittingRating, setSubmittingRating] = useState(false);
+
   useEffect(() => {
     if (!bundleId) {
       setError('No bundle ID provided.');
@@ -107,12 +124,14 @@ export default function TripDetailViewScreen() {
         }
         setBundle(data);
         if (data && user) {
-          const [saved, takenIds] = await Promise.all([
+          const [saved, takenIds, existingNote] = await Promise.all([
             isTripSaved(user.id, data.trip_request_id),
             getTakenTripIds(),
+            getTripNote(data.id),
           ]);
           setIsSaved(saved);
           setIsTaken(takenIds.has(data.trip_request_id));
+          setNote(existingNote);
         }
         // Fetch review stats for this destination
         if (data?.destination_name) {
@@ -509,6 +528,55 @@ export default function TripDetailViewScreen() {
             </View>
           ) : null}
 
+          {/* Trip Notes */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeaderRow}>
+              <PenLine size={16} color={accent} />
+              <Text style={[styles.cardHeaderText, { color: colors.text }]}>My Notes</Text>
+              <TouchableOpacity
+                style={{ marginLeft: 'auto' as any }}
+                onPress={() => { setNoteInput(note); setEditingNote(true); }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={[styles.noteEditBtn, { color: accent }]}>{note ? 'Edit' : 'Add note'}</Text>
+              </TouchableOpacity>
+            </View>
+            {editingNote ? (
+              <View style={styles.noteEditWrap}>
+                <TextInput
+                  style={[styles.noteInput, { color: colors.text, borderColor: accent, backgroundColor: isDarkMode ? 'rgba(255,255,255,0.04)' : '#FAFAFA' }]}
+                  value={noteInput}
+                  onChangeText={setNoteInput}
+                  placeholder="Add a personal note for this trip..."
+                  placeholderTextColor={isDarkMode ? 'rgba(255,255,255,0.3)' : '#BBB'}
+                  multiline
+                  autoFocus
+                />
+                <View style={styles.noteActions}>
+                  <TouchableOpacity
+                    style={[styles.noteSaveBtn, { backgroundColor: accent }]}
+                    onPress={async () => {
+                      await saveTripNote(bundleId ?? '', noteInput);
+                      setNote(noteInput);
+                      setEditingNote(false);
+                    }}
+                  >
+                    <Text style={styles.noteSaveBtnText}>Save</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => setEditingNote(false)}>
+                    <Text style={[styles.noteCancelText, { color: colors.textSecondary }]}>Cancel</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : note ? (
+              <Text style={[styles.noteBody, { color: isDarkMode ? 'rgba(255,255,255,0.65)' : '#555' }]}>{note}</Text>
+            ) : (
+              <Text style={[styles.notePlaceholder, { color: isDarkMode ? 'rgba(255,255,255,0.25)' : '#CCC' }]}>
+                Tap "Add note" to jot down thoughts, reminders, or ideas for this trip.
+              </Text>
+            )}
+          </View>
+
           {/* Reviews summary card */}
           <TouchableOpacity
             style={[styles.card, styles.reviewsCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
@@ -590,6 +658,9 @@ export default function TripDetailViewScreen() {
                 if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                 await markTripTaken(bundle.trip_request_id);
                 setIsTaken(true);
+                void checkAndUnlock({ tripsTaken: 1 });
+                // Show rating prompt after short delay
+                setTimeout(() => setShowRatingModal(true), 600);
               }}
               activeOpacity={0.85}
             >
@@ -597,6 +668,28 @@ export default function TripDetailViewScreen() {
               <Text style={[styles.ctaBtnText, { color: isTaken ? '#fff' : '#10B981' }]}>
                 {isTaken ? 'Trip Taken ✓' : 'Mark as Taken'}
               </Text>
+            </TouchableOpacity>
+
+            {/* Packing List */}
+            <TouchableOpacity
+              style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}
+              onPress={() => {
+                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.push({
+                  pathname: '/(tabs)/(trips)/packing-list',
+                  params: {
+                    bundleId: bundle.id,
+                    destination: bundle.destination_name,
+                    country: bundle.destination_country,
+                    days: String(itinerary.length || 5),
+                    activities: JSON.stringify(activities),
+                  },
+                });
+              }}
+              activeOpacity={0.85}
+            >
+              <Luggage size={18} color={accent} />
+              <Text style={[styles.ctaBtnText, { color: accent }]}>Packing List</Text>
             </TouchableOpacity>
 
             {/* Write a review */}
@@ -626,6 +719,81 @@ export default function TripDetailViewScreen() {
         onClose={() => setShareModalVisible(false)}
         trip={shareData}
       />
+
+      {/* Post-trip rating modal */}
+      <Modal visible={showRatingModal} transparent animationType="slide">
+        <View style={styles.ratingOverlay}>
+          <View style={[styles.ratingSheet, { backgroundColor: isDarkMode ? '#1A1625' : '#fff' }]}>
+            <Text style={[styles.ratingTitle, { color: colors.text }]}>How was your trip?</Text>
+            <Text style={[styles.ratingDest, { color: colors.textSecondary }]}>
+              {bundle?.destination_name}, {bundle?.destination_country}
+            </Text>
+
+            {/* Stars */}
+            <View style={styles.starsRow}>
+              {[1, 2, 3, 4, 5].map(s => (
+                <TouchableOpacity
+                  key={s}
+                  onPress={() => {
+                    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    setRatingStars(s);
+                  }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Star
+                    size={38}
+                    color="#F59E0B"
+                    fill={ratingStars >= s ? '#F59E0B' : 'none'}
+                  />
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TextInput
+              style={[styles.ratingInput, { color: colors.text, borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#E5E5E5', backgroundColor: isDarkMode ? 'rgba(255,255,255,0.04)' : '#F8F8F8' }]}
+              placeholder="Share a memory or tip... (optional)"
+              placeholderTextColor={isDarkMode ? 'rgba(255,255,255,0.3)' : '#BBB'}
+              value={ratingNote}
+              onChangeText={setRatingNote}
+              multiline
+              numberOfLines={3}
+            />
+
+            <TouchableOpacity
+              style={[styles.ratingSubmitBtn, { backgroundColor: accent, opacity: ratingStars === 0 || submittingRating ? 0.5 : 1 }]}
+              disabled={ratingStars === 0 || submittingRating}
+              onPress={async () => {
+                if (!bundle || !user || ratingStars === 0) return;
+                setSubmittingRating(true);
+                try {
+                  await supabase.from('trip_reviews').upsert({
+                    user_id: user.id,
+                    trip_request_id: bundle.trip_request_id,
+                    bundle_id: bundle.id,
+                    destination_name: bundle.destination_name,
+                    destination_country: bundle.destination_country,
+                    rating: ratingStars,
+                    review_text: ratingNote.trim() || null,
+                  });
+                  void checkAndUnlock({ reviewsWritten: 1 });
+                  if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                } catch { /* silent */ } finally {
+                  setSubmittingRating(false);
+                  setShowRatingModal(false);
+                }
+              }}
+            >
+              <Text style={styles.ratingSubmitText}>
+                {submittingRating ? 'Submitting...' : 'Submit Rating'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => setShowRatingModal(false)} style={styles.ratingSkipBtn}>
+              <Text style={[styles.ratingSkipText, { color: colors.textSecondary }]}>Skip for now</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -793,4 +961,44 @@ const styles = StyleSheet.create({
   reviewsCardRating: { fontSize: 15, fontWeight: '700' as const },
   reviewsCardCount: { fontSize: 13, fontWeight: '400' as const },
   reviewsCardSub: { fontSize: 12 },
+
+  // Notes
+  noteEditBtn: { fontSize: 13, fontWeight: '600' as const },
+  noteBody: { fontSize: 14, lineHeight: 20 },
+  notePlaceholder: { fontSize: 13, fontStyle: 'italic' as const },
+  noteEditWrap: { gap: 10 },
+  noteInput: {
+    fontSize: 14, lineHeight: 20, borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 10, minHeight: 80,
+    textAlignVertical: 'top' as const,
+  },
+  noteActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  noteSaveBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
+  noteSaveBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' as const },
+  noteCancelText: { fontSize: 14 },
+
+  // Rating modal
+  ratingOverlay: {
+    flex: 1, backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end' as const,
+  },
+  ratingSheet: {
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    padding: 28, paddingBottom: 44, alignItems: 'center', gap: 16,
+  },
+  ratingTitle: { fontSize: 22, fontWeight: '700' as const, textAlign: 'center' },
+  ratingDest: { fontSize: 14, textAlign: 'center', marginTop: -8 },
+  starsRow: { flexDirection: 'row', gap: 12, marginVertical: 4 },
+  ratingInput: {
+    width: '100%', borderWidth: 1, borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12, fontSize: 14,
+    textAlignVertical: 'top' as const, minHeight: 80,
+  },
+  ratingSubmitBtn: {
+    width: '100%', paddingVertical: 16, borderRadius: 14,
+    alignItems: 'center',
+  },
+  ratingSubmitText: { color: '#fff', fontSize: 16, fontWeight: '700' as const },
+  ratingSkipBtn: { paddingVertical: 6 },
+  ratingSkipText: { fontSize: 14 },
 });
