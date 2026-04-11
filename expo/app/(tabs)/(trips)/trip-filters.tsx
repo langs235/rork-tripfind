@@ -60,13 +60,23 @@ export default function TripFiltersScreen() {
   const { preferences } = useUserPreferences();
   const { canGenerate, generationsRemaining, generationLimit, incrementGenerations } = useSubscription();
 
-  const { destinationName, destinationCountry, mediaId, source, startDate: startDateParam, endDate: endDateParam } = useLocalSearchParams<{
+  const {
+    destinationName, destinationCountry, mediaId, source,
+    startDate: startDateParam, endDate: endDateParam,
+    vibe: vibeParam, pace: paceParam, budget: budgetParam,
+    activitiesEnabled: activitiesEnabledParam, departureAirport: departureAirportParam,
+  } = useLocalSearchParams<{
     destinationName: string;
     destinationCountry: string;
     mediaId: string;
     source: string;
     startDate: string;
     endDate: string;
+    vibe: string;
+    pace: string;
+    budget: string;
+    activitiesEnabled: string;
+    departureAirport: string;
   }>();
 
   const parseParamDate = (s?: string): Date | null => {
@@ -77,20 +87,20 @@ export default function TripFiltersScreen() {
 
   const [startDate, setStartDate] = useState<Date | null>(() => parseParamDate(startDateParam));
   const [endDate, setEndDate] = useState<Date | null>(() => parseParamDate(endDateParam));
-  // 'start' | 'end' | null — which calendar is open
   const [calendarMode, setCalendarMode] = useState<'start' | 'end' | null>(null);
-  const [budget, setBudget] = useState<number>(1500);
-  const [vibe, setVibe] = useState<Vibe>('relaxation');
-  const [pace, setPace] = useState<Pace>('balanced');
-  const [activitiesEnabled, setActivitiesEnabled] = useState(true);
+  const [budget, setBudget] = useState<number>(() => budgetParam ? parseInt(budgetParam, 10) : 1500);
+  const [vibe, setVibe] = useState<Vibe>(() => (vibeParam as Vibe) || 'relaxation');
+  const [pace, setPace] = useState<Pace>(() => (paceParam as Pace) || 'balanced');
+  const [activitiesEnabled, setActivitiesEnabled] = useState(() => activitiesEnabledParam !== 'false');
   const prefInitialized = useRef(false);
-  const [departureAirport, setDepartureAirport] = useState('');
+  const [departureAirport, setDepartureAirport] = useState(departureAirportParam ?? '');
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Load saved airport or auto-detect on mount
+  // Load saved airport or auto-detect on mount (skip if pre-filled via param)
   useEffect(() => {
     const init = async () => {
+      if (departureAirportParam) return;
       const saved = await AsyncStorage.getItem(AIRPORT_KEY);
       if (saved) { setDepartureAirport(saved); return; }
       // Auto-detect from device location

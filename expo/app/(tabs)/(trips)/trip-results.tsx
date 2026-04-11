@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Plane, Hotel, ChevronRight, MapPin, ArrowLeft, Zap, Star, DollarSign } from 'lucide-react-native';
+import { Plane, Hotel, ChevronRight, MapPin, ArrowLeft, Zap, Star, DollarSign, SlidersHorizontal } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { getDestinationImage } from '@/lib/destinationImage';
@@ -50,6 +50,7 @@ export default function TripResultsScreen() {
   const { colors, isDarkMode } = useAppSettings();
 
   const [bundles, setBundles] = useState<TripBundle[]>([]);
+  const [tripRequest, setTripRequest] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -60,27 +61,38 @@ export default function TripResultsScreen() {
       return;
     }
 
-    const fetchBundles = async () => {
-      const { data, error: fetchError } = await supabase
-        .from('trip_bundles')
-        .select('*')
-        .eq('trip_request_id', tripRequestId)
-        .order('created_at', { ascending: true });
+    const fetchData = async () => {
+      const [bundlesRes, requestRes] = await Promise.all([
+        supabase
+          .from('trip_bundles')
+          .select('*')
+          .eq('trip_request_id', tripRequestId)
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('trip_requests')
+          .select('destination_name, destination_country, filter_start_date, filter_end_date, filter_budget_eur, filter_vibe, filter_pace, activities_enabled, departure_airport, created_from')
+          .eq('id', tripRequestId)
+          .single(),
+      ]);
 
-      if (fetchError) {
+      if (bundlesRes.error) {
         setError('Could not load trip options. Please try again.');
-        console.error('[TripResults] Fetch error:', fetchError);
+        console.error('[TripResults] Fetch error:', bundlesRes.error);
       } else {
-        // Sort by our preferred order
-        const sorted = [...(data ?? [])].sort((a, b) => {
-          return ORDER.indexOf(a.bundle_type) - ORDER.indexOf(b.bundle_type);
-        });
+        const sorted = [...(bundlesRes.data ?? [])].sort((a, b) =>
+          ORDER.indexOf(a.bundle_type) - ORDER.indexOf(b.bundle_type)
+        );
         setBundles(sorted);
       }
+
+      if (requestRes.data) {
+        setTripRequest(requestRes.data as Record<string, unknown>);
+      }
+
       setLoading(false);
     };
 
-    void fetchBundles();
+    void fetchData();
   }, [tripRequestId]);
 
   if (loading) {
@@ -156,6 +168,33 @@ export default function TripResultsScreen() {
         </View>
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          {/* Adjust filters banner */}
+          {tripRequest ? (
+            <TouchableOpacity
+              style={[styles.adjustBanner, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.15)' : 'rgba(107,78,255,0.08)', borderColor: isDarkMode ? 'rgba(107,78,255,0.3)' : 'rgba(107,78,255,0.2)' }]}
+              onPress={() => router.push({
+                pathname: '/(tabs)/(trips)/trip-filters',
+                params: {
+                  destinationName: tripRequest.destination_name as string,
+                  destinationCountry: tripRequest.destination_country as string,
+                  source: tripRequest.created_from as string ?? 'image',
+                  startDate: tripRequest.filter_start_date as string ?? '',
+                  endDate: tripRequest.filter_end_date as string ?? '',
+                  vibe: tripRequest.filter_vibe as string ?? '',
+                  pace: tripRequest.filter_pace as string ?? '',
+                  budget: String(tripRequest.filter_budget_eur ?? 1500),
+                  activitiesEnabled: String(tripRequest.activities_enabled ?? true),
+                  departureAirport: tripRequest.departure_airport as string ?? '',
+                },
+              })}
+              activeOpacity={0.75}
+            >
+              <SlidersHorizontal size={16} color="#6B4EFF" />
+              <Text style={styles.adjustBannerText}>Not happy with these options? Adjust your filters</Text>
+              <ChevronRight size={16} color="#6B4EFF" />
+            </TouchableOpacity>
+          ) : null}
+
           {bundles.map((bundle) => {
             const meta = BUNDLE_META[bundle.bundle_type] ?? BUNDLE_META['best-fit'];
             return (
@@ -305,6 +344,21 @@ const styles = StyleSheet.create({
   topTitle: { fontSize: 17, fontWeight: '700' as const },
   topSub: { fontSize: 12, marginTop: 2 },
   scroll: { paddingHorizontal: 18, paddingBottom: 60, gap: 16, paddingTop: 8 },
+  adjustBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  adjustBannerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '500' as const,
+    color: '#6B4EFF',
+  },
   bundleCard: {
     borderRadius: 20,
     padding: 20,
