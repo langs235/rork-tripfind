@@ -13,6 +13,10 @@ export interface TravelPreferences {
   duration: string;
   tripType: 'solo' | 'couple' | 'friends' | 'family' | null;
   travelBio: string;
+  activities: string[];
+  accommodations: string[];
+  travelStyle: string;
+  smartMatching: boolean;
 }
 
 export interface UserAction {
@@ -36,6 +40,10 @@ const DEFAULT_PREFERENCES: TravelPreferences = {
   duration: '7',
   tripType: null,
   travelBio: '',
+  activities: [],
+  accommodations: [],
+  travelStyle: '',
+  smartMatching: true,
 };
 
 export const [UserPreferencesProvider, useUserPreferences] = createContextHook(() => {
