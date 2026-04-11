@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { discoverApi } from '@/api/discover';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import LoadingState from '@/components/LoadingState';
 import EmptyState from '@/components/EmptyState';
 import ErrorState from '@/components/ErrorState';
@@ -41,6 +42,7 @@ export default function DiscoverScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, isDarkMode } = useAppSettings();
+  const { getLikedTags, getDislikedTags, recordUserAction } = useUserPreferences();
 
 
   const [currentDeckIndex, setCurrentDeckIndex] = useState(0);
@@ -59,6 +61,8 @@ export default function DiscoverScreen() {
   const [showSortDropdown, setShowSortDropdown] = useState(false);
   const [fullDetailsPhotoIndex, setFullDetailsPhotoIndex] = useState(0);
   const [showTripInsightModal, setShowTripInsightModal] = useState(false);
+
+  const currentDestRef = useRef<Destination | null>(null);
 
   const { data: destinations = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['destinations'],
@@ -98,13 +102,34 @@ export default function DiscoverScreen() {
         results = [...results].sort((a, b) => b.priceRange.localeCompare(a.priceRange));
         break;
       case 'match':
-      default:
-        results = [...results].sort((a, b) => b.matchScore - a.matchScore);
+      default: {
+        const likedTags = getLikedTags;
+        const dislikedTags = getDislikedTags;
+        if (likedTags.length === 0) {
+          results = [...results].sort((a, b) => b.matchScore - a.matchScore);
+        } else {
+          results = [...results].sort((a, b) => {
+            const personalScore = (dest: Destination) =>
+              dest.tags.reduce((score, tag) => {
+                const liIdx = likedTags.indexOf(tag);
+                const diIdx = dislikedTags.indexOf(tag);
+                if (liIdx !== -1) score += (likedTags.length - liIdx) * 2;
+                if (diIdx !== -1) score -= (dislikedTags.length - diIdx) * 1.5;
+                return score;
+              }, dest.matchScore);
+            return personalScore(b) - personalScore(a);
+          });
+        }
         break;
+      }
     }
 
     return results;
-  }, [destinations, searchQuery, selectedVibe, selectedSort]);
+  }, [destinations, searchQuery, selectedVibe, selectedSort, getLikedTags, getDislikedTags]);
+
+  useEffect(() => {
+    currentDestRef.current = filteredDestinations[currentDeckIndex] ?? null;
+  }, [filteredDestinations, currentDeckIndex]);
 
   const deckPosition = useRef(new Animated.ValueXY()).current;
   const heartScale = useRef(new Animated.Value(1)).current;
@@ -204,25 +229,31 @@ export default function DiscoverScreen() {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
+    const dest = currentDestRef.current;
+    if (dest) {
+      void recordUserAction({ type: 'swipe_right', destinationId: dest.id, destinationTags: dest.tags });
+    }
     Animated.timing(deckPosition, {
       toValue: { x: SCREEN_WIDTH + 100, y: 0 },
       duration: 300,
       useNativeDriver: false,
     }).start(() => advanceDeck());
-    console.log('[Discover] Swiped right - saved');
-  }, [deckPosition, advanceDeck]);
+  }, [deckPosition, advanceDeck, recordUserAction]);
 
   const handleSwipeLeft = useCallback(() => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    const dest = currentDestRef.current;
+    if (dest) {
+      void recordUserAction({ type: 'swipe_left', destinationId: dest.id, destinationTags: dest.tags });
     }
     Animated.timing(deckPosition, {
       toValue: { x: -SCREEN_WIDTH - 100, y: 0 },
       duration: 300,
       useNativeDriver: false,
     }).start(() => advanceDeck());
-    console.log('[Discover] Swiped left - passed');
-  }, [deckPosition, advanceDeck]);
+  }, [deckPosition, advanceDeck, recordUserAction]);
 
   useEffect(() => {
     swipeRightRef.current = handleSwipeRight;

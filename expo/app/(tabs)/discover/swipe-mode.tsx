@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { discoverApi } from '@/api/discover';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import LoadingState from '@/components/LoadingState';
 import ErrorState from '@/components/ErrorState';
 import type { Destination } from '@/types/destination';
@@ -18,6 +19,9 @@ export default function SwipeModeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, isDarkMode } = useAppSettings();
+  const { recordUserAction } = useUserPreferences();
+
+  const currentDestRef = useRef<Destination | null>(null);
 
   const [currentDeckIndex, setCurrentDeckIndex] = useState(0);
   const [currentPhotoIndex, setCurrentPhotoIndex] = useState(0);
@@ -34,6 +38,10 @@ export default function SwipeModeScreen() {
     queryFn: () => discoverApi.getDestinations(),
     staleTime: 30000,
   });
+
+  useEffect(() => {
+    currentDestRef.current = destinations[currentDeckIndex] ?? null;
+  }, [destinations, currentDeckIndex]);
 
   const deckPosition = useRef(new Animated.ValueXY()).current;
   const heartScale = useRef(new Animated.Value(1)).current;
@@ -131,25 +139,31 @@ export default function SwipeModeScreen() {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
+    const dest = currentDestRef.current;
+    if (dest) {
+      void recordUserAction({ type: 'swipe_right', destinationId: dest.id, destinationTags: dest.tags });
+    }
     Animated.timing(deckPosition, {
       toValue: { x: SCREEN_WIDTH + 100, y: 0 },
       duration: 300,
       useNativeDriver: false,
     }).start(() => advanceDeck());
-    console.log('[SwipeMode] Swiped right - saved');
-  }, [deckPosition, advanceDeck]);
+  }, [deckPosition, advanceDeck, recordUserAction]);
 
   const handleSwipeLeft = useCallback(() => {
     if (Platform.OS !== 'web') {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    const dest = currentDestRef.current;
+    if (dest) {
+      void recordUserAction({ type: 'swipe_left', destinationId: dest.id, destinationTags: dest.tags });
     }
     Animated.timing(deckPosition, {
       toValue: { x: -SCREEN_WIDTH - 100, y: 0 },
       duration: 300,
       useNativeDriver: false,
     }).start(() => advanceDeck());
-    console.log('[SwipeMode] Swiped left - passed');
-  }, [deckPosition, advanceDeck]);
+  }, [deckPosition, advanceDeck, recordUserAction]);
 
   useEffect(() => {
     swipeRightRef.current = handleSwipeRight;
