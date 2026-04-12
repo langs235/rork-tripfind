@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,9 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MapPin, Check, ChevronRight, Edit3 } from 'lucide-react-native';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import type { MediaInput } from '@/types/supabase';
 
 interface LocationOption {
   label: string;
@@ -34,6 +36,7 @@ function parseLocation(raw: string): LocationOption {
 export default function LocationConfirmScreen() {
   const router = useRouter();
   const { colors, isDarkMode } = useAppSettings();
+  const { user } = useAuth();
   const { mediaId, detectedPlace, detectionStatus, alternatives, reasoning } =
     useLocalSearchParams<{
       mediaId: string;
@@ -59,26 +62,64 @@ export default function LocationConfirmScreen() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [customInput, setCustomInput] = useState('');
   const [showCustomInput, setShowCustomInput] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  // Full media row fetched in background — used for richer confirmed_detections insert
+  const [mediaRow, setMediaRow] = useState<MediaInput | null>(null);
 
-  const handleConfirm = () => {
-    let chosen: LocationOption;
-    const usedCustomInput = showCustomInput && customInput.trim().length > 0;
+  useEffect(() => {
+    if (!mediaId) return;
+    supabase
+      .from('media_inputs')
+      .select('id, source_url, place_name, city, country, confidence, signal_types, detected_place')
+      .eq('id', mediaId)
+      .single()
+      .then(({ data }) => {
+        if (data) setMediaRow(data as MediaInput);
+      });
+  }, [mediaId]);
 
-    if (usedCustomInput) {
-      chosen = parseLocation(customInput.trim());
-    } else {
-      chosen = allOptions[selectedIndex] ?? detectedOption;
+  const handleConfirm = async () => {
+    if (confirmed) return;
+    setConfirmed(true);
+
+    const usedCustom = showCustomInput && customInput.trim().length > 0;
+    const chosen: LocationOption = usedCustom
+      ? parseLocation(customInput.trim())
+      : (allOptions[selectedIndex] ?? detectedOption);
+
+    // Determine correctness: compare AI's top city/country to what user confirmed
+    const aiCity = (mediaRow?.city ?? detectedOption.city).toLowerCase();
+    const aiCountry = (mediaRow?.country ?? detectedOption.country).toLowerCase();
+    const wasCorrect =
+      aiCity === chosen.city.toLowerCase() && aiCountry === chosen.country.toLowerCase();
+
+    // Save confirmed detection — fire-and-forget, never blocks navigation
+    if (user) {
+      void supabase.from('confirmed_detections').insert({
+        user_id: user.id,
+        media_id: mediaId ?? null,
+        image_url: mediaRow?.source_url ?? null,
+        claude_place_name: mediaRow?.place_name ?? mediaRow?.detected_place ?? (detectedPlace ?? null),
+        claude_city: mediaRow?.city ?? detectedOption.city,
+        claude_country: mediaRow?.country ?? detectedOption.country,
+        claude_confidence: mediaRow?.confidence ?? null,
+        claude_signal_types: (() => {
+          const raw = mediaRow?.signal_types;
+          if (!raw) return null;
+          if (typeof raw === 'string') {
+            try { return JSON.parse(raw); } catch { return null; }
+          }
+          return raw;
+        })(),
+        confirmed_place_name: chosen.label,
+        confirmed_city: chosen.city,
+        confirmed_country: chosen.country,
+        claude_was_correct: wasCorrect,
+      });
     }
 
-    // Phase 1 image learning: record what the user confirmed vs what AI predicted
-    const wasCorrect = !usedCustomInput && selectedIndex === 0;
-    void supabase.from('confirmed_detections').insert({
-      media_id: mediaId ?? null,
-      ai_prediction: detectedPlace ?? null,
-      confirmed_location: chosen.label,
-      was_correct: wasCorrect,
-      user_correction: wasCorrect ? null : chosen.label,
-    });
+    // Brief success feedback before navigating
+    await new Promise<void>((resolve) => setTimeout(resolve, 700));
 
     router.push({
       pathname: '/(tabs)/(trips)/trip-filters',
@@ -152,6 +193,7 @@ export default function LocationConfirmScreen() {
                     setShowCustomInput(false);
                   }}
                   activeOpacity={0.7}
+                  disabled={confirmed}
                 >
                   <View style={styles.optionLeft}>
                     <View
@@ -189,6 +231,7 @@ export default function LocationConfirmScreen() {
               style={[styles.customButton, { borderColor: isDarkMode ? 'rgba(255,255,255,0.12)' : '#D4D0E8' }]}
               onPress={() => { setShowCustomInput(true); setSelectedIndex(-1); }}
               activeOpacity={0.7}
+              disabled={confirmed}
             >
               <Edit3 size={16} color={isDarkMode ? 'rgba(255,255,255,0.5)' : '#8C829E'} />
               <Text style={[styles.customButtonText, { color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#8C829E' }]}>
@@ -208,6 +251,7 @@ export default function LocationConfirmScreen() {
                 onChangeText={setCustomInput}
                 autoFocus
                 autoCapitalize="words"
+                editable={!confirmed}
               />
             </View>
           )}
@@ -216,16 +260,24 @@ export default function LocationConfirmScreen() {
           <TouchableOpacity
             style={[
               styles.confirmButton,
-              { opacity: (showCustomInput && !customInput.trim()) ? 0.5 : 1 },
+              { opacity: confirmed || (showCustomInput && !customInput.trim()) ? 0.7 : 1 },
+              confirmed && styles.confirmButtonSaved,
             ]}
             onPress={handleConfirm}
-            disabled={showCustomInput && !customInput.trim()}
+            disabled={confirmed || (showCustomInput && !customInput.trim())}
             activeOpacity={0.85}
           >
-            <Text style={styles.confirmButtonText}>
-              Set destination & continue
-            </Text>
-            <ChevronRight size={20} color="#fff" />
+            {confirmed ? (
+              <>
+                <Check size={20} color="#fff" strokeWidth={3} />
+                <Text style={styles.confirmButtonText}>Saved! Taking you there…</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.confirmButtonText}>Set destination & continue</Text>
+                <ChevronRight size={20} color="#fff" />
+              </>
+            )}
           </TouchableOpacity>
         </ScrollView>
       </SafeAreaView>
@@ -316,6 +368,10 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 5,
     marginTop: 8,
+  },
+  confirmButtonSaved: {
+    backgroundColor: '#22C55E',
+    shadowColor: '#22C55E',
   },
   confirmButtonText: { fontSize: 16, fontWeight: '600' as const, color: '#fff' },
 });

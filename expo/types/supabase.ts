@@ -2,11 +2,21 @@
 
 export interface ConfirmedDetection {
   id: string;
+  user_id: string;
   media_id: string | null;
-  ai_prediction: string | null;
-  confirmed_location: string;
-  was_correct: boolean;
-  user_correction: string | null;
+  image_url: string | null;
+  /** Claude's top predicted place name */
+  claude_place_name: string | null;
+  claude_city: string | null;
+  claude_country: string | null;
+  claude_confidence: number | null;
+  claude_signal_types: Record<string, unknown>[] | null;
+  /** What the user actually confirmed */
+  confirmed_place_name: string | null;
+  confirmed_city: string | null;
+  confirmed_country: string | null;
+  /** true when user accepted Claude's top pick without any change */
+  claude_was_correct: boolean;
   created_at: string;
 }
 
@@ -22,6 +32,13 @@ export interface MediaInput {
   reasoning: string | null;
   signal_types: string[] | null;
   alternative_locations: string[] | null;
+  /** Normalised fields populated by n8n after Claude Vision */
+  place_name: string | null;
+  city: string | null;
+  country: string | null;
+  confidence: number | null;
+  /** Recent confirmed examples injected at upload time for Claude context */
+  reference_examples: object[] | null;
   created_at: string;
 }
 

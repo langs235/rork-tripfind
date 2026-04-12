@@ -24,6 +24,7 @@ import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { getRecentConfirmedExamples } from '@/lib/imagelearning';
 
 const VIBE_SUGGESTIONS = [
   'Luxury island with caves and turquoise water',
@@ -116,6 +117,9 @@ export default function CreateScreen() {
       // Get public URL
       const { data: urlData } = supabase.storage.from('media').getPublicUrl(fileName);
 
+      // Fetch recent confirmed examples for Claude context (best-effort, non-blocking)
+      const referenceExamples = await getRecentConfirmedExamples(5);
+
       // Insert row into media_inputs
       const { data: mediaRow, error: insertError } = await supabase
         .from('media_inputs')
@@ -125,6 +129,7 @@ export default function CreateScreen() {
           source_url: urlData.publicUrl,
           storage_path: fileName,
           processing_status: 'pending',
+          reference_examples: referenceExamples.length > 0 ? referenceExamples : null,
         })
         .select()
         .single();
@@ -166,6 +171,9 @@ export default function CreateScreen() {
 
     setIsUploading(true);
     try {
+      // Fetch recent confirmed examples for Claude context (best-effort, non-blocking)
+      const referenceExamples = await getRecentConfirmedExamples(5);
+
       const { data: mediaRow, error: insertError } = await supabase
         .from('media_inputs')
         .insert({
@@ -174,6 +182,7 @@ export default function CreateScreen() {
           source_url: link,
           storage_path: null,
           processing_status: 'pending',
+          reference_examples: referenceExamples.length > 0 ? referenceExamples : null,
         })
         .select()
         .single();
