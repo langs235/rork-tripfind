@@ -10,6 +10,7 @@ import {
   Platform,
   TextInput,
   Alert,
+  RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -103,6 +104,7 @@ export default function TripsScreen() {
   const [menuTrip, setMenuTrip] = useState<Trip | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [showRenameInput, setShowRenameInput] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     getTakenTripIds().then(ids => setTakenTripIds(ids));
@@ -139,9 +141,9 @@ export default function TripsScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.newTrip]);
 
-  const fetchTrips = useCallback(async () => {
-    if (!user) { setIsLoading(false); return; }
-    setIsLoading(true);
+  const fetchTrips = useCallback(async (silent = false) => {
+    if (!user) { if (!silent) setIsLoading(false); return; }
+    if (!silent) setIsLoading(true);
     setHasError(false);
     const { data, error } = await supabase
       .from('trip_requests')
@@ -161,8 +163,14 @@ export default function TripsScreen() {
         return trip;
       }));
     }
-    setIsLoading(false);
+    if (!silent) setIsLoading(false);
+    if (silent) setRefreshing(false);
   }, [user]);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true);
+    void fetchTrips(true);
+  }, [fetchTrips]);
 
   useEffect(() => {
     void fetchTrips();
@@ -475,7 +483,12 @@ export default function TripsScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <ScrollView showsVerticalScrollIndicator={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#6B4EFF" />
+        }
+      >
         <View style={styles.header}>
           <Text style={styles.pageTitle}>My Trips</Text>
           <Text style={styles.pageSubtitle}>{tripsData.length} trip{tripsData.length !== 1 ? 's' : ''}</Text>

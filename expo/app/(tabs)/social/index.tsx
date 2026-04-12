@@ -313,31 +313,42 @@ export default function CommunityFeedScreen() {
         icon: 'users' as const,
         title: 'No posts yet',
         description: 'Follow some travelers to see their posts here',
+        actionLabel: 'Discover Creators',
+        onAction: () => router.push('/(tabs)/discover'),
       },
       following: {
         icon: 'users' as const,
         title: 'No posts from people you follow',
         description: 'Start following creators to see their latest posts',
+        actionLabel: 'Find People',
+        onAction: () => router.push('/(tabs)/discover'),
       },
       trending: {
         icon: 'search' as const,
         title: 'No trending posts',
-        description: 'Check back later for trending content',
+        description: 'Check back later for trending travel content',
+        actionLabel: undefined,
+        onAction: undefined,
       },
       nearby: {
         icon: 'map' as const,
         title: 'No posts nearby',
         description: 'No posts found near your location',
+        actionLabel: 'See All Posts',
+        onAction: () => setActiveFeedTab('forYou'),
       },
     };
 
     const config = emptyStateConfig[activeFeedTab as keyof typeof emptyStateConfig] || emptyStateConfig.forYou;
 
     return (
-      <EmptyState 
+      <EmptyState
         title={config.title}
         message={config.description}
         icon={config.icon}
+        actionLabel={config.actionLabel}
+        onAction={config.onAction}
+        accentColor="#6B4EFF"
       />
     );
   };
@@ -407,6 +418,9 @@ export default function CommunityFeedScreen() {
           showsVerticalScrollIndicator={false}
           columnWrapperStyle={styles.masonryGrid}
           contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl refreshing={isRefetching} onRefresh={() => refetch()} tintColor="#6B4EFF" />
+          }
           ListHeaderComponent={
             <>
               <View style={styles.feedTabsContainer}>

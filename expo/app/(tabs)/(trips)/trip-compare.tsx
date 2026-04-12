@@ -6,6 +6,7 @@ import { Plane, Hotel, DollarSign, Star, Zap, Check } from 'lucide-react-native'
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { formatPrice } from '@/lib/currency';
+import { checkAndUnlock } from '@/lib/achievements';
 import type { TripBundle } from '@/types/supabase';
 
 const BUNDLE_META: Record<string, { emoji: string; color: string }> = {
@@ -39,6 +40,8 @@ export default function TripCompareScreen() {
         );
         setBundles(sorted);
         setLoading(false);
+        // Unlock "Smart Shopper" achievement for comparing bundles
+        void checkAndUnlock({ action: 'compare_bundles' });
       });
   }, [tripRequestId]);
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Image, Alert, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Bookmark, MapPin, Star, Trash2, ArrowRight, DollarSign } from 'lucide-react-native';
@@ -14,13 +14,21 @@ export default function WishlistScreen() {
   const { colors, isDarkMode } = useAppSettings();
   const [destinations, setDestinations] = useState<SavedDestination[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     if (!user) return;
+    if (!silent) setLoading(true);
     const saved = await getSavedDestinations(user.id);
     setDestinations(saved);
-    setLoading(false);
+    if (!silent) setLoading(false);
+    if (silent) setRefreshing(false);
   }, [user]);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true);
+    void load(true);
+  }, [load]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -77,6 +85,9 @@ export default function WishlistScreen() {
           keyExtractor={d => d.id}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#6B4EFF" />
+          }
           renderItem={({ item: dest }) => (
             <View style={[styles.card, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#fff', borderColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#EEE9FF' }]}>
               {dest.image ? (
