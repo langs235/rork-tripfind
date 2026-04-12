@@ -1,5 +1,15 @@
 // Database row types matching the Supabase schema
 
+export interface ConfirmedDetection {
+  id: string;
+  media_id: string | null;
+  ai_prediction: string | null;
+  confirmed_location: string;
+  was_correct: boolean;
+  user_correction: string | null;
+  created_at: string;
+}
+
 export interface MediaInput {
   id: string;
   user_id: string;

@@ -12,6 +12,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MapPin, Check, ChevronRight, Edit3 } from 'lucide-react-native';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { supabase } from '@/lib/supabase';
 
 interface LocationOption {
   label: string;
@@ -61,12 +62,23 @@ export default function LocationConfirmScreen() {
 
   const handleConfirm = () => {
     let chosen: LocationOption;
+    const usedCustomInput = showCustomInput && customInput.trim().length > 0;
 
-    if (showCustomInput && customInput.trim()) {
+    if (usedCustomInput) {
       chosen = parseLocation(customInput.trim());
     } else {
       chosen = allOptions[selectedIndex] ?? detectedOption;
     }
+
+    // Phase 1 image learning: record what the user confirmed vs what AI predicted
+    const wasCorrect = !usedCustomInput && selectedIndex === 0;
+    void supabase.from('confirmed_detections').insert({
+      media_id: mediaId ?? null,
+      ai_prediction: detectedPlace ?? null,
+      confirmed_location: chosen.label,
+      was_correct: wasCorrect,
+      user_correction: wasCorrect ? null : chosen.label,
+    });
 
     router.push({
       pathname: '/(tabs)/(trips)/trip-filters',
