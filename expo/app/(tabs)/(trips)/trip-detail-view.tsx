@@ -33,6 +33,7 @@ import {
   Heart,
   Luggage,
   PenLine,
+  Navigation,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
@@ -713,6 +714,19 @@ export default function TripDetailViewScreen() {
             >
               <Luggage size={18} color={accent} />
               <Text style={[styles.ctaBtnText, { color: accent }]}>Packing List</Text>
+            </TouchableOpacity>
+
+            {/* Door-to-Door Route */}
+            <TouchableOpacity
+              style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}
+              onPress={() => {
+                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.push({ pathname: '/(tabs)/(trips)/route-plan', params: { bundleId: bundle.id } });
+              }}
+              activeOpacity={0.85}
+            >
+              <Navigation size={18} color={accent} />
+              <Text style={[styles.ctaBtnText, { color: accent }]}>Door-to-Door Route</Text>
             </TouchableOpacity>
 
             {/* Write a review */}

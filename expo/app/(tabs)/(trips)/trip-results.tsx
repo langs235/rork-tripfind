@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Plane, Hotel, ChevronRight, ArrowLeft, DollarSign, SlidersHorizontal, GitCompare } from 'lucide-react-native';
+import { Plane, Hotel, ChevronRight, ArrowLeft, DollarSign, SlidersHorizontal, GitCompare, Navigation } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { getDestinationImage } from '@/lib/destinationImage';
@@ -288,6 +288,29 @@ export default function TripResultsScreen() {
                   ) : null}
                 </View>
 
+                {/* Route summary — shown when n8n has calculated the door-to-door route */}
+                {bundle.route_status === 'calculated' && bundle.route_plan?.summary ? (
+                  <TouchableOpacity
+                    style={[styles.routeSummary, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.12)' : '#F3F0FF', borderColor: isDarkMode ? 'rgba(107,78,255,0.25)' : 'rgba(107,78,255,0.18)' }]}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      router.push({ pathname: '/(tabs)/(trips)/route-plan', params: { bundleId: bundle.id } });
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Navigation size={13} color="#6B4EFF" />
+                    <Text style={[styles.routeText, { color: isDarkMode ? '#C4B5FD' : '#5B47B0' }]}>
+                      {`🚌 Leave ${bundle.route_plan.summary.must_leave_home_by}  ✈️  🏨 Arrive ${bundle.route_plan.summary.arrives_hotel_at}`}
+                    </Text>
+                    {bundle.route_plan.summary.total_ground_cost_eur > 0 ? (
+                      <Text style={[styles.routePrice, { color: isDarkMode ? 'rgba(255,255,255,0.4)' : '#8C829E' }]}>
+                        €{bundle.route_plan.summary.total_ground_cost_eur.toFixed(0)}
+                      </Text>
+                    ) : null}
+                    <ChevronRight size={13} color="#6B4EFF" />
+                  </TouchableOpacity>
+                ) : null}
+
                 {/* CTA */}
                 <View style={[styles.cardCta, { borderColor: meta.accentColor }]}>
                   <Text style={[styles.ctaText, { color: meta.accentColor }]}>View full itinerary</Text>
@@ -414,6 +437,17 @@ const styles = StyleSheet.create({
   },
   detailText: { flex: 1, fontSize: 13 },
   detailPrice: { fontSize: 13, fontWeight: '600' as const },
+  routeSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  routeText: { flex: 1, fontSize: 12, fontWeight: '500' as const },
+  routePrice: { fontSize: 12, fontWeight: '600' as const },
   cardCta: {
     flexDirection: 'row',
     alignItems: 'center',

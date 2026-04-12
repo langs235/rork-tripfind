@@ -94,6 +94,9 @@ export default function TripFiltersScreen() {
   const [activitiesEnabled, setActivitiesEnabled] = useState(() => activitiesEnabledParam !== 'false');
   const prefInitialized = useRef(false);
   const [departureAirport, setDepartureAirport] = useState(departureAirportParam ?? '');
+  const [userOriginLat, setUserOriginLat] = useState<number | null>(null);
+  const [userOriginLng, setUserOriginLng] = useState<number | null>(null);
+  const [userOriginName, setUserOriginName] = useState<string | null>(null);
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -109,8 +112,14 @@ export default function TripFiltersScreen() {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') return;
         const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+        // Store precise coordinates for door-to-door route planning
+        setUserOriginLat(loc.coords.latitude);
+        setUserOriginLng(loc.coords.longitude);
         const [geo] = await Location.reverseGeocodeAsync({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
         const city = geo?.city || geo?.region || '';
+        const country = geo?.country || '';
+        const locationName = [city, country].filter(Boolean).join(', ');
+        if (locationName) setUserOriginName(locationName);
         if (city) setDepartureAirport(city);
       } catch {
         // silently fail — user can type manually
@@ -212,6 +221,10 @@ export default function TripFiltersScreen() {
           departure_airport: departureAirport.trim() || null,
           created_from: (source as 'image' | 'tiktok') ?? 'image',
           status: 'pending_inventory',
+          // User origin (GPS) for door-to-door route planning
+          user_origin_lat: userOriginLat,
+          user_origin_lng: userOriginLng,
+          user_origin_name: userOriginName,
           // User profile preferences for personalized itinerary generation
           profile_travel_styles: preferences.travelStyles.length > 0 ? preferences.travelStyles : null,
           profile_travel_group: preferences.tripType ?? null,
@@ -240,7 +253,7 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, source, preferences, router, canGenerate, generationLimit, incrementGenerations]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerate, generationLimit, incrementGenerations]);
 
   const cardBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.88)';
   const cardBorder = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
