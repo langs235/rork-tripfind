@@ -20,6 +20,7 @@ import { getDestinationImage } from '@/lib/destinationImage';
 import { scheduleCompletionNotification, cancelNotification } from '@/lib/notifications';
 
 const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes
+const POLL_INTERVAL_MS = 5000; // 5-second fallback poll
 
 const STEPS = [
   { label: 'Searching flights', icon: '✈️' },
@@ -48,6 +49,7 @@ export default function GeneratingScreen() {
   const pulseAnim = useRef(new Animated.Value(0.92)).current;
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const notifIdRef = useRef<string | null>(null);
   const destLoadedRef = useRef(false);
@@ -91,6 +93,7 @@ export default function GeneratingScreen() {
       channelRef.current = null;
     }
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    if (pollTimerRef.current) clearInterval(pollTimerRef.current);
     if (stepTimerRef.current) clearInterval(stepTimerRef.current);
   }, []);
 
@@ -170,6 +173,10 @@ export default function GeneratingScreen() {
     startRealtime();
     void poll();
 
+    // Periodic fallback poll — catches status changes when Realtime doesn't fire
+    // (Realtime requires the table to have replication enabled in Supabase)
+    pollTimerRef.current = setInterval(() => { void poll(); }, POLL_INTERVAL_MS);
+
     timeoutRef.current = setTimeout(() => {
       stopPolling();
       setTimedOut(true);
@@ -195,6 +202,7 @@ export default function GeneratingScreen() {
       notifIdRef.current = null;
       startRealtime();
       void poll();
+      pollTimerRef.current = setInterval(() => { void poll(); }, POLL_INTERVAL_MS);
       timeoutRef.current = setTimeout(() => {
         stopPolling();
         setTimedOut(true);
