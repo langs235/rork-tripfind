@@ -4,6 +4,7 @@ import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { PendingMediaProvider } from "@/contexts/PendingMediaContext";
 import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
 import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
@@ -176,8 +177,9 @@ function RootLayoutNav() {
     const inOnboardingGroup = segments[0] === "(onboarding)";
     const inTabsGroup = segments[0] === "(tabs)";
 
-    if (!isLoggedIn && !inAuthGroup) {
-      router.replace("/(auth)/login");
+    if (!isLoggedIn && !inAuthGroup && !inTabsGroup) {
+      // Unauthenticated users outside tabs/auth land on the create tab (deferred auth)
+      router.replace("/(tabs)/create");
     } else if (isLoggedIn && !hasCompletedOnboarding && !inOnboardingGroup) {
       router.replace("/(onboarding)/travel-style");
     } else if (isLoggedIn && hasCompletedOnboarding && (inAuthGroup || inOnboardingGroup)) {
@@ -231,6 +233,7 @@ export default function RootLayout() {
           onReset={handleErrorReset}
         >
           <AuthProvider>
+            <PendingMediaProvider>
             <SubscriptionProvider>
               <UserPreferencesProvider>
                 <AppSettingsProvider>
@@ -242,6 +245,7 @@ export default function RootLayout() {
                 </AppSettingsProvider>
               </UserPreferencesProvider>
             </SubscriptionProvider>
+            </PendingMediaProvider>
           </AuthProvider>
         </ErrorBoundary>
       </GestureHandlerRootView>

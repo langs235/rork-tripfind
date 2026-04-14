@@ -23,6 +23,7 @@ import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePendingMedia } from '@/contexts/PendingMediaContext';
 import { supabase } from '@/lib/supabase';
 import { getRecentConfirmedExamples } from '@/lib/imagelearning';
 
@@ -39,6 +40,7 @@ export default function CreateScreen() {
   const router = useRouter();
   const { colors, isDarkMode } = useAppSettings();
   const { user } = useAuth();
+  const { setPendingMedia } = usePendingMedia();
 
   const headlineOpacity = useRef(new Animated.Value(0)).current;
   const headlineTranslate = useRef(new Animated.Value(14)).current;
@@ -77,13 +79,8 @@ export default function CreateScreen() {
     ]).start();
   }, [headlineOpacity, headlineTranslate, subtitleOpacity, cardAnimations, footerOpacity]);
 
-  // Upload photo to Supabase Storage and insert media_inputs row
+  // Upload photo to Supabase Storage and insert media_inputs row (requires active session)
   const uploadPhotoAndDetect = useCallback(async (uri: string) => {
-    if (!user) {
-      Alert.alert('Not signed in', 'Please sign in to continue.');
-      return;
-    }
-
     setIsUploading(true);
     try {
       // Convert to JPEG (handles HEIC and any other format from iOS/Android)
@@ -149,13 +146,8 @@ export default function CreateScreen() {
     }
   }, [user, router]);
 
-  // Insert TikTok/Instagram link row into media_inputs
+  // Insert TikTok/Instagram link row into media_inputs (requires active session)
   const submitLinkAndDetect = useCallback(async (link: string) => {
-    if (!user) {
-      Alert.alert('Not signed in', 'Please sign in to continue.');
-      return;
-    }
-
     const isInstagram = link.includes('instagram.com') || link.includes('instagr.am');
     const isTikTok = link.includes('tiktok.com') || link.includes('vm.tiktok.com');
 
@@ -207,7 +199,7 @@ export default function CreateScreen() {
     setShowLinkModal(true);
   }, []);
 
-  const handleLinkSubmit = useCallback(() => {
+  const handleLinkSubmit = useCallback(async () => {
     const trimmed = linkInput.trim();
     if (!trimmed) {
       Alert.alert('Missing link', 'Please enter a URL to continue.');
@@ -216,8 +208,14 @@ export default function CreateScreen() {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setShowLinkModal(false);
     setLinkInput('');
-    void submitLinkAndDetect(trimmed);
-  }, [linkInput, submitLinkAndDetect]);
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      void submitLinkAndDetect(trimmed);
+    } else {
+      setPendingMedia({ type: 'tiktok', sourceUrl: trimmed });
+      router.push('/(tabs)/(trips)/auth-wall');
+    }
+  }, [linkInput, submitLinkAndDetect, setPendingMedia, router]);
 
   const handleUploadPhoto = useCallback(async () => {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -228,13 +226,19 @@ export default function CreateScreen() {
       });
       if (!result.canceled && result.assets.length > 0) {
         const uri = result.assets[0].uri;
-        await uploadPhotoAndDetect(uri);
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          await uploadPhotoAndDetect(uri);
+        } else {
+          setPendingMedia({ type: 'image', localUri: uri });
+          router.push('/(tabs)/(trips)/auth-wall');
+        }
       }
     } catch (err) {
       console.error('[Create] Image picker error:', err);
       Alert.alert('Error', 'Could not open gallery. Please try again.');
     }
-  }, [uploadPhotoAndDetect]);
+  }, [uploadPhotoAndDetect, setPendingMedia, router]);
 
   const handleDescribeVibe = useCallback(() => {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -242,7 +246,7 @@ export default function CreateScreen() {
     setShowVibeModal(true);
   }, []);
 
-  const handleVibeSubmit = useCallback(() => {
+  const handleVibeSubmit = useCallback(async () => {
     const trimmed = vibeInput.trim();
     if (!trimmed) {
       Alert.alert('Missing description', 'Please describe a vibe or destination.');
@@ -251,12 +255,17 @@ export default function CreateScreen() {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setShowVibeModal(false);
     setVibeInput('');
-    // For vibe input, navigate directly to trip filters since there's no image to detect
-    router.push({
-      pathname: '/(tabs)/(trips)/trip-filters',
-      params: { destinationName: trimmed, destinationCountry: '', source: 'vibe' },
-    });
-  }, [vibeInput, router]);
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      router.push({
+        pathname: '/(tabs)/(trips)/trip-filters',
+        params: { destinationName: trimmed, destinationCountry: '', source: 'vibe' },
+      });
+    } else {
+      setPendingMedia({ type: 'vibe', description: trimmed });
+      router.push('/(tabs)/(trips)/auth-wall');
+    }
+  }, [vibeInput, router, setPendingMedia]);
 
   const handleVibeSuggestion = useCallback((suggestion: string) => {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

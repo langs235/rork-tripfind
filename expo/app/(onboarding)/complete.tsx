@@ -7,6 +7,9 @@ import { Check, Compass, Users, Calendar, DollarSign, MapPin, Clapperboard, Chev
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import { authService } from '@/services/authService';
+import { usePendingMedia } from '@/contexts/PendingMediaContext';
+import { processPendingMedia } from '@/lib/processPendingMedia';
+import { supabase } from '@/lib/supabase';
 
 const MATCHED_DESTINATIONS = [
   {
@@ -71,6 +74,7 @@ export default function OnboardingCompleteScreen() {
   const router = useRouter();
   const { completeOnboarding, user } = useAuth();
   const { preferences } = useUserPreferences();
+  const { pendingMedia, clearPendingMedia } = usePendingMedia();
   const [isLoading, setIsLoading] = useState(false);
 
   const travelVibes = useMemo(() => {
@@ -109,7 +113,21 @@ export default function OnboardingCompleteScreen() {
   const handleStartDiscovering = async () => {
     setIsLoading(true);
     console.log('[OnboardingComplete] Completing onboarding...');
-    
+
+    const navigateAfterOnboarding = async () => {
+      if (pendingMedia) {
+        clearPendingMedia();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user) {
+          await processPendingMedia(pendingMedia, session.user, router);
+        } else {
+          router.replace('/(tabs)/discover');
+        }
+      } else {
+        router.replace('/(tabs)/discover');
+      }
+    };
+
     try {
       if (user?.id) {
         await authService.saveUserPreferences(user.id, {
@@ -121,14 +139,14 @@ export default function OnboardingCompleteScreen() {
         });
         console.log('[OnboardingComplete] Preferences saved to server');
       }
-      
+
       await completeOnboarding();
-      console.log('[OnboardingComplete] Onboarding completed, navigating to discover');
-      router.replace('/(tabs)/discover');
+      console.log('[OnboardingComplete] Onboarding completed');
+      await navigateAfterOnboarding();
     } catch (error) {
       console.error('[OnboardingComplete] Error:', error);
       await completeOnboarding();
-      router.replace('/(tabs)/discover');
+      await navigateAfterOnboarding();
     } finally {
       setIsLoading(false);
     }

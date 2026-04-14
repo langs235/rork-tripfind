@@ -6,6 +6,7 @@ import { registerForPushNotifications } from '@/lib/notifications';
 import type { User, AuthResponse } from '@/types';
 
 const ONBOARDING_KEY = 'tripfind_onboarding_complete';
+const HAS_EVER_LOGGED_IN_KEY = 'has_ever_logged_in';
 
 function mapSupabaseUser(supaUser: { id: string; email?: string; created_at?: string; user_metadata?: Record<string, string> }): User {
   return {
@@ -25,6 +26,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
+  const [hasEverLoggedIn, setHasEverLoggedIn] = useState(false);
 
   useEffect(() => {
     // Load initial session
@@ -50,6 +52,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       }
       const onboarding = await AsyncStorage.getItem(ONBOARDING_KEY);
       setHasCompletedOnboarding(onboarding === 'true');
+      const everLoggedIn = await AsyncStorage.getItem(HAS_EVER_LOGGED_IN_KEY);
+      setHasEverLoggedIn(everLoggedIn === 'true');
       setIsLoading(false);
     });
 
@@ -98,6 +102,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return { success: false, error: error.message };
     if (!data.user) return { success: false, error: 'Login failed. Please try again.' };
+    await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
+    setHasEverLoggedIn(true);
     return { success: true, user: mapSupabaseUser(data.user), token: data.session?.access_token };
   }, []);
 
@@ -115,6 +121,8 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     if (!data.user) return { success: false, error: 'Registration failed. Please try again.' };
     await AsyncStorage.removeItem(ONBOARDING_KEY);
     setHasCompletedOnboarding(false);
+    await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
+    setHasEverLoggedIn(true);
     return { success: true, user: mapSupabaseUser(data.user), token: data.session?.access_token };
   }, []);
 
@@ -170,6 +178,7 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     user,
     token,
     hasCompletedOnboarding,
+    hasEverLoggedIn,
     login,
     loginWithCredentials,
     registerWithCredentials,

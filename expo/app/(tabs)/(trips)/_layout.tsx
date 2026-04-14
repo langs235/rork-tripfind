@@ -33,6 +33,7 @@ export default function TripsLayout() {
       <Stack.Screen name="trip-compare" options={{ title: 'Compare Bundles' }} />
       <Stack.Screen name="packing-list" options={{ headerShown: false, title: 'Packing List' }} />
       <Stack.Screen name="route-plan" options={{ headerShown: false, title: 'Door-to-Door Route' }} />
+      <Stack.Screen name="auth-wall" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
     </Stack>
   );
 }
