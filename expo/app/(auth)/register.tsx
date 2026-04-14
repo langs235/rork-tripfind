@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, TextInput, ScrollView, Image, KeyboardAvoidingView, Platform, Animated, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Compass, User, Mail, Lock, Eye, EyeOff, Check, ArrowLeft, Sparkles, Users, MapPin, AlertCircle, CheckCircle } from 'lucide-react-native';
@@ -48,6 +48,7 @@ const validateName = (name: string): { valid: boolean; message?: string } => {
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const { registerWithCredentials } = useAuth();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -311,7 +312,7 @@ export default function RegisterScreen() {
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.formScrollContent}>
             <TouchableOpacity 
               style={styles.mobileBackButton} 
-              onPress={() => router.canGoBack() ? router.back() : router.replace('/(auth)/login')}
+              onPress={() => navigation.canGoBack() ? router.back() : router.replace('/(auth)/login')}
               testID="register-back-button"
             >
               <ArrowLeft size={20} color="#333" />
