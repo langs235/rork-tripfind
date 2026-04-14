@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, TextInput, ScrollView, Image, KeyboardAvoidingView, Platform, Animated, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useNavigation } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Compass, Mail, Lock, Eye, EyeOff, Check, ArrowLeft, AlertCircle, CheckCircle } from 'lucide-react-native';
@@ -35,6 +35,7 @@ const validatePassword = (password: string): { valid: boolean; message?: string 
 
 export default function LoginScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const { loginWithCredentials, hasCompletedOnboarding } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -252,7 +253,7 @@ export default function LoginScreen() {
       >
         <SafeAreaView style={styles.rightContent}>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.formScrollContent}>
-            {router.canGoBack() && (
+            {navigation.canGoBack() && (
               <TouchableOpacity
                 style={styles.mobileBackButton}
                 onPress={() => router.back()}
