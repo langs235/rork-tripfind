@@ -160,6 +160,23 @@ export default function TripDetailViewScreen() {
     void fetchBundle();
   }, [bundleId, user]);
 
+  // Callbacks must be declared before any early returns (Rules of Hooks)
+  const handleShare = useCallback(() => {
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setShareModalVisible(true);
+  }, []);
+
+  const handleToggleSave = useCallback(async () => {
+    if (!bundle || !user) return;
+    if (Platform.OS !== 'web') {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    const nowSaved = await toggleSavedTrip(user.id, bundle.trip_request_id);
+    setIsSaved(nowSaved);
+  }, [bundle, user]);
+
   if (loading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.backgroundColor }]}>
@@ -189,22 +206,6 @@ export default function TripDetailViewScreen() {
   }
 
   const accent = BUNDLE_ACCENT[bundle.bundle_type] ?? '#6B4EFF';
-
-  const handleShare = useCallback(() => {
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    setShareModalVisible(true);
-  }, []);
-
-  const handleToggleSave = useCallback(async () => {
-    if (!bundle || !user) return;
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    }
-    const nowSaved = await toggleSavedTrip(user.id, bundle.trip_request_id);
-    setIsSaved(nowSaved);
-  }, [bundle, user]);
 
   const shareData: ShareTripData | null = bundle ? {
     id: bundleId ?? '',
