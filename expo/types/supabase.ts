@@ -66,6 +66,8 @@ export interface TripRequest {
   status: 'pending_inventory' | 'processing_inventory' | 'completed' | 'failed';
   departure_airport: string | null;
   activities_enabled: boolean;
+  passenger_count: number;
+  additional_context: string | null;
   /** Filled by n8n after flight search */
   transport_departure_time: string | null;
   transport_arrival_time: string | null;
