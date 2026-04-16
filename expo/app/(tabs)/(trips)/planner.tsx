@@ -156,6 +156,7 @@ export default function TripPlannerScreen() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
 
   const getShareTripData = useCallback((): ShareTripData => ({
     id: 'tokyo-adventure',
@@ -572,21 +573,49 @@ export default function TripPlannerScreen() {
             </TouchableOpacity>
           </View>
 
-          {selectedDay?.activities.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Calendar size={40} color="#D1D5DB" />
-              <Text style={styles.emptyTitle}>No activities yet</Text>
-              <Text style={styles.emptySubtitle}>
-                Add your first activity to start planning this day
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.activitiesList}>
-              {selectedDay?.activities.map((activity, index) =>
-                renderActivityItem(activity, index, selectedDay.activities.length)
-              )}
-            </View>
-          )}
+          {/* Category filter chips */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'transport', label: 'Flights' },
+              { id: 'accommodation', label: 'Stays' },
+              { id: 'activity', label: 'Activities' },
+              { id: 'food', label: 'Food' },
+            ].map((f) => (
+              <TouchableOpacity
+                key={f.id}
+                style={[styles.filterChip, categoryFilter === f.id && styles.filterChipActive]}
+                onPress={() => setCategoryFilter(f.id)}
+              >
+                <Text style={[styles.filterChipText, categoryFilter === f.id && styles.filterChipTextActive]}>
+                  {f.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {(() => {
+            const filtered = categoryFilter === 'all'
+              ? (selectedDay?.activities ?? [])
+              : (selectedDay?.activities ?? []).filter((a) => a.category === categoryFilter);
+            return filtered.length === 0 ? (
+              <View style={styles.emptyState}>
+                <Calendar size={40} color="#D1D5DB" />
+                <Text style={styles.emptyTitle}>No activities yet</Text>
+                <Text style={styles.emptySubtitle}>
+                  {categoryFilter === 'all'
+                    ? 'Add your first activity to start planning this day'
+                    : `No ${categoryFilter} items for this day`}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.activitiesList}>
+                {filtered.map((activity, index) =>
+                  renderActivityItem(activity, index, filtered.length)
+                )}
+              </View>
+            );
+          })()}
         </View>
 
         <Animated.View
@@ -1171,6 +1200,14 @@ const styles = StyleSheet.create({
     marginTop: 4,
     textAlign: "center",
   },
+  filterScroll: { paddingHorizontal: 16, paddingBottom: 8 },
+  filterChip: {
+    paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16,
+    backgroundColor: '#F3F4F6', marginRight: 8, borderWidth: 1, borderColor: 'transparent',
+  },
+  filterChipActive: { backgroundColor: '#EDE9FE', borderColor: '#6B4EFF' },
+  filterChipText: { fontSize: 13, color: '#6B7280', fontWeight: '500' as const },
+  filterChipTextActive: { color: '#6B4EFF', fontWeight: '600' as const },
   activitiesList: {
     paddingHorizontal: 20,
   },

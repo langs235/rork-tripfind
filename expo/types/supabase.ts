@@ -68,6 +68,7 @@ export interface TripRequest {
   activities_enabled: boolean;
   passenger_count: number;
   additional_context: string | null;
+  booked_activity_ids: string[];
   /** Filled by n8n after flight search */
   transport_departure_time: string | null;
   transport_arrival_time: string | null;

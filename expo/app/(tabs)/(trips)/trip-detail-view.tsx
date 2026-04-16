@@ -80,6 +80,7 @@ export default function TripDetailViewScreen() {
 
   const [bundle, setBundle] = useState<TripBundle | null>(null);
   const [tripRequest, setTripRequest] = useState<{ departure_airport?: string; filter_start_date?: string; filter_end_date?: string } | null>(null);
+  const [bookedActivityIds, setBookedActivityIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [shareModalVisible, setShareModalVisible] = useState(false);
@@ -133,14 +134,19 @@ export default function TripDetailViewScreen() {
             getTripNote(data.id),
             supabase
               .from('trip_requests')
-              .select('departure_airport, filter_start_date, filter_end_date')
+              .select('departure_airport, filter_start_date, filter_end_date, booked_activity_ids')
               .eq('id', data.trip_request_id)
               .single(),
           ]);
           setIsSaved(saved);
           setIsTaken(takenIds.has(data.trip_request_id));
           setNote(existingNote);
-          if (reqRes.data) setTripRequest(reqRes.data);
+          if (reqRes.data) {
+            setTripRequest(reqRes.data);
+            if (Array.isArray(reqRes.data.booked_activity_ids)) {
+              setBookedActivityIds(reqRes.data.booked_activity_ids);
+            }
+          }
         }
         // Fetch review stats for this destination
         if (data?.destination_name) {
@@ -176,6 +182,29 @@ export default function TripDetailViewScreen() {
     const nowSaved = await toggleSavedTrip(user.id, bundle.trip_request_id);
     setIsSaved(nowSaved);
   }, [bundle, user]);
+
+  const handleBookActivity = useCallback(async (actName: string, bookingUrl: string | undefined) => {
+    if (bookingUrl) await openUrl(bookingUrl);
+    Alert.alert(
+      'Did you book this?',
+      `Mark "${actName}" as booked?`,
+      [
+        { text: 'Not yet', style: 'cancel' },
+        {
+          text: 'Yes, booked!',
+          onPress: async () => {
+            if (!bundle) return;
+            const updated = [...bookedActivityIds, actName];
+            setBookedActivityIds(updated);
+            await supabase
+              .from('trip_requests')
+              .update({ booked_activity_ids: updated })
+              .eq('id', bundle.trip_request_id);
+          },
+        },
+      ]
+    );
+  }, [bundle, bookedActivityIds]);
 
   if (loading) {
     return (
@@ -458,7 +487,7 @@ export default function TripDetailViewScreen() {
                 {activities.map((act, i) => (
                   <View key={i} style={[styles.activityItem, { borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F0EEFF' }]}>
                     <View style={styles.activityLeft}>
-                      <CheckCircle size={14} color={accent} />
+                      <CheckCircle size={14} color={bookedActivityIds.includes(act.name) ? '#10B981' : accent} />
                       <View style={styles.activityInfo}>
                         <Text style={[styles.activityName, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
                           {act.name}
@@ -472,9 +501,16 @@ export default function TripDetailViewScreen() {
                       {act.price_eur != null ? (
                         <Text style={[styles.activityPrice, { color: accent }]}>€{act.price_eur}</Text>
                       ) : null}
-                      {act.booking_url ? (
-                        <TouchableOpacity onPress={() => void openUrl(act.booking_url)}>
-                          <ExternalLink size={14} color={sectionLabel} />
+                      {bookedActivityIds.includes(act.name) ? (
+                        <View style={styles.bookedBadge}>
+                          <Text style={styles.bookedBadgeText}>✓ Booked</Text>
+                        </View>
+                      ) : (act.booking_url || true) ? (
+                        <TouchableOpacity
+                          style={[styles.bookBtn, { borderColor: accent }]}
+                          onPress={() => void handleBookActivity(act.name, act.booking_url)}
+                        >
+                          <Text style={[styles.bookBtnText, { color: accent }]}>Book</Text>
                         </TouchableOpacity>
                       ) : null}
                     </View>
@@ -962,6 +998,10 @@ const styles = StyleSheet.create({
   activityMeta: { fontSize: 12, marginTop: 2 },
   activityRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   activityPrice: { fontSize: 14, fontWeight: '600' as const },
+  bookedBadge: { backgroundColor: '#ECFDF5', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  bookedBadgeText: { fontSize: 11, fontWeight: '700' as const, color: '#10B981' },
+  bookBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1.5 },
+  bookBtnText: { fontSize: 12, fontWeight: '600' as const },
 
   itineraryList: { gap: 0 },
   dayBlock: { flexDirection: 'row', gap: 14 },
