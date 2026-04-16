@@ -127,6 +127,19 @@ export interface RoutePlan {
   summary: RouteSummary;
 }
 
+export interface RebundleRequest {
+  id: string;
+  trip_request_id: string;
+  user_id: string;
+  accommodation_weight: number;
+  transport_weight: number;
+  activities_weight: number;
+  refinement_text: string | null;
+  /** 'pending' | 'processing' | 'completed' | 'failed' */
+  status: string;
+  created_at: string;
+}
+
 export interface TripReview {
   id: string;
   user_id: string;

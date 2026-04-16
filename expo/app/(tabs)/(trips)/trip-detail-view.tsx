@@ -730,6 +730,22 @@ export default function TripDetailViewScreen() {
               <Text style={[styles.ctaBtnText, { color: accent }]}>Door-to-Door Route</Text>
             </TouchableOpacity>
 
+            {/* Budget & Re-optimize */}
+            <TouchableOpacity
+              style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}
+              onPress={() => {
+                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                router.push({
+                  pathname: '/(tabs)/(trips)/budget-dashboard',
+                  params: { tripRequestId: bundle.trip_request_id, bundleId: bundle.id },
+                });
+              }}
+              activeOpacity={0.85}
+            >
+              <DollarSign size={18} color={accent} />
+              <Text style={[styles.ctaBtnText, { color: accent }]}>Budget & Re-optimize</Text>
+            </TouchableOpacity>
+
             {/* Write a review */}
             <TouchableOpacity
               style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}

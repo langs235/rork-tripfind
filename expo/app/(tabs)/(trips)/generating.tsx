@@ -33,7 +33,7 @@ const STEPS = [
 
 export default function GeneratingScreen() {
   const router = useRouter();
-  const { tripRequestId } = useLocalSearchParams<{ tripRequestId: string }>();
+  const { tripRequestId, rebundleId } = useLocalSearchParams<{ tripRequestId: string; rebundleId: string }>();
   const { colors, isDarkMode } = useAppSettings();
 
   const [stepIndex, setStepIndex] = useState(0);
@@ -101,6 +101,26 @@ export default function GeneratingScreen() {
   const poll = useCallback(async () => {
     if (!tripRequestId) return;
     try {
+      // When re-bundling, poll rebundle_requests status instead
+      if (rebundleId) {
+        const { data, error } = await supabase
+          .from('rebundle_requests')
+          .select('status')
+          .eq('id', rebundleId)
+          .single();
+        if (error) return;
+        if (data.status === 'failed') {
+          stopPolling();
+          void cancelNotification(notifIdRef.current);
+          setErrorMessage('Re-optimization failed. Please try again.');
+        } else if (data.status === 'completed') {
+          stopPolling();
+          void cancelNotification(notifIdRef.current);
+          router.replace({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId } });
+        }
+        return;
+      }
+
       const { data, error } = await supabase
         .from('trip_requests')
         .select('status, destination_name, destination_country')
@@ -127,11 +147,36 @@ export default function GeneratingScreen() {
     } catch (err) {
       console.error('[Generating] Poll error:', err);
     }
-  }, [tripRequestId, router, stopPolling]);
+  }, [tripRequestId, rebundleId, router, stopPolling]);
 
   // Sets up Supabase Realtime subscription for status changes
   const startRealtime = useCallback(() => {
     if (!tripRequestId) return;
+
+    // When re-bundling, listen on rebundle_requests instead
+    if (rebundleId) {
+      const channel = supabase
+        .channel(`rebundle-${rebundleId}`)
+        .on(
+          'postgres_changes',
+          { event: 'UPDATE', schema: 'public', table: 'rebundle_requests', filter: `id=eq.${rebundleId}` },
+          (payload) => {
+            const row = payload.new as { status?: string };
+            if (row.status === 'failed') {
+              stopPolling();
+              void cancelNotification(notifIdRef.current);
+              setErrorMessage('Re-optimization failed. Please try again.');
+            } else if (row.status === 'completed') {
+              stopPolling();
+              void cancelNotification(notifIdRef.current);
+              router.replace({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId } });
+            }
+          },
+        )
+        .subscribe();
+      channelRef.current = channel;
+      return;
+    }
 
     const channel = supabase
       .channel(`trip-${tripRequestId}`)
@@ -161,7 +206,7 @@ export default function GeneratingScreen() {
       .subscribe();
 
     channelRef.current = channel;
-  }, [tripRequestId, router, stopPolling]);
+  }, [tripRequestId, rebundleId, router, stopPolling]);
 
   useEffect(() => {
     if (!tripRequestId) {

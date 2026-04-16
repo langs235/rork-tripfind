@@ -1,1006 +1,369 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
-  StyleSheet,
-  Text,
   View,
+  Text,
+  StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
+  ActivityIndicator,
+  TextInput,
   Alert,
-} from "react-native";
-import { useRouter } from "expo-router";
-import * as Haptics from "expo-haptics";
-import PremiumPrompt from "@/components/PremiumPrompt";
-import {
-  Wallet,
-  TrendingUp,
-  TrendingDown,
-  Calendar,
-  Download,
-  RotateCcw,
-  Home,
-  Utensils,
-  Ticket,
-  Car,
-  ShoppingBag,
-  AlertCircle,
-  Lightbulb,
-  AlertTriangle,
-  CheckCircle,
-  Crown,
-  Lock,
-} from "lucide-react-native";
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ArrowLeft, Hotel, Plane, Ticket, RefreshCw } from 'lucide-react-native';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/lib/supabase';
+import type { TripBundle } from '@/types/supabase';
 
-const { width: _width } = Dimensions.get("window");
+interface Weights {
+  accommodation: number;
+  transport: number;
+  activities: number;
+}
 
-interface BudgetCategory {
-  id: string;
-  name: string;
+function normalise(w: Weights): Weights {
+  const sum = w.accommodation + w.transport + w.activities;
+  if (sum === 0) return { accommodation: 0.33, transport: 0.33, activities: 0.34 };
+  return {
+    accommodation: w.accommodation / sum,
+    transport: w.transport / sum,
+    activities: w.activities / sum,
+  };
+}
+
+function SliderRow({
+  label,
+  icon,
+  color,
+  value,
+  onChange,
+  isDarkMode,
+  colors,
+}: {
+  label: string;
   icon: React.ReactNode;
-  allocated: number;
-  spent: number;
   color: string;
-}
-
-interface Insight {
-  type: "success" | "tip" | "warning" | "info";
-  title: string;
-  description: string;
-}
-
-const BUDGET_CATEGORIES: BudgetCategory[] = [
-  {
-    id: "1",
-    name: "Accommodation",
-    icon: <Home size={18} color="#3B82F6" />,
-    allocated: 800,
-    spent: 710,
-    color: "#3B82F6",
-  },
-  {
-    id: "2",
-    name: "Food & Dining",
-    icon: <Utensils size={18} color="#10B981" />,
-    allocated: 600,
-    spent: 420,
-    color: "#10B981",
-  },
-  {
-    id: "3",
-    name: "Activities",
-    icon: <Ticket size={18} color="#F59E0B" />,
-    allocated: 400,
-    spent: 230,
-    color: "#F59E0B",
-  },
-  {
-    id: "4",
-    name: "Transportation",
-    icon: <Car size={18} color="#EF4444" />,
-    allocated: 300,
-    spent: 150,
-    color: "#EF4444",
-  },
-  {
-    id: "5",
-    name: "Shopping & Misc",
-    icon: <ShoppingBag size={18} color="#8B5CF6" />,
-    allocated: 300,
-    spent: 50,
-    color: "#8B5CF6",
-  },
-];
-
-const INSIGHTS: Insight[] = [
-  {
-    type: "success",
-    title: "Great Job!",
-    description: "You're staying within budget. Keep up the good spending!",
-  },
-  {
-    type: "tip",
-    title: "Tip",
-    description: "Consider reserving accommodations early to save up to 20%.",
-  },
-  {
-    type: "warning",
-    title: "Watch Out",
-    description: "Transportation costs may increase during peak season.",
-  },
-  {
-    type: "info",
-    title: "Recommendation",
-    description: "Set $50-100 buffer for unexpected expenses and emergencies.",
-  },
-];
-
-const DAILY_SPENDING = [
-  { day: 1, estimated: 320, actual: 280 },
-  { day: 2, estimated: 340, actual: 380 },
-  { day: 3, estimated: 300, actual: 290 },
-  { day: 4, estimated: 350, actual: 310 },
-  { day: 5, estimated: 380, actual: 300 },
-];
-
-const TOTAL_BUDGET = 2400;
-const TOTAL_SPENT = 1560;
-const REMAINING = TOTAL_BUDGET - TOTAL_SPENT;
-const DAILY_AVERAGE = 343;
-
-export default function BudgetDashboardScreen() {
-  const _router = useRouter();
-  const [_currentPage, _setCurrentPage] = useState(4);
-  const _totalPages = 5;
-  const [showPremiumPrompt, setShowPremiumPrompt] = useState(false);
-  const [_budgetAllocations, setBudgetAllocations] = useState<Record<string, number>>({
-    '1': 800, '2': 600, '3': 400, '4': 300, '5': 300,
-  });
-
-  const handleExport = useCallback(() => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    Alert.alert('Export Budget', 'Your budget report will be exported as PDF.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Export', onPress: () => console.log('Budget exported') },
-    ]);
-  }, []);
-
-  const handleSaveChanges = useCallback(() => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert('Saved', 'Budget changes saved successfully!');
-    console.log('Budget changes saved');
-  }, []);
-
-  const handleResetDefaults = useCallback(() => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert('Reset Budget', 'Reset all allocations to default values?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Reset',
-        onPress: () => {
-          setBudgetAllocations({ '1': 800, '2': 600, '3': 400, '4': 300, '5': 300 });
-          console.log('Budget reset to defaults');
-        },
-      },
-    ]);
-  }, []);
-
-  const getInsightIcon = (type: string) => {
-    switch (type) {
-      case "success":
-        return <CheckCircle size={18} color="#10B981" />;
-      case "tip":
-        return <Lightbulb size={18} color="#3B82F6" />;
-      case "warning":
-        return <AlertTriangle size={18} color="#F59E0B" />;
-      case "info":
-        return <AlertCircle size={18} color="#8B5CF6" />;
-      default:
-        return <AlertCircle size={18} color="#6B7280" />;
-    }
-  };
-
-  const getInsightBgColor = (type: string) => {
-    switch (type) {
-      case "success":
-        return "#ECFDF5";
-      case "tip":
-        return "#EFF6FF";
-      case "warning":
-        return "#FFFBEB";
-      case "info":
-        return "#F5F3FF";
-      default:
-        return "#F9FAFB";
-    }
-  };
-
-  const renderBarChart = () => {
-    const maxValue = 400;
-    return (
-      <View style={styles.barChart}>
-        <View style={styles.barChartYAxis}>
-          {[400, 300, 200, 100, 0].map((val) => (
-            <Text key={val} style={styles.yAxisLabel}>{val}</Text>
-          ))}
-        </View>
-        <View style={styles.barsContainer}>
-          {DAILY_SPENDING.map((item, index) => (
-            <View key={index} style={styles.barGroup}>
-              <View style={styles.barWrapper}>
-                <View
-                  style={[
-                    styles.bar,
-                    styles.estimatedBar,
-                    { height: (item.estimated / maxValue) * 120 },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.bar,
-                    styles.actualBar,
-                    { height: (item.actual / maxValue) * 120 },
-                  ]}
-                />
-              </View>
-              <Text style={styles.barLabel}>Day {item.day}</Text>
-            </View>
-          ))}
-        </View>
-      </View>
-    );
-  };
-
-  const renderPieChart = () => {
-    const totalSpent = BUDGET_CATEGORIES.reduce((sum, cat) => sum + cat.spent, 0);
-    const categoryPercentages = BUDGET_CATEGORIES.map(cat => ({
-      name: cat.name,
-      percent: totalSpent > 0 ? Math.round((cat.spent / totalSpent) * 100) : 0,
-      color: cat.color,
-    }));
-
-    let cumulativeDeg = 0;
-    const segments = categoryPercentages.map(cat => {
-      const deg = (cat.percent / 100) * 360;
-      const start = cumulativeDeg;
-      cumulativeDeg += deg;
-      return { ...cat, startDeg: start, endDeg: cumulativeDeg };
-    });
-
-    return (
-      <View style={styles.pieChartContainer}>
-        <View style={styles.pieChart}>
-          {segments.map((seg, idx) => (
-            <View
-              key={idx}
-              style={[
-                styles.pieSegment,
-                {
-                  backgroundColor: seg.color,
-                  transform: [{ rotate: `${seg.startDeg}deg` }],
-                  opacity: 1,
-                },
-              ]}
-              pointerEvents="none"
-            />
-          ))}
-          <View style={styles.pieCenter} />
-        </View>
-        <View style={styles.pieLegend}>
-          {categoryPercentages.map((cat, index) => (
-            <View key={index} style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: cat.color }]} />
-              <Text style={styles.legendText}>{cat.name}</Text>
-              <Text style={styles.legendPercent}>{cat.percent}%</Text>
-            </View>
-          ))}
-        </View>
-      </View>
-    );
-  };
-
-  const renderSlider = (category: BudgetCategory) => {
-    const percentage = (category.spent / category.allocated) * 100;
-    return (
-      <View key={category.id} style={styles.sliderItem}>
-        <View style={styles.sliderHeader}>
-          <View style={styles.sliderIconName}>
-            {category.icon}
-            <Text style={styles.sliderName}>{category.name}</Text>
-          </View>
-          <Text style={styles.sliderAmount}>${category.allocated}</Text>
-        </View>
-        <View style={styles.sliderTrack}>
-          <View
-            style={[
-              styles.sliderFill,
-              { width: `${Math.min(percentage, 100)}%`, backgroundColor: category.color },
-            ]}
-          />
-          <View style={[styles.sliderThumb, { left: `${Math.min(percentage, 100)}%` }]} />
-        </View>
-        <View style={styles.sliderFooter}>
-          <Text style={styles.sliderMin}>$0</Text>
-          <Text style={styles.sliderForecast}>Forecasted: ${category.spent}</Text>
-          <Text style={styles.sliderMax}>${category.allocated + 200}</Text>
-        </View>
-      </View>
-    );
-  };
-
-  const renderSpendingTrend = () => {
-    return (
-      <View style={styles.trendChart}>
-        <View style={styles.trendLine}>
-          {[50, 70, 45, 80, 60, 75, 55].map((height, index) => (
-            <View key={index} style={styles.trendPoint}>
-              <View style={[styles.trendDot, { bottom: height }]} />
-            </View>
-          ))}
-        </View>
-      </View>
-    );
-  };
+  value: number;
+  onChange: (v: number) => void;
+  isDarkMode: boolean;
+  colors: { text: string; textMuted: string };
+}) {
+  const trackRef = useRef<View>(null);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const pct = Math.round(value * 100);
 
   return (
-    <>
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Budget Planner</Text>
-          <Text style={styles.headerSubtitle}>
-            Tokyo Adventure • Mar 15-22, 2024
-          </Text>
+    <View style={sliderStyles.row}>
+      <View style={sliderStyles.header}>
+        <View style={sliderStyles.left}>
+          {icon}
+          <Text style={[sliderStyles.label, { color: colors.text }]}>{label}</Text>
         </View>
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.headerBtn} onPress={handleExport}>
-            <Download size={18} color="#6B7280" />
-            <Text style={styles.headerBtnText}>Export</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.saveChangesBtn} onPress={handleSaveChanges}>
-            <Text style={styles.saveChangesText}>Save Changes</Text>
-          </TouchableOpacity>
-        </View>
+        <Text style={[sliderStyles.pct, { color }]}>{pct}%</Text>
       </View>
-
-      <View style={styles.content}>
-        <View style={styles.statsRow}>
-          <View style={[styles.statCard, styles.totalBudgetCard]}>
-            <Wallet size={20} color="#3B82F6" />
-            <Text style={styles.statLabel}>Total Budget</Text>
-            <Text style={styles.statValue}>${TOTAL_BUDGET.toLocaleString()}</Text>
-            <Text style={styles.statSubtext}>Full Amount</Text>
-          </View>
-          <View style={[styles.statCard, styles.spentCard]}>
-            <TrendingUp size={20} color="#10B981" />
-            <Text style={styles.statLabel}>Spent</Text>
-            <Text style={styles.statValue}>${TOTAL_SPENT.toLocaleString()}</Text>
-            <Text style={styles.statSubtext}>65% of budget</Text>
-          </View>
-          <View style={[styles.statCard, styles.remainingCard]}>
-            <TrendingDown size={20} color="#F59E0B" />
-            <Text style={styles.statLabel}>Remaining</Text>
-            <Text style={styles.statValue}>${REMAINING.toLocaleString()}</Text>
-            <Text style={styles.statSubtext}>35% left</Text>
-          </View>
-          <View style={[styles.statCard, styles.dailyCard]}>
-            <Calendar size={20} color="#8B5CF6" />
-            <Text style={styles.statLabel}>Daily Average</Text>
-            <Text style={styles.statValue}>${DAILY_AVERAGE}</Text>
-            <Text style={styles.statSubtext}>Per day</Text>
-          </View>
-        </View>
-
-        <View style={styles.chartsRow}>
-          <View style={styles.barChartCard}>
-            <View style={styles.chartHeader}>
-              <Text style={styles.chartTitle}>Estimated vs Actual Expenses</Text>
-              <View style={styles.chartLegend}>
-                <View style={styles.chartLegendItem}>
-                  <View style={[styles.chartLegendDot, { backgroundColor: "#3B82F6" }]} />
-                  <Text style={styles.chartLegendText}>Estimated</Text>
-                </View>
-                <View style={styles.chartLegendItem}>
-                  <View style={[styles.chartLegendDot, { backgroundColor: "#10B981" }]} />
-                  <Text style={styles.chartLegendText}>Actual</Text>
-                </View>
-              </View>
-            </View>
-            {renderBarChart()}
-          </View>
-
-          <View style={styles.pieChartCard}>
-            <Text style={styles.chartTitle}>Category Breakdown</Text>
-            {renderPieChart()}
-          </View>
-        </View>
-
-        <View style={styles.allocationsCard}>
-          <View style={styles.allocationsHeader}>
-            <Text style={styles.chartTitle}>Adjust Budget Allocations</Text>
-            <TouchableOpacity style={styles.resetBtn} onPress={handleResetDefaults}>
-              <RotateCcw size={14} color="#3B82F6" />
-              <Text style={styles.resetBtnText}>Reset to defaults</Text>
-            </TouchableOpacity>
-          </View>
-          {BUDGET_CATEGORIES.map(renderSlider)}
-          <View style={styles.totalAllocated}>
-            <Text style={styles.totalLabel}>Total allocated:</Text>
-            <Text style={styles.totalValue}>${TOTAL_BUDGET}</Text>
-            <View style={styles.budgetStatus}>
-              <Text style={styles.budgetStatusText}>Budget Status:</Text>
-              <Text style={styles.onBudgetText}>On Budget</Text>
-            </View>
-          </View>
-        </View>
-
-        <TouchableOpacity 
-          style={styles.premiumFeatureCard}
-          onPress={() => setShowPremiumPrompt(true)}
-          activeOpacity={0.8}
+      <View
+        ref={trackRef}
+        style={[sliderStyles.track, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#E5E7EB' }]}
+        onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}
+      >
+        <View style={[sliderStyles.fill, { width: `${pct}%` as `${number}%`, backgroundColor: color }]} />
+      </View>
+      <View style={sliderStyles.btnRow}>
+        <TouchableOpacity
+          style={[sliderStyles.btn, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF' }]}
+          onPress={() => onChange(Math.max(0.05, value - 0.05))}
         >
-          <View style={styles.premiumFeatureHeader}>
-            <View style={styles.premiumFeatureIconWrap}>
-              <Crown size={18} color="#6B4EFF" />
-            </View>
-            <View style={styles.premiumFeatureInfo}>
-              <Text style={styles.premiumFeatureTitle}>Multi-Trip Budget Comparison</Text>
-              <Text style={styles.premiumFeatureSubtitle}>Compare spending across all your trips</Text>
-            </View>
-            <View style={styles.premiumLockBadge}>
-              <Lock size={12} color="#6B4EFF" />
-              <Text style={styles.premiumLockText}>Premium</Text>
-            </View>
-          </View>
-          <View style={styles.premiumFeaturePreview}>
-            <View style={styles.previewBar}>
-              <View style={[styles.previewBarFill, { width: '75%', backgroundColor: '#3B82F6' }]} />
-              <Text style={styles.previewBarLabel}>Tokyo Trip</Text>
-            </View>
-            <View style={styles.previewBar}>
-              <View style={[styles.previewBarFill, { width: '60%', backgroundColor: '#10B981' }]} />
-              <Text style={styles.previewBarLabel}>Bali Trip</Text>
-            </View>
-            <View style={styles.previewBar}>
-              <View style={[styles.previewBarFill, { width: '85%', backgroundColor: '#F59E0B' }]} />
-              <Text style={styles.previewBarLabel}>Paris Trip</Text>
-            </View>
-          </View>
-          <View style={styles.premiumFeatureCta}>
-            <Text style={styles.premiumFeatureCtaText}>Unlock with Premium →</Text>
-          </View>
+          <Text style={[sliderStyles.btnTxt, { color: colors.text }]}>−</Text>
         </TouchableOpacity>
+        <Text style={[sliderStyles.hint, { color: colors.textMuted }]}>hold to adjust</Text>
+        <TouchableOpacity
+          style={[sliderStyles.btn, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF' }]}
+          onPress={() => onChange(Math.min(0.90, value + 0.05))}
+        >
+          <Text style={[sliderStyles.btnTxt, { color: colors.text }]}>+</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+  void trackWidth; // used via layout event
+}
 
-        <View style={styles.bottomRow}>
-          <View style={styles.trendCard}>
-            <Text style={styles.chartTitle}>Daily Spending Trend</Text>
-            {renderSpendingTrend()}
+const sliderStyles = StyleSheet.create({
+  row: { gap: 8 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  left: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  label: { fontSize: 14, fontWeight: '600' as const },
+  pct: { fontSize: 16, fontWeight: '700' as const },
+  track: { height: 8, borderRadius: 4, overflow: 'hidden' as const },
+  fill: { height: '100%' as const, borderRadius: 4 },
+  btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  btn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  btnTxt: { fontSize: 20, fontWeight: '600' as const, lineHeight: 24 },
+  hint: { fontSize: 11 },
+});
 
+export default function BudgetDashboardScreen() {
+  const router = useRouter();
+  const { tripRequestId, bundleId } = useLocalSearchParams<{ tripRequestId: string; bundleId: string }>();
+  const { colors, isDarkMode } = useAppSettings();
+  const { user } = useAuth();
+
+  const [bundle, setBundle] = useState<TripBundle | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [refinementText, setRefinementText] = useState('');
+  const [weights, setWeights] = useState<Weights>({ accommodation: 0.33, transport: 0.33, activities: 0.34 });
+  const [originalWeights] = useState<Weights>({ accommodation: 0.33, transport: 0.33, activities: 0.34 });
+
+  useEffect(() => {
+    if (!bundleId) { setLoading(false); return; }
+    supabase
+      .from('trip_bundles')
+      .select('*')
+      .eq('id', bundleId)
+      .single()
+      .then(({ data, error }) => {
+        if (!error && data) setBundle(data as TripBundle);
+        setLoading(false);
+      });
+  }, [bundleId]);
+
+  const setWeight = useCallback((key: keyof Weights, raw: number) => {
+    setWeights((prev) => {
+      const updated = { ...prev, [key]: raw };
+      return normalise(updated);
+    });
+  }, []);
+
+  const isDirty =
+    Math.abs(weights.accommodation - originalWeights.accommodation) > 0.02 ||
+    Math.abs(weights.transport - originalWeights.transport) > 0.02 ||
+    Math.abs(weights.activities - originalWeights.activities) > 0.02 ||
+    refinementText.trim().length > 0;
+
+  const handleReoptimize = useCallback(async () => {
+    if (!user || !tripRequestId) {
+      Alert.alert('Error', 'Missing trip data. Please go back and try again.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { data, error } = await supabase
+        .from('rebundle_requests')
+        .insert({
+          trip_request_id: tripRequestId,
+          user_id: user.id,
+          accommodation_weight: weights.accommodation,
+          transport_weight: weights.transport,
+          activities_weight: weights.activities,
+          refinement_text: refinementText.trim() || null,
+          status: 'pending',
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      router.push({
+        pathname: '/(tabs)/(trips)/generating',
+        params: { tripRequestId, rebundleId: data.id },
+      });
+    } catch (err) {
+      console.error('[BudgetDashboard] rebundle error:', err);
+      Alert.alert('Error', 'Could not start re-optimization. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }, [user, tripRequestId, weights, refinementText, router]);
+
+  const cardBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.88)';
+  const cardBorder = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
+
+  const total = bundle?.total_price_eur ?? 0;
+  const transport = bundle?.transport_price_eur ?? 0;
+  const stay = bundle?.stay_price_eur ?? 0;
+  const activitiesCost = bundle
+    ? (bundle.activities ?? []).reduce((s, a) => s + (a.price_eur ?? 0), 0)
+    : 0;
+
+  return (
+    <View style={styles.container}>
+      <LinearGradient
+        colors={isDarkMode ? ['#0E0B14', '#12101C', '#170F26'] : ['#EBE3FF', '#E2D8FC', '#F0EAFF']}
+        style={StyleSheet.absoluteFill}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      />
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.topBar}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <ArrowLeft size={20} color={colors.text} />
+          </TouchableOpacity>
+          <Text style={[styles.topTitle, { color: colors.text }]}>Budget & Re-optimize</Text>
+          <View style={{ width: 44 }} />
+        </View>
+
+        {loading ? (
+          <View style={styles.loadingCenter}>
+            <ActivityIndicator size="large" color="#6B4EFF" />
           </View>
-
-          <View style={styles.insightsCard}>
-            <Text style={styles.chartTitle}>Budget Insights</Text>
-            {INSIGHTS.map((insight, index) => (
-              <View
-                key={index}
-                style={[
-                  styles.insightItem,
-                  { backgroundColor: getInsightBgColor(insight.type) },
-                ]}
-              >
-                {getInsightIcon(insight.type)}
-                <View style={styles.insightContent}>
-                  <Text style={styles.insightTitle}>{insight.title}</Text>
-                  <Text style={styles.insightDesc}>{insight.description}</Text>
+        ) : (
+          <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+            {/* Price breakdown */}
+            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Current bundle cost</Text>
+              <Text style={[styles.totalPrice, { color: '#6B4EFF' }]}>€{total.toLocaleString()}</Text>
+              {bundle?.per_person_eur ? (
+                <Text style={[styles.perPerson, { color: colors.textMuted }]}>
+                  €{bundle.per_person_eur.toLocaleString()} per person
+                </Text>
+              ) : null}
+              <View style={styles.breakdownRow}>
+                <View style={styles.breakdownItem}>
+                  <Plane size={16} color="#6B4EFF" />
+                  <Text style={[styles.breakdownLabel, { color: colors.textMuted }]}>Transport</Text>
+                  <Text style={[styles.breakdownValue, { color: colors.text }]}>€{transport.toLocaleString()}</Text>
+                </View>
+                <View style={styles.breakdownDivider} />
+                <View style={styles.breakdownItem}>
+                  <Hotel size={16} color="#10B981" />
+                  <Text style={[styles.breakdownLabel, { color: colors.textMuted }]}>Stay</Text>
+                  <Text style={[styles.breakdownValue, { color: colors.text }]}>€{stay.toLocaleString()}</Text>
+                </View>
+                <View style={styles.breakdownDivider} />
+                <View style={styles.breakdownItem}>
+                  <Ticket size={16} color="#F59E0B" />
+                  <Text style={[styles.breakdownLabel, { color: colors.textMuted }]}>Activities</Text>
+                  <Text style={[styles.breakdownValue, { color: colors.text }]}>€{activitiesCost.toLocaleString()}</Text>
                 </View>
               </View>
-            ))}
-          </View>
-        </View>
-      </View>
-    </ScrollView>
+            </View>
 
-      <PremiumPrompt
-        visible={showPremiumPrompt}
-        onClose={() => setShowPremiumPrompt(false)}
-        context="budget"
-      />
-    </>
+            {/* Weight sliders */}
+            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder, gap: 20 }]}>
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Adjust priorities</Text>
+              <Text style={[styles.cardSubtitle, { color: colors.textMuted }]}>
+                Move the sliders to tell AI where to focus your budget.
+              </Text>
+              <SliderRow
+                label="Accommodation"
+                icon={<Hotel size={16} color="#10B981" />}
+                color="#10B981"
+                value={weights.accommodation}
+                onChange={(v) => setWeight('accommodation', v)}
+                isDarkMode={isDarkMode}
+                colors={colors}
+              />
+              <SliderRow
+                label="Transport"
+                icon={<Plane size={16} color="#6B4EFF" />}
+                color="#6B4EFF"
+                value={weights.transport}
+                onChange={(v) => setWeight('transport', v)}
+                isDarkMode={isDarkMode}
+                colors={colors}
+              />
+              <SliderRow
+                label="Activities"
+                icon={<Ticket size={16} color="#F59E0B" />}
+                color="#F59E0B"
+                value={weights.activities}
+                onChange={(v) => setWeight('activities', v)}
+                isDarkMode={isDarkMode}
+                colors={colors}
+              />
+            </View>
+
+            {/* Refinement text */}
+            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+              <Text style={[styles.cardTitle, { color: colors.text }]}>What would you like to change?</Text>
+              <TextInput
+                style={[styles.refinementInput, {
+                  backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                  color: colors.text,
+                  borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(107,78,255,0.2)',
+                }]}
+                placeholder="e.g. better hotel, fewer activities, avoid buses, more scenic spots..."
+                placeholderTextColor={colors.textMuted}
+                value={refinementText}
+                onChangeText={setRefinementText}
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
+              />
+            </View>
+
+            {/* Re-optimize button */}
+            <TouchableOpacity
+              style={[styles.reoptimizeBtn, (!isDirty || submitting) && { opacity: 0.5 }]}
+              onPress={() => void handleReoptimize()}
+              disabled={!isDirty || submitting}
+              activeOpacity={0.85}
+            >
+              {submitting ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <>
+                  <RefreshCw size={18} color="#fff" />
+                  <Text style={styles.reoptimizeBtnText}>Re-optimize Trip</Text>
+                </>
+              )}
+            </TouchableOpacity>
+            {!isDirty && (
+              <Text style={[styles.dirtyHint, { color: colors.textMuted }]}>
+                Adjust a slider or add a note to enable re-optimization.
+              </Text>
+            )}
+          </ScrollView>
+        )}
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F8FAFC",
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    padding: 16,
-    paddingBottom: 12,
-    backgroundColor: "#fff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: "700" as const,
-    color: "#1F2937",
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: "#6B7280",
-    marginTop: 2,
-  },
-  headerActions: {
-    flexDirection: "row",
-    gap: 8,
-    flexWrap: "wrap",
-    flexShrink: 1,
-  },
-  headerBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: "#D1D5DB",
-  },
-  headerBtnText: {
-    fontSize: 13,
-    color: "#6B7280",
-  },
-  saveChangesBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 6,
-    backgroundColor: "#10B981",
-  },
-  saveChangesText: {
-    fontSize: 12,
-    color: "#fff",
-    fontWeight: "600" as const,
-  },
-  content: {
-    padding: 16,
-  },
-  statsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 16,
-  },
-  statCard: {
-    flex: 1,
-    minWidth: 140,
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  totalBudgetCard: {},
-  spentCard: {},
-  remainingCard: {},
-  dailyCard: {},
-  statLabel: {
-    fontSize: 12,
-    color: "#6B7280",
-    marginTop: 8,
-  },
-  statValue: {
-    fontSize: 22,
-    fontWeight: "700" as const,
-    color: "#1F2937",
-    marginTop: 4,
-  },
-  statSubtext: {
-    fontSize: 11,
-    color: "#9CA3AF",
-    marginTop: 2,
-  },
-  chartsRow: {
-    flexDirection: "column",
-    gap: 16,
-    marginBottom: 16,
-  },
-  barChartCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  pieChartCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  chartHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  chartTitle: {
-    fontSize: 15,
-    fontWeight: "600" as const,
-    color: "#1F2937",
-  },
-  chartLegend: {
-    flexDirection: "row",
-    gap: 16,
-  },
-  chartLegendItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  chartLegendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  chartLegendText: {
-    fontSize: 12,
-    color: "#6B7280",
-  },
-  barChart: {
-    flexDirection: "row",
-    height: 160,
-  },
-  barChartYAxis: {
-    width: 40,
-    justifyContent: "space-between",
-    paddingBottom: 20,
-  },
-  yAxisLabel: {
-    fontSize: 10,
-    color: "#9CA3AF",
-    textAlign: "right",
-  },
-  barsContainer: {
-    flex: 1,
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "flex-end",
-    paddingBottom: 20,
-  },
-  barGroup: {
-    alignItems: "center",
-  },
-  barWrapper: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 4,
-  },
-  bar: {
-    width: 20,
-    borderRadius: 4,
-  },
-  estimatedBar: {
-    backgroundColor: "#3B82F6",
-  },
-  actualBar: {
-    backgroundColor: "#10B981",
-  },
-  barLabel: {
-    fontSize: 10,
-    color: "#6B7280",
-    marginTop: 8,
-  },
-  pieChartContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 12,
-  },
-  pieChart: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: "#E5E7EB",
-    justifyContent: "center",
-    alignItems: "center",
-    overflow: "hidden" as const,
-  },
-  pieSegment: {
-    position: "absolute" as const,
-    width: "50%",
-    height: "100%",
-    left: "25%",
-    top: 0,
-    transformOrigin: "50% 50%",
-    borderRadius: 0,
-  },
-  pieCenter: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: "#fff",
-  },
-  pieLegend: {
-    flex: 1,
-    marginLeft: 20,
-  },
-  legendItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  legendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    marginRight: 8,
-  },
-  legendText: {
-    flex: 1,
-    fontSize: 12,
-    color: "#6B7280",
-  },
-  legendPercent: {
-    fontSize: 12,
-    color: "#1F2937",
-    fontWeight: "500" as const,
-  },
-  allocationsCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    marginBottom: 16,
-  },
-  allocationsHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  resetBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  resetBtnText: {
-    fontSize: 12,
-    color: "#3B82F6",
-  },
-  sliderItem: {
-    marginBottom: 20,
-  },
-  sliderHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  sliderIconName: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  sliderName: {
-    fontSize: 13,
-    color: "#1F2937",
-    fontWeight: "500" as const,
-  },
-  sliderAmount: {
-    fontSize: 14,
-    color: "#1F2937",
-    fontWeight: "600" as const,
-  },
-  sliderTrack: {
-    height: 8,
-    backgroundColor: "#E5E7EB",
-    borderRadius: 4,
-    position: "relative",
-  },
-  sliderFill: {
-    height: "100%",
-    borderRadius: 4,
-  },
-  sliderThumb: {
-    position: "absolute",
-    top: -4,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: "#fff",
-    borderWidth: 2,
-    borderColor: "#3B82F6",
-    marginLeft: -8,
-  },
-  sliderFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 6,
-  },
-  sliderMin: {
-    fontSize: 10,
-    color: "#9CA3AF",
-  },
-  sliderForecast: {
-    fontSize: 10,
-    color: "#6B7280",
-  },
-  sliderMax: {
-    fontSize: 10,
-    color: "#9CA3AF",
-  },
-  totalAllocated: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: "#E5E7EB",
-    gap: 8,
-  },
-  totalLabel: {
-    fontSize: 14,
-    color: "#6B7280",
-  },
-  totalValue: {
-    fontSize: 20,
-    fontWeight: "700" as const,
-    color: "#1F2937",
-    flex: 1,
-  },
-  budgetStatus: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  budgetStatusText: {
-    fontSize: 12,
-    color: "#6B7280",
-  },
-  onBudgetText: {
-    fontSize: 12,
-    color: "#10B981",
-    fontWeight: "600" as const,
-  },
-  bottomRow: {
-    flexDirection: "column",
-    gap: 16,
-  },
-  trendCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  trendChart: {
-    height: 100,
-    marginTop: 16,
-    justifyContent: "flex-end",
-  },
-  trendLine: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "flex-end",
-    height: 80,
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E7EB",
-  },
-  trendPoint: {
-    alignItems: "center",
-    height: "100%",
-    position: "relative",
-  },
-  trendDot: {
-    position: "absolute",
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#3B82F6",
-  },
-
-  insightsCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  insightItem: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-    padding: 12,
-    borderRadius: 8,
-    marginTop: 12,
-  },
-  insightContent: {
-    flex: 1,
-  },
-  insightTitle: {
-    fontSize: 13,
-    fontWeight: "600" as const,
-    color: "#1F2937",
-  },
-  insightDesc: {
-    fontSize: 12,
-    color: "#6B7280",
-    marginTop: 2,
-  },
-  premiumFeatureCard: {
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: "#E9D5FF",
-    shadowColor: "#6B4EFF",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  premiumFeatureHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 16,
-  },
-  premiumFeatureIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: "#F5F3FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  premiumFeatureInfo: {
-    flex: 1,
-  },
-  premiumFeatureTitle: {
-    fontSize: 15,
-    fontWeight: "600" as const,
-    color: "#1F2937",
-  },
-  premiumFeatureSubtitle: {
-    fontSize: 12,
-    color: "#6B7280",
-    marginTop: 2,
-  },
-  premiumLockBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    backgroundColor: "#F5F3FF",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  premiumLockText: {
-    fontSize: 11,
-    fontWeight: "600" as const,
-    color: "#6B4EFF",
-  },
-  premiumFeaturePreview: {
-    backgroundColor: "#F9FAFB",
-    borderRadius: 8,
-    padding: 12,
-    gap: 8,
-    opacity: 0.7,
-  },
-  previewBar: {
-    height: 24,
-    backgroundColor: "#E5E7EB",
-    borderRadius: 4,
-    overflow: "hidden",
-    position: "relative",
-    justifyContent: "center",
-  },
-  previewBarFill: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    bottom: 0,
-    borderRadius: 4,
-    opacity: 0.3,
-  },
-  previewBarLabel: {
-    fontSize: 11,
-    color: "#6B7280",
-    marginLeft: 8,
-  },
-  premiumFeatureCta: {
-    alignItems: "center",
-    marginTop: 12,
-  },
-  premiumFeatureCtaText: {
-    fontSize: 13,
-    fontWeight: "600" as const,
-    color: "#6B4EFF",
-  },
+  container: { flex: 1 },
+  safeArea: { flex: 1 },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  backBtn: {
+    width: 44, height: 44, borderRadius: 22,
+    alignItems: 'center', justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+  },
+  topTitle: { fontSize: 17, fontWeight: '700' as const },
+  loadingCenter: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  scroll: { paddingHorizontal: 20, paddingBottom: 60, gap: 14 },
+  card: { borderRadius: 18, padding: 18, borderWidth: 1, gap: 10 },
+  cardTitle: { fontSize: 15, fontWeight: '700' as const },
+  cardSubtitle: { fontSize: 13, marginTop: -4 },
+  totalPrice: { fontSize: 36, fontWeight: '800' as const, letterSpacing: -1 },
+  perPerson: { fontSize: 13, marginTop: -4 },
+  breakdownRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  breakdownItem: { flex: 1, alignItems: 'center', gap: 4 },
+  breakdownDivider: { width: 1, height: 40, backgroundColor: 'rgba(107,78,255,0.1)' },
+  breakdownLabel: { fontSize: 11 },
+  breakdownValue: { fontSize: 14, fontWeight: '700' as const },
+  refinementInput: {
+    borderRadius: 12, borderWidth: 1,
+    paddingHorizontal: 14, paddingVertical: 12,
+    fontSize: 15, minHeight: 90,
+  },
+  reoptimizeBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 10, backgroundColor: '#6B4EFF',
+    borderRadius: 16, paddingVertical: 18, marginTop: 4,
+    shadowColor: '#6B4EFF', shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3, shadowRadius: 14, elevation: 6,
+  },
+  reoptimizeBtnText: { fontSize: 16, fontWeight: '700' as const, color: '#fff' },
+  dirtyHint: { fontSize: 12, textAlign: 'center' as const, marginTop: -4 },
 });
