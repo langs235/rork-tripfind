@@ -8,11 +8,12 @@ import {
   Alert,
   ActivityIndicator,
   TextInput,
+  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft, Plane } from 'lucide-react-native';
+import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft, Plane, Users } from 'lucide-react-native';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
@@ -99,6 +100,10 @@ export default function TripFiltersScreen() {
   const [userOriginName, setUserOriginName] = useState<string | null>(null);
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [passengerCount, setPassengerCount] = useState(1);
+  const [additionalContext, setAdditionalContext] = useState('');
+  const [customBudgetInput, setCustomBudgetInput] = useState('');
+  const [showLimitModal, setShowLimitModal] = useState(false);
 
   // Load saved airport or auto-detect on mount (skip if pre-filled via param)
   useEffect(() => {
@@ -173,6 +178,22 @@ export default function TripFiltersScreen() {
 
   const today = new Date();
 
+  const applyDatePreset = useCallback((days: number) => {
+    const start = new Date();
+    start.setDate(start.getDate() + 1);
+    const end = new Date(start);
+    end.setDate(end.getDate() + days - 1);
+    setStartDate(start);
+    setEndDate(end);
+  }, []);
+
+  const DATE_PRESETS = [
+    { label: '3 Days', days: 3 },
+    { label: '5 Days', days: 5 },
+    { label: '1 Week', days: 7 },
+    { label: '2 Weeks', days: 14 },
+  ];
+
   const formatDate = (d: Date | null) =>
     d ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Select';
 
@@ -188,14 +209,7 @@ export default function TripFiltersScreen() {
       return;
     }
     if (!canGenerate) {
-      Alert.alert(
-        'Generation limit reached',
-        `You've used all ${generationLimit} trip generation${generationLimit !== 1 ? 's' : ''} for this month. Upgrade your plan to unlock more.`,
-        [
-          { text: 'Maybe Later', style: 'cancel' },
-          { text: 'See Plans', onPress: () => router.push('/(tabs)/(trips)/premium') },
-        ]
-      );
+      setShowLimitModal(true);
       return;
     }
 
@@ -221,6 +235,8 @@ export default function TripFiltersScreen() {
           departure_airport: departureAirport.trim() || null,
           created_from: (source as 'image' | 'tiktok') ?? 'image',
           status: 'pending_inventory',
+          passenger_count: passengerCount,
+          additional_context: additionalContext.trim() || null,
           // User origin (GPS) for door-to-door route planning
           user_origin_lat: userOriginLat,
           user_origin_lng: userOriginLng,
@@ -253,7 +269,13 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerate, generationLimit, incrementGenerations]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerate, generationLimit, incrementGenerations, passengerCount, additionalContext]);
+
+  const nextResetDate = (() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + 1, 1);
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  })();
 
   const cardBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.88)';
   const cardBorder = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
@@ -287,11 +309,48 @@ export default function TripFiltersScreen() {
             </Text>
           </View>
 
+          {/* Passengers */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <Users size={18} color="#6B4EFF" />
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Passengers</Text>
+            </View>
+            <View style={styles.stepperRow}>
+              <TouchableOpacity
+                style={[styles.stepperBtn, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF' }]}
+                onPress={() => setPassengerCount(Math.max(1, passengerCount - 1))}
+              >
+                <Text style={[styles.stepperBtnText, { color: colors.text }]}>−</Text>
+              </TouchableOpacity>
+              <Text style={[styles.stepperValue, { color: colors.text }]}>{passengerCount}</Text>
+              <TouchableOpacity
+                style={[styles.stepperBtn, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF' }]}
+                onPress={() => setPassengerCount(Math.min(10, passengerCount + 1))}
+              >
+                <Text style={[styles.stepperBtnText, { color: colors.text }]}>+</Text>
+              </TouchableOpacity>
+              <Text style={[styles.stepperLabel, { color: colors.textMuted }]}>
+                {passengerCount === 1 ? 'person' : 'people'}
+              </Text>
+            </View>
+          </View>
+
           {/* Dates */}
           <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
             <View style={styles.cardHeader}>
               <Calendar size={18} color="#6B4EFF" />
               <Text style={[styles.cardTitle, { color: colors.text }]}>When are you going?</Text>
+            </View>
+            <View style={styles.chipRow}>
+              {DATE_PRESETS.map((p) => (
+                <TouchableOpacity
+                  key={p.label}
+                  style={[styles.chip, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF', borderColor: 'transparent' }]}
+                  onPress={() => applyDatePreset(p.days)}
+                >
+                  <Text style={[styles.chipText, { color: isDarkMode ? 'rgba(255,255,255,0.7)' : '#5B47B0' }]}>{p.label}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
             <View style={styles.dateRow}>
               <TouchableOpacity
@@ -363,13 +422,32 @@ export default function TripFiltersScreen() {
                       borderColor: budget === opt.value ? '#6B4EFF' : 'transparent',
                     },
                   ]}
-                  onPress={() => setBudget(opt.value)}
+                  onPress={() => { setBudget(opt.value); setCustomBudgetInput(''); }}
                 >
                   <Text style={[styles.chipText, { color: budget === opt.value ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.7)' : '#5B47B0') }]}>
                     {opt.label}
                   </Text>
                 </TouchableOpacity>
               ))}
+            </View>
+            <View style={styles.customBudgetRow}>
+              <Text style={[styles.customBudgetLabel, { color: colors.textMuted }]}>or enter amount  €</Text>
+              <TextInput
+                style={[styles.customBudgetInput, {
+                  backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                  color: colors.text,
+                  borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(107,78,255,0.2)',
+                }]}
+                placeholder="e.g. 3200"
+                placeholderTextColor={colors.textMuted}
+                value={customBudgetInput}
+                onChangeText={(v) => {
+                  setCustomBudgetInput(v);
+                  const n = parseInt(v, 10);
+                  if (!isNaN(n) && n > 0) setBudget(n);
+                }}
+                keyboardType="numeric"
+              />
             </View>
           </View>
 
@@ -432,6 +510,28 @@ export default function TripFiltersScreen() {
                 </TouchableOpacity>
               ))}
             </View>
+          </View>
+
+          {/* Additional context */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardIcon}>💬</Text>
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Any additional preferences?</Text>
+            </View>
+            <TextInput
+              style={[styles.contextInput, {
+                backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                color: colors.text,
+                borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(107,78,255,0.2)',
+              }]}
+              placeholder="e.g. halal food, central stay, no nightlife, scenic views..."
+              placeholderTextColor={colors.textMuted}
+              value={additionalContext}
+              onChangeText={setAdditionalContext}
+              multiline
+              numberOfLines={3}
+              textAlignVertical="top"
+            />
           </View>
 
           {/* Activities toggle */}
@@ -508,6 +608,36 @@ export default function TripFiltersScreen() {
         colors={colors}
         isDarkMode={isDarkMode}
       />
+
+      {/* Generation limit modal */}
+      <Modal
+        visible={showLimitModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowLimitModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalSheet, { backgroundColor: isDarkMode ? '#1A1530' : '#fff' }]}>
+            <Text style={styles.modalEmoji}>🚀</Text>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Monthly limit reached</Text>
+            <Text style={[styles.modalBody, { color: colors.textMuted }]}>
+              You've used all {generationLimit} trip generation{generationLimit !== 1 ? 's' : ''} for this month.{'\n'}Resets on {nextResetDate}.
+            </Text>
+            <TouchableOpacity
+              style={styles.modalUpgradeBtn}
+              onPress={() => { setShowLimitModal(false); router.push('/subscription'); }}
+            >
+              <Text style={styles.modalUpgradeBtnText}>Upgrade plan</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.modalDismissBtn}
+              onPress={() => setShowLimitModal(false)}
+            >
+              <Text style={[styles.modalDismissBtnText, { color: colors.textMuted }]}>Maybe later</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -615,4 +745,38 @@ const styles = StyleSheet.create({
   },
   submitText: { fontSize: 16, fontWeight: '700' as const, color: '#fff' },
   generationCounter: { fontSize: 12, textAlign: 'center' as const, marginBottom: 4, marginTop: 8 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stepperBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  stepperBtnText: { fontSize: 22, fontWeight: '600' as const, lineHeight: 28 },
+  stepperValue: { fontSize: 22, fontWeight: '700' as const, minWidth: 32, textAlign: 'center' as const },
+  stepperLabel: { fontSize: 14 },
+  customBudgetRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  customBudgetLabel: { fontSize: 13 },
+  customBudgetInput: {
+    flex: 1, borderRadius: 10, borderWidth: 1,
+    paddingHorizontal: 12, paddingVertical: 8, fontSize: 15,
+  },
+  contextInput: {
+    borderRadius: 12, borderWidth: 1,
+    paddingHorizontal: 14, paddingVertical: 12,
+    fontSize: 15, minHeight: 80,
+  },
+  modalOverlay: {
+    flex: 1, justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
+  modalSheet: {
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    padding: 32, alignItems: 'center', gap: 12,
+  },
+  modalEmoji: { fontSize: 40 },
+  modalTitle: { fontSize: 20, fontWeight: '700' as const, textAlign: 'center' as const },
+  modalBody: { fontSize: 14, textAlign: 'center' as const, lineHeight: 20 },
+  modalUpgradeBtn: {
+    backgroundColor: '#6B4EFF', borderRadius: 14,
+    paddingHorizontal: 40, paddingVertical: 16, marginTop: 8, width: '100%', alignItems: 'center',
+  },
+  modalUpgradeBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' as const },
+  modalDismissBtn: { paddingVertical: 10 },
+  modalDismissBtnText: { fontSize: 14 },
 });

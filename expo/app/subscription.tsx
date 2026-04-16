@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { X, Check, Sparkles, Zap, Crown, ChevronRight, Shield, Star } from "lucide-react-native";
+import { X, Check, Sparkles, Zap, Crown, Shield, Star } from "lucide-react-native";
 import { useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { PlanType, PLANS } from "@/contexts/SubscriptionContext";
@@ -43,10 +43,6 @@ export default function SubscriptionScreen() {
         params: { plan: selectedPlan },
       });
     }
-  };
-
-  const handleCompare = () => {
-    router.push("/plan-comparison");
   };
 
   return (
@@ -152,10 +148,6 @@ export default function SubscriptionScreen() {
           })}
         </View>
 
-        <TouchableOpacity style={styles.compareButton} onPress={handleCompare}>
-          <Text style={styles.compareButtonText}>Compare all features</Text>
-          <ChevronRight size={16} color="#6B4EFF" />
-        </TouchableOpacity>
       </ScrollView>
 
       <View style={styles.footer}>

@@ -73,7 +73,7 @@ export const PLANS: PlanInfo[] = [
   {
     id: 'free',
     name: 'Free',
-    price: '$0',
+    price: '€0',
     priceValue: 0,
     period: 'forever',
     monthlyGenerations: 3,
@@ -88,7 +88,7 @@ export const PLANS: PlanInfo[] = [
   {
     id: 'starter',
     name: 'Starter',
-    price: '$1.99',
+    price: '€1.99',
     priceValue: 1.99,
     period: '/month',
     monthlyGenerations: 8,
@@ -103,7 +103,7 @@ export const PLANS: PlanInfo[] = [
   {
     id: 'plus',
     name: 'Plus',
-    price: '$4.99',
+    price: '€4.99',
     priceValue: 4.99,
     period: '/month',
     monthlyGenerations: 23,
@@ -119,7 +119,7 @@ export const PLANS: PlanInfo[] = [
   {
     id: 'premium',
     name: 'Premium',
-    price: '$7.99',
+    price: '€7.99',
     priceValue: 7.99,
     period: '/month',
     monthlyGenerations: 53,
@@ -135,7 +135,7 @@ export const PLANS: PlanInfo[] = [
   {
     id: 'ultimate',
     name: 'Ultimate',
-    price: '$9.99',
+    price: '€9.99',
     priceValue: 9.99,
     period: '/month',
     monthlyGenerations: 103,
