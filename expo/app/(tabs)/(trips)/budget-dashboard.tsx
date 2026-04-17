@@ -167,6 +167,9 @@ export default function BudgetDashboardScreen() {
 
       if (error) throw error;
 
+      // Trigger Edge Function immediately (fire-and-forget)
+      void supabase.functions.invoke('process-rebundle', { body: { rebundleId: data.id } });
+
       router.push({
         pathname: '/(tabs)/(trips)/generating',
         params: { tripRequestId, rebundleId: data.id },

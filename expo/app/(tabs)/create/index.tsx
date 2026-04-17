@@ -133,6 +133,9 @@ export default function CreateScreen() {
 
       if (insertError) throw insertError;
 
+      // Trigger Edge Function immediately (fire-and-forget); n8n is the 1-min fallback
+      void supabase.functions.invoke('process-location', { body: { mediaId: mediaRow.id } });
+
       // Navigate to detecting screen
       router.push({
         pathname: '/(tabs)/(trips)/detecting',
@@ -180,6 +183,9 @@ export default function CreateScreen() {
         .single();
 
       if (insertError) throw insertError;
+
+      // Trigger Edge Function immediately (fire-and-forget); n8n is the 1-min fallback
+      void supabase.functions.invoke('process-location', { body: { mediaId: mediaRow.id } });
 
       router.push({
         pathname: '/(tabs)/(trips)/detecting',

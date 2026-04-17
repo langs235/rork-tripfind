@@ -256,6 +256,9 @@ export default function TripFiltersScreen() {
 
       if (error) throw error;
 
+      // Trigger Edge Function immediately (fire-and-forget); n8n is the 1-min fallback
+      void supabase.functions.invoke('process-trip', { body: { tripRequestId: tripRequest.id } });
+
       // Track generation usage
       await incrementGenerations();
 
