@@ -2,13 +2,18 @@ import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Switch, ActivityI
 import { useRouter } from "expo-router";
 import { Stack } from "expo-router";
 import { ArrowLeft, Eye, FileText, MessageSquare, Compass, Database, UserX, ChevronDown, AlertCircle, X, Check, Shield, Sparkles } from "lucide-react-native";
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
+import { supabase } from "@/lib/supabase";
 
 const savePrivacySettings = async (settings: Record<string, unknown>) => {
-  console.log('[PrivacySecurity] Saving privacy settings...', settings);
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Not authenticated');
+  const { error } = await supabase
+    .from('user_privacy_settings')
+    .upsert({ user_id: user.id, ...settings, updated_at: new Date().toISOString() });
+  if (error) throw error;
   return { success: true };
 };
 
@@ -40,6 +45,31 @@ export default function PrivacySecurityScreen() {
   const [personalizedRecommendations, setPersonalizedRecommendations] = useState(true);
   const [aiPersonalization, setAiPersonalization] = useState(true);
   const [behavioralTracking, setBehavioralTracking] = useState(true);
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (!user) return;
+      supabase.from('user_privacy_settings').select('*').eq('user_id', user.id).single().then(({ data }) => {
+        if (!data) return;
+        setPublicProfile(data.public_profile);
+        setShowTravelStats(data.show_travel_stats);
+        setShowEmailAddress(data.show_email_address);
+        setPrivateAccount(data.private_account);
+        setHideLikeCount(data.hide_like_count);
+        setShowActivityStatus(data.show_activity_status);
+        setShareLocationInPosts(data.share_location_in_posts);
+        setShowInDiscover(data.show_in_discover);
+        setShareTravelPreferences(data.share_travel_preferences);
+        setShowInSearchResults(data.show_in_search_results);
+        setPersonalizedAds(data.personalized_ads);
+        setAnalyticsInsights(data.analytics_insights);
+        setLocationServices(data.location_services);
+        setPersonalizedRecommendations(data.personalized_recommendations);
+        setAiPersonalization(data.ai_personalization);
+        setBehavioralTracking(data.behavioral_tracking);
+      });
+    });
+  }, []);
 
   const [hasChanges, setHasChanges] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -87,31 +117,28 @@ export default function PrivacySecurityScreen() {
 
   const handleSaveSettings = useCallback(() => {
     const settings = {
-      publicProfile,
-      showTravelStats,
-      showEmailAddress,
-      privateAccount,
-      hideLikeCount,
-      showActivityStatus,
-      shareLocationInPosts,
-      whoCanMessage,
-      whoCanComment,
-      whoCanTagYou,
-      showInDiscover,
-      shareTravelPreferences,
-      showInSearchResults,
-      personalizedAds,
-      analyticsInsights,
-      locationServices,
-      personalizedRecommendations,
-      aiPersonalization,
-      behavioralTracking,
+      public_profile: publicProfile,
+      show_travel_stats: showTravelStats,
+      show_email_address: showEmailAddress,
+      private_account: privateAccount,
+      hide_like_count: hideLikeCount,
+      show_activity_status: showActivityStatus,
+      share_location_in_posts: shareLocationInPosts,
+      show_in_discover: showInDiscover,
+      share_travel_preferences: shareTravelPreferences,
+      show_in_search_results: showInSearchResults,
+      personalized_ads: personalizedAds,
+      analytics_insights: analyticsInsights,
+      location_services: locationServices,
+      personalized_recommendations: personalizedRecommendations,
+      ai_personalization: aiPersonalization,
+      behavioral_tracking: behavioralTracking,
     };
     saveMutation.mutate(settings);
   }, [
     publicProfile, showTravelStats, showEmailAddress, privateAccount,
-    hideLikeCount, showActivityStatus, shareLocationInPosts, whoCanMessage,
-    whoCanComment, whoCanTagYou, showInDiscover, shareTravelPreferences,
+    hideLikeCount, showActivityStatus, shareLocationInPosts,
+    showInDiscover, shareTravelPreferences,
     showInSearchResults, personalizedAds, analyticsInsights, locationServices,
     personalizedRecommendations, aiPersonalization, behavioralTracking, saveMutation
   ]);
