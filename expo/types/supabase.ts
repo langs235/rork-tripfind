@@ -42,6 +42,23 @@ export interface MediaInput {
   created_at: string;
 }
 
+export interface Destination {
+  city: string;
+  country?: string;
+  nights: number;
+  arrival_date?: string;
+}
+
+export interface UserProfile {
+  user_id: string;
+  /** Walking tolerance — used to filter walking-heavy itineraries */
+  mobility: 'walker' | 'standard' | 'limited';
+  /** false → orchestrator rejects red-eye / overnight flights */
+  overnight_ok: boolean;
+  travel_bio: string | null;
+  updated_at: string;
+}
+
 export interface TripRequest {
   id: string;
   user_id: string;
@@ -62,6 +79,13 @@ export interface TripRequest {
   filter_budget_eur: number | null;
   filter_vibe: string | null;
   filter_pace: 'chill' | 'balanced' | 'packed' | null;
+  /** Phase A: hard ceiling on total travel time the user tolerates */
+  filter_max_travel_hours: number | null;
+  filter_flight_preference: 'direct_only' | 'any' | 'avoid' | null;
+  filter_avoid_early_flights: boolean;
+  is_multi_city: boolean;
+  /** Ordered list of destinations for multi-city trips */
+  destinations: Destination[] | null;
   created_from: 'image' | 'tiktok' | null;
   status: 'pending_inventory' | 'processing_inventory' | 'completed' | 'failed';
   departure_airport: string | null;
@@ -184,6 +208,9 @@ export interface TripBundle {
   user_origin_lat: number | null;
   user_origin_lng: number | null;
   user_origin_name: string | null;
+  /** Phase A: orchestrator emits an unavailable bundle when no viable option fits */
+  is_unavailable: boolean;
+  unavailable_reason: string | null;
   created_at: string;
 }
 

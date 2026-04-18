@@ -170,8 +170,10 @@ export default function TravelStyleScreen() {
             <View style={styles.progressDot} />
             <View style={styles.progressDot} />
             <View style={styles.progressDot} />
+            <View style={styles.progressDot} />
+            <View style={styles.progressDot} />
           </View>
-          <Text style={styles.progressLabel}>Step 1 of 4</Text>
+          <Text style={styles.progressLabel}>Step 1 of 6</Text>
         </View>
 
         <ScrollView 

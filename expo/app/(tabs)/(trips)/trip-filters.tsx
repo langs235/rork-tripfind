@@ -13,7 +13,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft, Plane, Users } from 'lucide-react-native';
+import { MapPin, Calendar, DollarSign, Zap, ChevronRight, ArrowLeft, Plane, Users, Clock, Route, Moon, Plus, X as CloseIcon } from 'lucide-react-native';
+import type { Destination } from '@/types/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
@@ -27,6 +28,15 @@ const AIRPORT_KEY = 'tripfind_departure_airport';
 
 type Vibe = 'adventure' | 'relaxation' | 'culture' | 'nightlife' | 'food' | 'nature' | 'romance' | 'family';
 type Pace = 'chill' | 'balanced' | 'packed';
+type FlightPreference = 'direct_only' | 'any' | 'avoid';
+
+const FLIGHT_PREFERENCES: { id: FlightPreference; label: string; desc: string }[] = [
+  { id: 'direct_only', label: 'Direct only', desc: 'Non-stop flights' },
+  { id: 'any', label: 'Any', desc: 'Include connections' },
+  { id: 'avoid', label: 'Avoid flying', desc: 'Prefer train / bus' },
+];
+
+const MAX_TRAVEL_HOURS_PRESETS = [4, 8, 12, 24];
 
 const VIBE_OPTIONS: { id: Vibe; label: string; emoji: string }[] = [
   { id: 'adventure', label: 'Adventure', emoji: '🏔️' },
@@ -104,6 +114,14 @@ export default function TripFiltersScreen() {
   const [additionalContext, setAdditionalContext] = useState('');
   const [customBudgetInput, setCustomBudgetInput] = useState('');
   const [showLimitModal, setShowLimitModal] = useState(false);
+  // Phase A: richer intent inputs
+  const [maxTravelHours, setMaxTravelHours] = useState<number | null>(null);
+  const [flightPreference, setFlightPreference] = useState<FlightPreference>('any');
+  const [avoidEarlyFlights, setAvoidEarlyFlights] = useState(false);
+  const [isMultiCity, setIsMultiCity] = useState(false);
+  const [destinations, setDestinations] = useState<Destination[]>([]);
+  const [newCityInput, setNewCityInput] = useState('');
+  const [newNightsInput, setNewNightsInput] = useState('3');
 
   // Load saved airport or auto-detect on mount (skip if pre-filled via param)
   useEffect(() => {
@@ -237,6 +255,12 @@ export default function TripFiltersScreen() {
           status: 'pending_inventory',
           passenger_count: passengerCount,
           additional_context: additionalContext.trim() || null,
+          // Phase A: richer intent inputs
+          filter_max_travel_hours: maxTravelHours,
+          filter_flight_preference: flightPreference,
+          filter_avoid_early_flights: avoidEarlyFlights,
+          is_multi_city: isMultiCity,
+          destinations: isMultiCity && destinations.length > 0 ? destinations : null,
           // User origin (GPS) for door-to-door route planning
           user_origin_lat: userOriginLat,
           user_origin_lng: userOriginLng,
@@ -280,7 +304,7 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerate, generationLimit, incrementGenerations, passengerCount, additionalContext]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerate, generationLimit, incrementGenerations, passengerCount, additionalContext, maxTravelHours, flightPreference, avoidEarlyFlights, isMultiCity, destinations]);
 
   const nextResetDate = (() => {
     const d = new Date();
@@ -414,6 +438,181 @@ export default function TripFiltersScreen() {
               autoCapitalize="words"
               autoCorrect={false}
             />
+          </View>
+
+          {/* Flight preference */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <Route size={18} color="#6B4EFF" />
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Flight preference</Text>
+            </View>
+            <View style={styles.chipRow}>
+              {FLIGHT_PREFERENCES.map((opt) => (
+                <TouchableOpacity
+                  key={opt.id}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: flightPreference === opt.id ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF'),
+                      borderColor: flightPreference === opt.id ? '#6B4EFF' : 'transparent',
+                    },
+                  ]}
+                  onPress={() => setFlightPreference(opt.id)}
+                >
+                  <Text style={[styles.chipText, { color: flightPreference === opt.id ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.7)' : '#5B47B0') }]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <Text style={[styles.helpText, { color: colors.textMuted }]}>
+              {FLIGHT_PREFERENCES.find((o) => o.id === flightPreference)?.desc}
+            </Text>
+          </View>
+
+          {/* Max travel hours */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <View style={styles.cardHeader}>
+              <Clock size={18} color="#6B4EFF" />
+              <Text style={[styles.cardTitle, { color: colors.text }]}>Max travel time door-to-door</Text>
+            </View>
+            <View style={styles.chipRow}>
+              <TouchableOpacity
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: maxTravelHours === null ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF'),
+                    borderColor: maxTravelHours === null ? '#6B4EFF' : 'transparent',
+                  },
+                ]}
+                onPress={() => setMaxTravelHours(null)}
+              >
+                <Text style={[styles.chipText, { color: maxTravelHours === null ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.7)' : '#5B47B0') }]}>
+                  No limit
+                </Text>
+              </TouchableOpacity>
+              {MAX_TRAVEL_HOURS_PRESETS.map((h) => (
+                <TouchableOpacity
+                  key={h}
+                  style={[
+                    styles.chip,
+                    {
+                      backgroundColor: maxTravelHours === h ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF'),
+                      borderColor: maxTravelHours === h ? '#6B4EFF' : 'transparent',
+                    },
+                  ]}
+                  onPress={() => setMaxTravelHours(h)}
+                >
+                  <Text style={[styles.chipText, { color: maxTravelHours === h ? '#fff' : (isDarkMode ? 'rgba(255,255,255,0.7)' : '#5B47B0') }]}>
+                    ≤ {h}h
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {/* Avoid early flights */}
+          <TouchableOpacity
+            style={[styles.toggleRow, { backgroundColor: cardBg, borderColor: cardBorder }]}
+            onPress={() => setAvoidEarlyFlights(!avoidEarlyFlights)}
+            activeOpacity={0.75}
+          >
+            <View style={styles.toggleLeft}>
+              <Moon size={18} color="#6B4EFF" />
+              <View>
+                <Text style={[styles.toggleLabel, { color: colors.text }]}>Avoid early-morning flights</Text>
+                <Text style={[styles.toggleDesc, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#8C829E' }]}>
+                  No departures before 07:00
+                </Text>
+              </View>
+            </View>
+            <View style={[styles.toggle, { backgroundColor: avoidEarlyFlights ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.15)' : '#D4D0E8') }]}>
+              <View style={[styles.toggleThumb, { transform: [{ translateX: avoidEarlyFlights ? 20 : 2 }] }]} />
+            </View>
+          </TouchableOpacity>
+
+          {/* Multi-city */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
+            <TouchableOpacity
+              style={styles.multiCityHeader}
+              onPress={() => setIsMultiCity(!isMultiCity)}
+              activeOpacity={0.75}
+            >
+              <View style={styles.toggleLeft}>
+                <MapPin size={18} color="#6B4EFF" />
+                <View>
+                  <Text style={[styles.toggleLabel, { color: colors.text }]}>Multi-city trip</Text>
+                  <Text style={[styles.toggleDesc, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#8C829E' }]}>
+                    Visit multiple cities on one trip
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.toggle, { backgroundColor: isMultiCity ? '#6B4EFF' : (isDarkMode ? 'rgba(255,255,255,0.15)' : '#D4D0E8') }]}>
+                <View style={[styles.toggleThumb, { transform: [{ translateX: isMultiCity ? 20 : 2 }] }]} />
+              </View>
+            </TouchableOpacity>
+
+            {isMultiCity && (
+              <>
+                {destinations.length > 0 && (
+                  <View style={styles.destinationsList}>
+                    {destinations.map((d, idx) => (
+                      <View
+                        key={`${d.city}-${idx}`}
+                        style={[styles.destRow, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F5F3FF' }]}
+                      >
+                        <Text style={[styles.destCity, { color: colors.text }]}>{d.city}</Text>
+                        <Text style={[styles.destNights, { color: colors.textMuted }]}>{d.nights} night{d.nights !== 1 ? 's' : ''}</Text>
+                        <TouchableOpacity
+                          onPress={() => setDestinations(destinations.filter((_, i) => i !== idx))}
+                          style={styles.destRemove}
+                        >
+                          <CloseIcon size={16} color={colors.textMuted} />
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                <View style={styles.addDestRow}>
+                  <TextInput
+                    style={[styles.addDestCity, {
+                      backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                      color: colors.text,
+                      borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(107,78,255,0.2)',
+                    }]}
+                    placeholder="Add city"
+                    placeholderTextColor={colors.textMuted}
+                    value={newCityInput}
+                    onChangeText={setNewCityInput}
+                  />
+                  <TextInput
+                    style={[styles.addDestNights, {
+                      backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF',
+                      color: colors.text,
+                      borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(107,78,255,0.2)',
+                    }]}
+                    placeholder="3"
+                    placeholderTextColor={colors.textMuted}
+                    value={newNightsInput}
+                    onChangeText={setNewNightsInput}
+                    keyboardType="numeric"
+                  />
+                  <TouchableOpacity
+                    style={styles.addDestBtn}
+                    onPress={() => {
+                      const city = newCityInput.trim();
+                      const nights = parseInt(newNightsInput, 10);
+                      if (!city || isNaN(nights) || nights < 1) return;
+                      setDestinations([...destinations, { city, nights }]);
+                      setNewCityInput('');
+                      setNewNightsInput('3');
+                    }}
+                  >
+                    <Plus size={18} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
           </View>
 
           {/* Budget */}
@@ -790,4 +989,48 @@ const styles = StyleSheet.create({
   modalUpgradeBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' as const },
   modalDismissBtn: { paddingVertical: 10 },
   modalDismissBtnText: { fontSize: 14 },
+  helpText: { fontSize: 12, marginTop: 4 },
+  multiCityHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  destinationsList: { gap: 8, marginTop: 4 },
+  destRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  destCity: { flex: 1, fontSize: 14, fontWeight: '600' as const },
+  destNights: { fontSize: 13 },
+  destRemove: { padding: 4 },
+  addDestRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  addDestCity: {
+    flex: 1,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+  addDestNights: {
+    width: 56,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    fontSize: 14,
+    textAlign: 'center' as const,
+  },
+  addDestBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#6B4EFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

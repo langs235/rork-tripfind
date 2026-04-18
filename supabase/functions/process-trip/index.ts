@@ -223,7 +223,49 @@ function scoreBundles(
 
 // ─── Itinerary prompt builder ─────────────────────────────────────────────────
 
-function buildItineraryPrompt(bundle: CandidateBundle, trip: Record<string, unknown>, travelerCount: number): string {
+function buildConstraintsBlock(
+  trip: Record<string, unknown>,
+  profile: Record<string, unknown> | null,
+): string {
+  const lines: string[] = [];
+
+  const flightPref = trip.filter_flight_preference as string | null;
+  if (flightPref === 'direct_only') lines.push('Direct flights only — no layovers.');
+  else if (flightPref === 'avoid') lines.push('Prefer ground transport (train/bus) over flights when feasible.');
+
+  const maxHours = trip.filter_max_travel_hours as number | null;
+  if (typeof maxHours === 'number' && maxHours > 0) {
+    lines.push('Max door-to-door travel time: ' + maxHours + ' hours.');
+  }
+
+  if (trip.filter_avoid_early_flights) {
+    lines.push('No departures before 07:00 local time.');
+  }
+
+  const mobility = profile?.mobility as string | null;
+  if (mobility === 'limited') lines.push('Traveler has limited mobility — minimise walking and stairs; prefer accessible sites.');
+  else if (mobility === 'walker') lines.push('Traveler loves walking — weight walking tours and exploratory itineraries.');
+
+  if (profile && profile.overnight_ok === false) {
+    lines.push('No overnight / red-eye transport — must sleep in a real bed each night.');
+  }
+
+  if (trip.is_multi_city && Array.isArray(trip.destinations)) {
+    const stops = (trip.destinations as Array<{ city: string; nights: number }>)
+      .map((d) => d.city + ' (' + d.nights + ' nights)')
+      .join(' \u2192 ');
+    if (stops) lines.push('Multi-city itinerary stops: ' + stops + '.');
+  }
+
+  return lines.length > 0 ? '\n- Traveler constraints:\n  \u2022 ' + lines.join('\n  \u2022 ') : '';
+}
+
+function buildItineraryPrompt(
+  bundle: CandidateBundle,
+  trip: Record<string, unknown>,
+  travelerCount: number,
+  profile: Record<string, unknown> | null,
+): string {
   const activities = JSON.stringify(bundle.activity ? [bundle.activity] : []);
   const styles = Array.isArray(trip.profile_travel_styles)
     ? (trip.profile_travel_styles as string[]).join(', ')
@@ -239,10 +281,12 @@ function buildItineraryPrompt(bundle: CandidateBundle, trip: Record<string, unkn
   ].filter(Boolean).join('\n- ');
 
   const contextNote = trip.additional_context
-    ? '\n- User-specified constraints: "' + trip.additional_context + '"'
+    ? '\n- User-specified preferences: "' + trip.additional_context + '"'
     : '';
 
-  return 'You are a travel planner. Return ONLY a raw JSON object, no markdown, no code fences. Required keys: trip_title, trip_summary (2-3 sentences), why_this_fits (1-2 sentences — explicitly reference how this bundle satisfies the traveler preferences and any constraints), itinerary (array, each item has: day_number, title, description tailored to traveler interests).\n\nTrip details:\n- Destination: ' + bundle.destination_name + ', ' + bundle.destination_country + '\n- Bundle type: ' + bundle.bundle_type + '\n- Flight: ' + bundle.flight.title + ' \u20ac' + bundle.flight.price_eur + '\n- Stay: ' + bundle.stay.title + ' \u20ac' + bundle.stay.price_eur + '\n- Activities: ' + activities + '\n- Total: \u20ac' + bundle.total_price_eur + ' for ' + travelerCount + ' traveller(s)\n- Travel group: ' + (trip.profile_travel_group || 'not specified') + '\n- Vibe: ' + (trip.filter_vibe || 'not specified') + '\n- Pace: ' + (trip.filter_pace || 'not specified') + '\n- Dates: ' + (trip.filter_start_date || 'flexible') + ' to ' + (trip.filter_end_date || 'flexible') + '\n- Travel styles: ' + styles + (prefLines ? '\n- ' + prefLines : '') + contextNote + '\n\nIMPORTANT: If User-specified constraints are listed above, address them in why_this_fits and ensure the itinerary respects them.';
+  const constraintsBlock = buildConstraintsBlock(trip, profile);
+
+  return 'You are a travel planner. Return ONLY a raw JSON object, no markdown, no code fences. Required keys: trip_title, trip_summary (2-3 sentences), why_this_fits (1-2 sentences — explicitly reference how this bundle satisfies the traveler preferences and any constraints), itinerary (array, each item has: day_number, title, description tailored to traveler interests).\n\nTrip details:\n- Destination: ' + bundle.destination_name + ', ' + bundle.destination_country + '\n- Bundle type: ' + bundle.bundle_type + '\n- Flight: ' + bundle.flight.title + ' \u20ac' + bundle.flight.price_eur + '\n- Stay: ' + bundle.stay.title + ' \u20ac' + bundle.stay.price_eur + '\n- Activities: ' + activities + '\n- Total: \u20ac' + bundle.total_price_eur + ' for ' + travelerCount + ' traveller(s)\n- Travel group: ' + (trip.profile_travel_group || 'not specified') + '\n- Vibe: ' + (trip.filter_vibe || 'not specified') + '\n- Pace: ' + (trip.filter_pace || 'not specified') + '\n- Dates: ' + (trip.filter_start_date || 'flexible') + ' to ' + (trip.filter_end_date || 'flexible') + '\n- Travel styles: ' + styles + (prefLines ? '\n- ' + prefLines : '') + contextNote + constraintsBlock + '\n\nIMPORTANT: Honour all constraints listed above in the itinerary. Reference them explicitly in why_this_fits.';
 }
 
 // ─── Route planning ────────────────────────────────────────────────────────────
@@ -282,6 +326,13 @@ Deno.serve(async (req) => {
       .single();
 
     if (fetchErr || !trip) throw new Error(`Trip not found: ${fetchErr?.message}`);
+
+    // Fetch user_profiles for mobility / overnight_ok (best-effort)
+    const { data: userProfile } = await supabase
+      .from('user_profiles')
+      .select('mobility, overnight_ok, travel_bio')
+      .eq('user_id', trip.user_id)
+      .single();
 
     // Atomic claim
     const { error: claimErr, count } = await supabase
@@ -343,7 +394,7 @@ Deno.serve(async (req) => {
 
       // Build and call Claude for itinerary
       try {
-        const prompt = buildItineraryPrompt(bundle, trip, travelerCount);
+        const prompt = buildItineraryPrompt(bundle, trip, travelerCount, userProfile ?? null);
         const claudeRes = await callClaude({
           model: 'claude-sonnet-4-6',
           max_tokens: 1500,

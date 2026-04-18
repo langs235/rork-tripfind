@@ -6,6 +6,8 @@ import { supabase } from '@/lib/supabase';
 const PREFERENCES_STORAGE_KEY = 'tripfind_user_preferences';
 const USER_ACTIONS_KEY = 'tripfind_user_actions';
 
+export type Mobility = 'walker' | 'standard' | 'limited';
+
 export interface TravelPreferences {
   travelStyles: string[];
   budget: number;
@@ -17,6 +19,10 @@ export interface TravelPreferences {
   accommodations: string[];
   travelStyle: string;
   smartMatching: boolean;
+  /** Walking tolerance — default 'standard' */
+  mobility: Mobility;
+  /** false → reject red-eye / overnight flights */
+  overnightOk: boolean;
 }
 
 export interface UserAction {
@@ -44,6 +50,8 @@ const DEFAULT_PREFERENCES: TravelPreferences = {
   accommodations: [],
   travelStyle: '',
   smartMatching: true,
+  mobility: 'standard',
+  overnightOk: true,
 };
 
 export const [UserPreferencesProvider, useUserPreferences] = createContextHook(() => {
@@ -113,11 +121,34 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
   const updatePreferences = useCallback(async (updates: Partial<TravelPreferences>) => {
     try {
       const newPreferences = { ...state.preferences, ...updates };
-      // Write locally and push to Supabase in parallel
+      // Write locally and push to Supabase auth metadata in parallel
       await Promise.all([
         AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(newPreferences)),
         supabase.auth.updateUser({ data: { travel_preferences: newPreferences } }),
       ]);
+
+      // Mirror orchestration-relevant fields into the user_profiles table so the
+      // Edge Function can read them without parsing auth.user_metadata.
+      const touchesProfile =
+        'mobility' in updates ||
+        'overnightOk' in updates ||
+        'travelBio' in updates;
+      if (touchesProfile) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user?.id) {
+          const { error } = await supabase.from('user_profiles').upsert({
+            user_id: session.user.id,
+            mobility: newPreferences.mobility,
+            overnight_ok: newPreferences.overnightOk,
+            travel_bio: newPreferences.travelBio || null,
+            updated_at: new Date().toISOString(),
+          });
+          if (error) {
+            console.warn('[UserPreferences] user_profiles upsert failed:', error.message);
+          }
+        }
+      }
+
       setState(prev => ({
         ...prev,
         preferences: newPreferences,

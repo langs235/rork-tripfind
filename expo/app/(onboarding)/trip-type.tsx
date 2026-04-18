@@ -54,8 +54,8 @@ export default function TripTypeScreen() {
     
     try {
       await updatePreferences({ tripType: selectedType, travelBio: travelBio.trim() });
-      console.log('[TripType] Preferences saved, navigating to complete');
-      router.push('/(onboarding)/complete');
+      console.log('[TripType] Preferences saved, navigating to mobility');
+      router.push('/(onboarding)/mobility');
     } catch (error) {
       console.error('[TripType] Error saving preferences:', error);
     } finally {
@@ -65,7 +65,7 @@ export default function TripTypeScreen() {
 
   const handleSkip = () => {
     console.log('[TripType] Skipping trip type selection');
-    router.push('/(onboarding)/complete');
+    router.push('/(onboarding)/mobility');
   };
 
   return (
@@ -82,7 +82,7 @@ export default function TripTypeScreen() {
           </TouchableOpacity>
           
           <View style={styles.stepBadge}>
-            <Text style={styles.stepBadgeText}>Step 3 of 4</Text>
+            <Text style={styles.stepBadgeText}>Step 3 of 6</Text>
           </View>
 
           <TouchableOpacity style={styles.closeButton} onPress={handleSkip}>

@@ -110,6 +110,8 @@ export default function BudgetDurationScreen() {
             <View style={[styles.progressDot, styles.progressDotActive]} />
             <View style={styles.progressDot} />
             <View style={styles.progressDot} />
+            <View style={styles.progressDot} />
+            <View style={styles.progressDot} />
           </View>
 
           <TouchableOpacity style={styles.closeButton} onPress={handleSkip}>
@@ -252,7 +254,7 @@ export default function BudgetDurationScreen() {
             <Text style={styles.backNavText}>Back</Text>
           </TouchableOpacity>
 
-          <Text style={styles.stepIndicator}>Step 2 of 4</Text>
+          <Text style={styles.stepIndicator}>Step 2 of 6</Text>
 
           <TouchableOpacity 
             style={[styles.continueButton, isSaving && styles.continueButtonLoading]} 
