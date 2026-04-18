@@ -1,5 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { callClaude, parseJsonResponse } from '../_shared/claude.ts';
+import { checkRateLimit, recordGeneration } from '../_shared/rate-limit.ts';
+import { sanitizeContext } from '../_shared/validators.ts';
 import { resolveAirport } from './airport-candidates.ts';
 import { fetchFlights } from './pipeline/flights.ts';
 import { fetchGroundTransport } from './pipeline/ground-transport.ts';
@@ -87,7 +89,16 @@ export async function runOrchestrator(
 
   if (tripErr || !trip) throw new Error(`Trip not found: ${tripErr?.message}`);
 
-  // 2. Atomic claim (skip if already claimed)
+  // 2. Rate limit check (skip for rebundles — already counted on original generation)
+  if (!rebundleOverrides) {
+    const rl = await checkRateLimit(trip.user_id as string);
+    if (!rl.allowed) {
+      await supabase.from('trip_requests').update({ status: 'failed' }).eq('id', tripRequestId);
+      throw new Error(`rate_limit:${JSON.stringify(rl)}`);
+    }
+  }
+
+  // 3. Atomic claim (skip if already claimed)
   const { count, error: claimErr } = await supabase
     .from('trip_requests')
     .update({ status: 'processing_inventory' })
@@ -97,23 +108,24 @@ export async function runOrchestrator(
   if (claimErr) throw claimErr;
   if (count === 0) return { bundleCount: 0 }; // already processing or done
 
-  // 3. Load user_profiles (best-effort)
+  // 4. Load user_profiles (best-effort)
   const { data: profile } = await supabase
     .from('user_profiles')
     .select('mobility, overnight_ok, travel_bio')
     .eq('user_id', trip.user_id)
     .single();
 
-  // 4. Build context
+  // 5. Build context + sanitize all user-supplied free text
   const ctx = buildContext(trip, profile ?? null, rebundleOverrides);
+  sanitizeContext(ctx);
 
-  // 5. Resolve departure airport if not already an IATA code
+  // 6. Resolve departure airport if not already an IATA code
   if (ctx.departureAirport && ctx.departureAirport.length !== 3) {
     const resolved = await resolveAirport(ctx.departureAirport);
     if (resolved) ctx.departureAirport = resolved.iata;
   }
 
-  // 6. Fetch transport options (flights + ground transport if "avoid" pref)
+  // 7. Fetch transport options (flights + ground transport if "avoid" pref)
   const avoidFlying = ctx.flightPreference === 'avoid';
   const [flights, groundOptions, stays, activities] = await Promise.all([
     avoidFlying ? Promise.resolve([]) : fetchFlights(ctx),
@@ -124,7 +136,7 @@ export async function runOrchestrator(
 
   const transports = avoidFlying ? groundOptions : [...flights, ...groundOptions];
 
-  // 7. Score all combinations → select 3 winners
+  // 8. Score all combinations → select 3 winners
   const results: BundleResult[] = selectBundles(transports, stays, activities, ctx);
 
   let bundleCount = 0;
@@ -143,7 +155,7 @@ export async function runOrchestrator(
 
     const bundle = result as ScoredBundle;
 
-    // 8a. Insert bundle row
+    // 9a. Insert bundle row
     const { data: bundleRow, error: insertErr } = await supabase
       .from('trip_bundles')
       .insert({
@@ -181,7 +193,16 @@ export async function runOrchestrator(
     insertedBundleIds.push(bundleId);
     bundleCount++;
 
-    // 8b. Generate itinerary via Claude
+    // 9b. Write internal scoring data (fire-and-forget, service_role only)
+    supabase.from('trip_bundles_internal').insert({
+      bundle_id: bundleId,
+      score_components: bundle.scoreBreakdown,
+      data_sources: { flights: 'mock', stays: 'mock', activities: 'mock' },
+    }).then(({ error }) => {
+      if (error) console.warn('[orchestrator] internal write failed:', error.message);
+    });
+
+    // 9c. Generate itinerary via Claude
     try {
       const itinerary = await generateItinerary(bundle, ctx);
       await supabase.from('trip_bundles').update({
@@ -199,13 +220,18 @@ export async function runOrchestrator(
     }
   }
 
-  // 9. Mark trip as completed
+  // 10. Mark trip as completed
   await supabase
     .from('trip_requests')
     .update({ status: 'completed' })
     .eq('id', tripRequestId);
 
-  // 10. Generate route plans (best-effort, parallel)
+  // Record usage counter (skip for rebundles — already counted on original generation)
+  if (!rebundleOverrides) {
+    await recordGeneration(ctx.userId);
+  }
+
+  // 11. Generate route plans (best-effort, parallel)
   if (insertedBundleIds.length > 0) {
     const { data: bundleRows } = await supabase
       .from('trip_bundles')

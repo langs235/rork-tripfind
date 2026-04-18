@@ -1,12 +1,23 @@
+import { cachedFetch, cacheKey } from '../../_shared/cache.ts';
 import type { TripContext, TransportOption } from '../types.ts';
+
+const FLIGHTS_TTL = 15 * 60; // 15 minutes
 
 // Phase B: mock flight data — replace with Amadeus in Phase D.
 // When USE_REAL_APIS=true this module will delegate to _shared/api-clients/amadeus.ts.
 export async function fetchFlights(ctx: TripContext): Promise<TransportOption[]> {
   const origin = ctx.departureAirport ?? 'LHR';
   const dest = ctx.destinationName;
+  const key = cacheKey({ provider: 'flights', origin, dest, date: ctx.startDate });
+  return cachedFetch('skyscanner', key, FLIGHTS_TTL, () => _mockFlights(ctx));
   const base = ctx.budgetEur * 0.25; // ~25 % of total budget for transport
 
+}
+
+function _mockFlights(ctx: TripContext): TransportOption[] {
+  const origin = ctx.departureAirport ?? 'LHR';
+  const dest = ctx.destinationName;
+  const base = ctx.budgetEur * 0.25;
   const options: TransportOption[] = [
     {
       provider: 'skyscanner',
@@ -39,6 +50,5 @@ export async function fetchFlights(ctx: TripContext): Promise<TransportOption[]>
       booking_url: 'https://skyscanner.com',
     },
   ];
-
   return options;
 }

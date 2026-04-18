@@ -1,11 +1,18 @@
+import { cachedFetch, cacheKey } from '../../_shared/cache.ts';
 import type { TripContext, StayOption } from '../types.ts';
+
+const STAYS_TTL = 60 * 60; // 1 hour
 
 // Phase B: mock stay data — replace with Booking.com in Phase D.
 export async function fetchStays(ctx: TripContext): Promise<StayOption[]> {
+  const key = cacheKey({ provider: 'stays', dest: ctx.destinationName, nights: ctx.nights, checkin: ctx.startDate });
+  return cachedFetch('booking', key, STAYS_TTL, () => _mockStays(ctx));
+}
+
+function _mockStays(ctx: TripContext): StayOption[] {
   const dest = ctx.destinationName;
   const nights = Math.max(ctx.nights, 1);
   const basePerNight = (ctx.budgetEur * 0.45) / nights;
-
   return [
     {
       provider: 'booking',
@@ -42,3 +49,4 @@ export async function fetchStays(ctx: TripContext): Promise<StayOption[]> {
     },
   ];
 }
+

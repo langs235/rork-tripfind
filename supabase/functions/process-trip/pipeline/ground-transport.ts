@@ -1,11 +1,18 @@
+import { cachedFetch, cacheKey } from '../../_shared/cache.ts';
 import type { TripContext, TransportOption } from '../types.ts';
+
+const GROUND_TTL = 60 * 60; // 1 hour
 
 // Phase B: mock ground transport — replace with Omio in Phase D.
 export async function fetchGroundTransport(ctx: TripContext): Promise<TransportOption[]> {
+  const key = cacheKey({ provider: 'ground', origin: ctx.originName, dest: ctx.destinationName, date: ctx.startDate });
+  return cachedFetch('omio', key, GROUND_TTL, () => _mockGround(ctx));
+}
+
+function _mockGround(ctx: TripContext): TransportOption[] {
   const origin = ctx.originName ?? 'Your city';
   const dest = ctx.destinationName;
   const base = ctx.budgetEur * 0.18;
-
   return [
     {
       provider: 'omio',
@@ -29,3 +36,4 @@ export async function fetchGroundTransport(ctx: TripContext): Promise<TransportO
     },
   ];
 }
+

@@ -1,7 +1,15 @@
+import { cachedFetch, cacheKey } from '../../_shared/cache.ts';
 import type { TripContext, ActivityOption } from '../types.ts';
+
+const ACTIVITIES_TTL = 60 * 60; // 1 hour
 
 // Phase B: mock activity data — replace with Viator in Phase D.
 export async function fetchActivities(ctx: TripContext): Promise<ActivityOption[]> {
+  const key = cacheKey({ provider: 'activities', dest: ctx.destinationName });
+  return cachedFetch('viator', key, ACTIVITIES_TTL, () => _mockActivities(ctx));
+}
+
+function _mockActivities(ctx: TripContext): ActivityOption[] {
   return [
     {
       provider: 'viator',
@@ -65,3 +73,4 @@ export async function fetchActivities(ctx: TripContext): Promise<ActivityOption[
     },
   ];
 }
+
