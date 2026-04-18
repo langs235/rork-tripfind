@@ -133,8 +133,10 @@ export default function CreateScreen() {
 
       if (insertError) throw insertError;
 
-      // Trigger Edge Function immediately (fire-and-forget); n8n is the 1-min fallback
-      void supabase.functions.invoke('process-location', { body: { mediaId: mediaRow.id } });
+      // Trigger Edge Function immediately; n8n is the 1-min fallback
+      supabase.functions.invoke('process-location', { body: { mediaId: mediaRow.id } })
+        .then(({ error }) => { if (error) console.warn('[process-location] invoke error:', error); })
+        .catch((e) => console.warn('[process-location] invoke failed:', e));
 
       // Navigate to detecting screen
       router.push({
@@ -184,8 +186,10 @@ export default function CreateScreen() {
 
       if (insertError) throw insertError;
 
-      // Trigger Edge Function immediately (fire-and-forget); n8n is the 1-min fallback
-      void supabase.functions.invoke('process-location', { body: { mediaId: mediaRow.id } });
+      // Trigger Edge Function immediately; n8n is the 1-min fallback
+      supabase.functions.invoke('process-location', { body: { mediaId: mediaRow.id } })
+        .then(({ error }) => { if (error) console.warn('[process-location] invoke error:', error); })
+        .catch((e) => console.warn('[process-location] invoke failed:', e));
 
       router.push({
         pathname: '/(tabs)/(trips)/detecting',
