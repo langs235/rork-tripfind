@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Plane, Hotel, ChevronRight, ArrowLeft, DollarSign, SlidersHorizontal, GitCompare, Navigation } from 'lucide-react-native';
+import { Plane, Hotel, ChevronRight, ArrowLeft, DollarSign, SlidersHorizontal, GitCompare, Navigation, AlertCircle } from 'lucide-react-native';
 import { supabase } from '@/lib/supabase';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { getDestinationImage } from '@/lib/destinationImage';
@@ -126,6 +126,46 @@ export default function TripResultsScreen() {
     );
   }
 
+  // If every bundle is unavailable, show a dedicated empty state.
+  const allUnavailable = bundles.every((b) => b.is_unavailable);
+  if (allUnavailable) {
+    const reason = bundles[0]?.unavailable_reason ?? 'No combinations matched your filters.';
+    return (
+      <View style={styles.container}>
+        <LinearGradient
+          colors={isDarkMode ? ['#0E0B14', '#12101C', '#170F26'] : ['#EBE3FF', '#E2D8FC', '#F0EAFF']}
+          style={StyleSheet.absoluteFill}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+        />
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.topBar}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+              <ArrowLeft size={20} color={colors.text} />
+            </TouchableOpacity>
+            <View style={styles.topCenter}>
+              <Text style={[styles.topTitle, { color: colors.text }]}>No Trips Available</Text>
+            </View>
+            <View style={{ width: 44 }} />
+          </View>
+          <View style={styles.loadingCenter}>
+            <AlertCircle size={48} color="#6B4EFF" />
+            <Text style={[styles.errorTitle, { color: colors.text, marginTop: 12 }]}>
+              No matches found
+            </Text>
+            <Text style={[styles.errorBody, { color: colors.textSecondary }]}>{reason}</Text>
+            <TouchableOpacity
+              style={styles.retryButton}
+              onPress={() => router.back()}
+            >
+              <Text style={styles.retryButtonText}>Loosen filters</Text>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
+
   const destName = bundles[0]?.destination_name ?? '';
   const destCountry = bundles[0]?.destination_country ?? '';
   const destImage = destName ? getDestinationImage(destName, destCountry) : null;
@@ -201,6 +241,7 @@ export default function TripResultsScreen() {
           ) : null}
 
           {bundles.map((bundle) => {
+            if (bundle.is_unavailable) return null;
             const meta = BUNDLE_META[bundle.bundle_type] ?? BUNDLE_META['best-fit'];
             return (
               <TouchableOpacity
@@ -459,4 +500,14 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   ctaText: { fontSize: 14, fontWeight: '600' as const },
+  unavailableCard: {
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1.5,
+    borderStyle: 'dashed' as const,
+    alignItems: 'center',
+    gap: 10,
+  },
+  unavailableTitle: { fontSize: 16, fontWeight: '700' as const },
+  unavailableBody: { fontSize: 13, textAlign: 'center' as const, lineHeight: 18 },
 });

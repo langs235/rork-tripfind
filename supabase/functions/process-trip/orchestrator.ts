@@ -1,0 +1,246 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { callClaude, parseJsonResponse } from '../_shared/claude.ts';
+import { resolveAirport } from './airport-candidates.ts';
+import { fetchFlights } from './pipeline/flights.ts';
+import { fetchGroundTransport } from './pipeline/ground-transport.ts';
+import { fetchStays } from './pipeline/stays.ts';
+import { fetchActivities } from './pipeline/activities.ts';
+import { selectBundles } from './scoring-engine.ts';
+import { generateItinerary, buildRoutePrompt } from './itinerary-writer.ts';
+import { writeUnavailableBundle } from './no-viable-bundle.ts';
+import type { TripContext, BundleResult, ScoredBundle, UnavailableBundle } from './types.ts';
+
+const supabase = createClient(
+  Deno.env.get('SUPABASE_URL')!,
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+);
+
+const GROUP_SIZE: Record<string, number> = {
+  solo: 1, 'solo traveler': 1, couple: 2, friends: 3, family: 4,
+};
+
+function nightsBetween(start: string | null, end: string | null): number {
+  if (!start || !end) return 5;
+  const diff = new Date(end).getTime() - new Date(start).getTime();
+  return Math.max(1, Math.round(diff / 86_400_000));
+}
+
+// Build TripContext from a raw trip_requests row + optional user_profiles row.
+export function buildContext(
+  trip: Record<string, unknown>,
+  profile: Record<string, unknown> | null,
+  overrides?: Partial<TripContext>,
+): TripContext {
+  const travelerCount: number =
+    (trip.passenger_count as number) ??
+    GROUP_SIZE[((trip.profile_travel_group as string) ?? '').toLowerCase()] ??
+    2;
+
+  return {
+    tripRequestId: trip.id as string,
+    userId: trip.user_id as string,
+    destinationName: trip.destination_name as string,
+    destinationCountry: trip.destination_country as string,
+    destinationLat: (trip.destination_lat as number) ?? null,
+    destinationLng: (trip.destination_lng as number) ?? null,
+    originLat: (trip.user_origin_lat as number) ?? null,
+    originLng: (trip.user_origin_lng as number) ?? null,
+    originName: (trip.user_origin_name as string) ?? null,
+    departureAirport: (trip.departure_airport as string) ?? null,
+    startDate: (trip.filter_start_date as string) ?? null,
+    endDate: (trip.filter_end_date as string) ?? null,
+    nights: nightsBetween(
+      trip.filter_start_date as string,
+      trip.filter_end_date as string,
+    ),
+    budgetEur: (trip.filter_budget_eur as number) ?? 1500,
+    vibe: ((trip.filter_vibe as string) ?? 'relaxation').toLowerCase(),
+    pace: ((trip.filter_pace as string) ?? 'balanced').toLowerCase(),
+    travelerCount,
+    travelGroup: (trip.profile_travel_group as string) ?? null,
+    travelStyles: (trip.profile_travel_styles as string[]) ?? [],
+    activities: (trip.profile_activities as string[]) ?? [],
+    accommodations: (trip.profile_accommodations as string[]) ?? [],
+    travelBio: (trip.profile_travel_bio as string) ?? null,
+    additionalContext: (trip.additional_context as string) ?? null,
+    flightPreference: (trip.filter_flight_preference as TripContext['flightPreference']) ?? null,
+    maxTravelHours: (trip.filter_max_travel_hours as number) ?? null,
+    avoidEarlyFlights: (trip.filter_avoid_early_flights as boolean) ?? false,
+    isMultiCity: (trip.is_multi_city as boolean) ?? false,
+    destinations: (trip.destinations as TripContext['destinations']) ?? null,
+    mobility: (profile?.mobility as TripContext['mobility']) ?? 'standard',
+    overnightOk: (profile?.overnight_ok as boolean) ?? true,
+    ...overrides,
+  };
+}
+
+export async function runOrchestrator(
+  tripRequestId: string,
+  rebundleOverrides?: Partial<TripContext>,
+): Promise<{ bundleCount: number }> {
+  // 1. Load trip_requests row
+  const { data: trip, error: tripErr } = await supabase
+    .from('trip_requests')
+    .select('*')
+    .eq('id', tripRequestId)
+    .single();
+
+  if (tripErr || !trip) throw new Error(`Trip not found: ${tripErr?.message}`);
+
+  // 2. Atomic claim (skip if already claimed)
+  const { count, error: claimErr } = await supabase
+    .from('trip_requests')
+    .update({ status: 'processing_inventory' })
+    .eq('id', tripRequestId)
+    .eq('status', 'pending_inventory');
+
+  if (claimErr) throw claimErr;
+  if (count === 0) return { bundleCount: 0 }; // already processing or done
+
+  // 3. Load user_profiles (best-effort)
+  const { data: profile } = await supabase
+    .from('user_profiles')
+    .select('mobility, overnight_ok, travel_bio')
+    .eq('user_id', trip.user_id)
+    .single();
+
+  // 4. Build context
+  const ctx = buildContext(trip, profile ?? null, rebundleOverrides);
+
+  // 5. Resolve departure airport if not already an IATA code
+  if (ctx.departureAirport && ctx.departureAirport.length !== 3) {
+    const resolved = await resolveAirport(ctx.departureAirport);
+    if (resolved) ctx.departureAirport = resolved.iata;
+  }
+
+  // 6. Fetch transport options (flights + ground transport if "avoid" pref)
+  const avoidFlying = ctx.flightPreference === 'avoid';
+  const [flights, groundOptions, stays, activities] = await Promise.all([
+    avoidFlying ? Promise.resolve([]) : fetchFlights(ctx),
+    fetchGroundTransport(ctx),
+    fetchStays(ctx),
+    ctx.vibe !== 'undefined' ? fetchActivities(ctx) : Promise.resolve([]),
+  ]);
+
+  const transports = avoidFlying ? groundOptions : [...flights, ...groundOptions];
+
+  // 7. Score all combinations → select 3 winners
+  const results: BundleResult[] = selectBundles(transports, stays, activities, ctx);
+
+  let bundleCount = 0;
+  const insertedBundleIds: string[] = [];
+
+  for (const result of results) {
+    if (result.isUnavailable) {
+      await writeUnavailableBundle(
+        tripRequestId,
+        ctx.destinationName,
+        ctx.destinationCountry,
+        result as UnavailableBundle,
+      );
+      continue;
+    }
+
+    const bundle = result as ScoredBundle;
+
+    // 8a. Insert bundle row
+    const { data: bundleRow, error: insertErr } = await supabase
+      .from('trip_bundles')
+      .insert({
+        trip_request_id: tripRequestId,
+        bundle_type: bundle.bundleType,
+        destination_name: ctx.destinationName,
+        destination_country: ctx.destinationCountry,
+        total_price_eur: bundle.totalPriceEur,
+        per_person_eur: bundle.perPersonEur,
+        transport_provider: bundle.transport.provider,
+        transport_title: bundle.transport.title,
+        transport_price_eur: bundle.transport.price_eur,
+        transport_booking_url: bundle.transport.booking_url,
+        stay_provider: bundle.stay.provider,
+        stay_title: bundle.stay.title,
+        stay_price_eur: bundle.stay.price_eur,
+        stay_booking_url: bundle.stay.booking_url,
+        activities_enabled: bundle.activity !== null,
+        activities: bundle.activity ? [bundle.activity] : [],
+        score_breakdown: bundle.scoreBreakdown,
+        user_origin_lat: ctx.originLat,
+        user_origin_lng: ctx.originLng,
+        user_origin_name: ctx.originName,
+        is_unavailable: false,
+      })
+      .select('id')
+      .single();
+
+    if (insertErr || !bundleRow) {
+      console.error('[orchestrator] bundle insert failed:', insertErr?.message);
+      continue;
+    }
+
+    const bundleId = bundleRow.id as string;
+    insertedBundleIds.push(bundleId);
+    bundleCount++;
+
+    // 8b. Generate itinerary via Claude
+    try {
+      const itinerary = await generateItinerary(bundle, ctx);
+      await supabase.from('trip_bundles').update({
+        trip_title: itinerary.trip_title ?? null,
+        trip_summary: itinerary.trip_summary ?? null,
+        why_this_fits: itinerary.why_this_fits ?? null,
+        itinerary: itinerary.itinerary ?? null,
+      }).eq('id', bundleId);
+    } catch (err) {
+      console.error('[orchestrator] itinerary generation failed:', bundleId, err);
+      await supabase
+        .from('trip_bundles')
+        .update({ trip_title: 'Itinerary generation failed' })
+        .eq('id', bundleId);
+    }
+  }
+
+  // 9. Mark trip as completed
+  await supabase
+    .from('trip_requests')
+    .update({ status: 'completed' })
+    .eq('id', tripRequestId);
+
+  // 10. Generate route plans (best-effort, parallel)
+  if (insertedBundleIds.length > 0) {
+    const { data: bundleRows } = await supabase
+      .from('trip_bundles')
+      .select('*')
+      .in('id', insertedBundleIds);
+
+    for (const row of bundleRows ?? []) {
+      try {
+        // Reconstruct a minimal ScoredBundle-like object for the route prompt
+        const pseudoBundle = {
+          transport: { title: row.transport_title, mode: 'flight', departs_after: null },
+          stay: { title: row.stay_title },
+          bundleType: row.bundle_type,
+        } as unknown as ScoredBundle;
+
+        const routePrompt = buildRoutePrompt(pseudoBundle, ctx);
+        const routeRes = await callClaude({
+          model: 'claude-sonnet-4-6',
+          max_tokens: 2000,
+          messages: [{ role: 'user', content: routePrompt }],
+        });
+        const route = parseJsonResponse(routeRes.content[0].text);
+        await supabase
+          .from('trip_bundles')
+          .update({ route_plan: route, route_status: 'calculated' })
+          .eq('id', row.id);
+      } catch (err) {
+        console.error('[orchestrator] route generation failed:', row.id, err);
+        await supabase
+          .from('trip_bundles')
+          .update({ route_status: 'failed' })
+          .eq('id', row.id);
+      }
+    }
+  }
+
+  return { bundleCount };
+}
