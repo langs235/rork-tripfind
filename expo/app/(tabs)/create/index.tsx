@@ -133,10 +133,16 @@ export default function CreateScreen() {
 
       if (insertError) throw insertError;
 
-      // Trigger Edge Function immediately; n8n is the 1-min fallback
-      supabase.functions.invoke('process-location', { body: { mediaId: mediaRow.id } })
-        .then(({ error }) => { if (error) console.warn('[process-location] invoke error:', error); })
-        .catch((e) => console.warn('[process-location] invoke failed:', e));
+      // Trigger Edge Function via direct fetch (fire-and-forget)
+      fetch('https://tbxbmdlndvemiswbhygk.supabase.co/functions/v1/process-location', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
+          'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
+        },
+        body: JSON.stringify({ mediaId: mediaRow.id }),
+      }).then(r => r.json()).then(d => console.log('[process-location] response:', d)).catch(e => Alert.alert('Edge Function Error', String(e)));
 
       // Navigate to detecting screen
       router.push({
@@ -186,10 +192,16 @@ export default function CreateScreen() {
 
       if (insertError) throw insertError;
 
-      // Trigger Edge Function immediately; n8n is the 1-min fallback
-      supabase.functions.invoke('process-location', { body: { mediaId: mediaRow.id } })
-        .then(({ error }) => { if (error) console.warn('[process-location] invoke error:', error); })
-        .catch((e) => console.warn('[process-location] invoke failed:', e));
+      // Trigger Edge Function via direct fetch (fire-and-forget)
+      fetch('https://tbxbmdlndvemiswbhygk.supabase.co/functions/v1/process-location', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
+          'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
+        },
+        body: JSON.stringify({ mediaId: mediaRow.id }),
+      }).then(r => r.json()).then(d => console.log('[process-location] response:', d)).catch(e => Alert.alert('Edge Function Error', String(e)));
 
       router.push({
         pathname: '/(tabs)/(trips)/detecting',
