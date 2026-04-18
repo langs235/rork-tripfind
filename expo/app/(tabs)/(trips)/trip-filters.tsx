@@ -256,8 +256,16 @@ export default function TripFiltersScreen() {
 
       if (error) throw error;
 
-      // Trigger Edge Function immediately (fire-and-forget); n8n is the 1-min fallback
-      void supabase.functions.invoke('process-trip', { body: { tripRequestId: tripRequest.id } });
+      // Trigger Edge Function via direct fetch (fire-and-forget)
+      fetch('https://tbxbmdlndvemiswbhygk.supabase.co/functions/v1/process-trip', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
+          'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
+        },
+        body: JSON.stringify({ tripRequestId: tripRequest.id }),
+      }).then(r => r.json()).then(d => console.log('[process-trip] response:', d)).catch(e => console.warn('[process-trip] fetch failed:', e));
 
       // Track generation usage
       await incrementGenerations();
