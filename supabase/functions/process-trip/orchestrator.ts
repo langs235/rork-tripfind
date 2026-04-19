@@ -10,6 +10,8 @@ import { fetchActivities } from './pipeline/activities.ts';
 import { selectBundles } from './scoring-engine.ts';
 import { generateItinerary, buildRoutePrompt } from './itinerary-writer.ts';
 import { writeUnavailableBundle } from './no-viable-bundle.ts';
+import { validateJourneyTiming } from './timing-validator.ts';
+import type { JourneyTimeline, TimingSegment } from './timing-validator.ts';
 import type { TripContext, BundleResult, ScoredBundle, UnavailableBundle } from './types.ts';
 
 const supabase = createClient(
@@ -258,9 +260,49 @@ export async function runOrchestrator(
           messages: [{ role: 'user', content: routePrompt }],
         });
         const route = parseJsonResponse(routeRes.content[0].text);
+
+        // Timing validation — best-effort (non-blocking if route has no segments)
+        const rawSegments: TimingSegment[] = Array.isArray(route?.segments) ? route.segments : [];
+        const timingUpdate: Record<string, unknown> = { route_plan: route, route_status: 'calculated' };
+
+        if (rawSegments.length > 0) {
+          const journey: JourneyTimeline = {
+            journey_date: ctx.startDate ?? new Date().toISOString().slice(0, 10),
+            origin_name: ctx.originName ?? 'Origin',
+            destination_name: ctx.destinationName,
+            hotel_name: row.stay_title ?? 'Hotel',
+            segments: rawSegments,
+          };
+          const timingPrefs = {
+            overnight_ok: ctx.overnightOk,
+            avoid_early_flights: ctx.avoidEarlyFlights,
+            max_travel_hours: ctx.maxTravelHours,
+            mobility: ctx.mobility,
+          };
+          const timing = validateJourneyTiming(journey, timingPrefs);
+          timingUpdate.timing_validation = timing;
+          timingUpdate.timing_warnings = timing.warnings;
+          timingUpdate.total_journey_duration_minutes = timing.total_journey_duration_minutes;
+          timingUpdate.requires_overnight_before_flight = timing.requires_overnight_before_flight;
+
+          const mustLeave = timing.must_leave_origin_by;
+          if (mustLeave && mustLeave !== '??:??') timingUpdate.must_leave_origin_by = mustLeave;
+
+          const arrivesHotel = timing.arrives_hotel_by;
+          if (arrivesHotel && arrivesHotel !== '??:??') timingUpdate.arrives_hotel_by = arrivesHotel;
+
+          if (!timing.is_valid) {
+            const reason = timing.errors.map((e) => e.message).join(' | ');
+            console.warn('[orchestrator] timing invalid for bundle', row.id, reason);
+            timingUpdate.is_unavailable = true;
+            timingUpdate.unavailable_reason = `Journey timing issue: ${reason}`;
+            timingUpdate.route_status = 'timing_invalid';
+          }
+        }
+
         await supabase
           .from('trip_bundles')
-          .update({ route_plan: route, route_status: 'calculated' })
+          .update(timingUpdate)
           .eq('id', row.id);
       } catch (err) {
         console.error('[orchestrator] route generation failed:', row.id, err);
