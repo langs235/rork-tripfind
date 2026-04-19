@@ -48,11 +48,11 @@ const FEATURE_ACCESS: Record<PremiumFeature, PlanType[]> = {
 };
 
 export const PLAN_GENERATION_LIMITS: Record<PlanType, number> = {
-  free: 4,
-  starter: 8,
-  plus: 23,
-  premium: 53,
-  ultimate: 103,
+  free: 9999,
+  starter: 9999,
+  plus: 9999,
+  premium: 9999,
+  ultimate: 9999,
 };
 
 export const FREE_BASELINE_GENERATIONS = 3;
