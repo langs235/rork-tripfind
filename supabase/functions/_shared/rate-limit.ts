@@ -27,6 +27,12 @@ export async function checkRateLimit(userId: string): Promise<RateLimitResult> {
   const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD UTC
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 
+  // Testing bypass — set DISABLE_RATE_LIMIT=true in Edge Function env to allow
+  // unlimited generations regardless of tier or usage.
+  if (Deno.env.get('DISABLE_RATE_LIMIT') === 'true') {
+    return { allowed: true, tier: 'bypass', used: 0, limit: 9999, resetDate: tomorrow };
+  }
+
   // Read tier from auth.users.app_metadata (service_role can access this)
   const { data: userRow } = await supabase.auth.admin.getUserById(userId);
   const tier: string = (userRow?.user?.app_metadata?.subscription_tier as string) ?? 'free';
@@ -53,6 +59,7 @@ export async function checkRateLimit(userId: string): Promise<RateLimitResult> {
 
 // Call AFTER a trip is successfully kicked off to increment the counter.
 export async function recordGeneration(userId: string): Promise<void> {
+  if (Deno.env.get('DISABLE_RATE_LIMIT') === 'true') return;
   const today = new Date().toISOString().slice(0, 10);
   const { error } = await supabase.rpc('increment_trip_generation', {
     p_user_id: userId,
