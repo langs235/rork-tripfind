@@ -194,12 +194,17 @@ export async function runOrchestrator(
     bundleCount++;
 
     // 9b. Write internal scoring data
+    console.log('[orchestrator] writing internal row for bundle:', bundleId);
     const { error: internalErr } = await supabase.from('trip_bundles_internal').insert({
       bundle_id: bundleId,
       score_components: bundle.scoreBreakdown,
       data_sources: { flights: 'mock', stays: 'mock', activities: 'mock' },
     });
-    if (internalErr) console.warn('[orchestrator] internal write failed:', internalErr.message);
+    if (internalErr) {
+      console.error('[orchestrator] internal write failed:', JSON.stringify(internalErr));
+    } else {
+      console.log('[orchestrator] internal row written OK:', bundleId);
+    }
 
     // 9c. Generate itinerary via Claude
     try {
