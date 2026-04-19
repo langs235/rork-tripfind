@@ -1,4 +1,4 @@
-// process-trip Edge Function — slim entrypoint.
+// process-trip Edge Function — slim entrypoint. v2
 // All orchestration logic lives in orchestrator.ts and its sub-modules.
 // n8n remains active as a 1-minute polling fallback for any rows this misses.
 
