@@ -1,38 +1,23 @@
-import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+// expo-notifications push token support was removed from Expo Go in SDK 53.
+// We use dynamic imports so the module never loads in Expo Go, preventing
+// the DevicePushTokenAutoRegistration crash on Android.
+const isExpoGo = Constants.appOwnership === 'expo';
 
 export async function requestNotificationPermission(): Promise<boolean> {
-  if (Platform.OS === 'web') return false;
+  if (isExpoGo || Platform.OS === 'web') return false;
+  const Notifications = await import('expo-notifications');
   const { status } = await Notifications.requestPermissionsAsync();
   return status === 'granted';
 }
 
-/**
- * Registers the device for Expo push notifications.
- * Returns the Expo push token string, or null if unavailable/denied.
- * Token is stored in Supabase user_metadata.push_token by AuthContext.
- *
- * NOTE: Supabase Realtime must be enabled on trip_requests in the Supabase
- * dashboard for in-app completion detection to work.
- * For background push (app closed), add an HTTP node to the n8n Trip-making
- * workflow that POSTs to https://exp.host/--/api/v2/push/send using the
- * push_token stored in user_metadata.
- */
 export async function registerForPushNotifications(): Promise<string | null> {
-  if (Platform.OS === 'web') return null;
+  if (isExpoGo || Platform.OS === 'web') return null;
 
-  // Set up Android notification channel
+  const Notifications = await import('expo-notifications');
+
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('tripfind', {
       name: 'Trip Updates',
@@ -71,10 +56,11 @@ export async function scheduleCompletionNotification(
   destinationName: string,
   delaySeconds = 100,
 ): Promise<string | null> {
-  if (Platform.OS === 'web') return null;
+  if (isExpoGo || Platform.OS === 'web') return null;
   try {
     const granted = await requestNotificationPermission();
     if (!granted) return null;
+    const Notifications = await import('expo-notifications');
     const id = await Notifications.scheduleNotificationAsync({
       content: {
         title: '✈️ Your trip is ready!',
@@ -90,8 +76,9 @@ export async function scheduleCompletionNotification(
 }
 
 export async function cancelNotification(notificationId: string | null): Promise<void> {
-  if (!notificationId || Platform.OS === 'web') return;
+  if (!notificationId || isExpoGo || Platform.OS === 'web') return;
   try {
+    const Notifications = await import('expo-notifications');
     await Notifications.cancelScheduledNotificationAsync(notificationId);
   } catch {
     // ignore
