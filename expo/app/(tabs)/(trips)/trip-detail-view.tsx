@@ -59,7 +59,7 @@ function ConfettiParticle({ color, index }: { color: string; index: number }) {
   const translateY = useRef(new Animated.Value(0)).current;
   const opacity = useRef(new Animated.Value(1)).current;
   const angle = (index / 20) * Math.PI * 2;
-  const distance = 80 + Math.random() * 80;
+  const distance = useRef(80 + Math.random() * 80).current;
 
   useEffect(() => {
     Animated.parallel([

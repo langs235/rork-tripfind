@@ -26,7 +26,10 @@ export default function SavedTripsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     try {
       const items = await fetchSavedItems(user.id);
       setClusters(groupByCluster(items));
