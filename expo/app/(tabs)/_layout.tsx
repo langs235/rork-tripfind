@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Map, PlusCircle, User } from "lucide-react-native";
+import { Map, PlusCircle, User, Bookmark } from "lucide-react-native";
 import React from "react";
 import { Platform, View, StyleSheet } from "react-native";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
@@ -49,6 +49,17 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? tabStyles.iconWrapActive : undefined}>
               <PlusCircle size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
+            </View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="saved"
+        options={{
+          title: "Saved",
+          tabBarIcon: ({ color, focused }) => (
+            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+              <Bookmark size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}

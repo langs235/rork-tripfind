@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Image,
   Modal,
   TextInput,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -34,6 +35,7 @@ import {
   Luggage,
   PenLine,
   Navigation,
+  Bookmark,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
@@ -41,6 +43,7 @@ import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { getDestinationImage } from '@/lib/destinationImage';
 import { isTripSaved, toggleSavedTrip } from '@/lib/savedTrips';
+import { isBundleSaved, saveBundleToSupabase } from '@/lib/savedItemsDb';
 import { markTripTaken, getTakenTripIds } from '@/lib/tripStatus';
 import { formatPrice } from '@/lib/currency';
 import { getTripNote, saveTripNote } from '@/lib/tripNotes';
@@ -48,6 +51,53 @@ import { checkAndUnlock } from '@/lib/achievements';
 import { buildFlightSearchUrl, buildHotelSearchUrl } from '@/lib/bookingUrls';
 import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
+
+const CONFETTI_COLORS = ['#FFD700', '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#6B4EFF', '#FFEAA7'];
+
+function ConfettiParticle({ color, index }: { color: string; index: number }) {
+  const translateX = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(0)).current;
+  const opacity = useRef(new Animated.Value(1)).current;
+  const angle = (index / 20) * Math.PI * 2;
+  const distance = 80 + Math.random() * 80;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(translateX, { toValue: Math.cos(angle) * distance, duration: 600, useNativeDriver: true }),
+      Animated.timing(translateY, { toValue: Math.sin(angle) * distance - 40, duration: 600, useNativeDriver: true }),
+      Animated.sequence([
+        Animated.delay(300),
+        Animated.timing(opacity, { toValue: 0, duration: 300, useNativeDriver: true }),
+      ]),
+    ]).start();
+  }, []);
+
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        bottom: 120,
+        alignSelf: 'center',
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+        backgroundColor: color,
+        transform: [{ translateX }, { translateY }],
+        opacity,
+      }}
+    />
+  );
+}
+
+function ConfettiBurst() {
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {Array.from({ length: 20 }).map((_, i) => (
+        <ConfettiParticle key={i} color={CONFETTI_COLORS[i % CONFETTI_COLORS.length]} index={i} />
+      ))}
+    </View>
+  );
+}
 
 const BUNDLE_ACCENT: Record<string, string> = {
   cheapest: '#10B981',
@@ -99,6 +149,14 @@ export default function TripDetailViewScreen() {
   const [ratingNote, setRatingNote] = useState('');
   const [submittingRating, setSubmittingRating] = useState(false);
 
+  // Supabase save state + animation
+  const [isSavedDb, setIsSavedDb] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const saveCardScale = useRef(new Animated.Value(1)).current;
+  const saveCardTranslateY = useRef(new Animated.Value(0)).current;
+  const saveCardOpacity = useRef(new Animated.Value(1)).current;
+
   useEffect(() => {
     if (!bundleId) {
       setError('No bundle ID provided.');
@@ -128,8 +186,9 @@ export default function TripDetailViewScreen() {
         }
         setBundle(data);
         if (data && user) {
-          const [saved, takenIds, existingNote, reqRes] = await Promise.all([
+          const [saved, savedDb, takenIds, existingNote, reqRes] = await Promise.all([
             isTripSaved(user.id, data.trip_request_id),
+            isBundleSaved(user.id, data.id),
             getTakenTripIds(),
             getTripNote(data.id),
             supabase
@@ -139,6 +198,7 @@ export default function TripDetailViewScreen() {
               .single(),
           ]);
           setIsSaved(saved);
+          setIsSavedDb(savedDb);
           setIsTaken(takenIds.has(data.trip_request_id));
           setNote(existingNote);
           if (reqRes.data) {
@@ -182,6 +242,41 @@ export default function TripDetailViewScreen() {
     const nowSaved = await toggleSavedTrip(user.id, bundle.trip_request_id);
     setIsSaved(nowSaved);
   }, [bundle, user]);
+
+  const handleSaveTrip = useCallback(async () => {
+    if (!bundle || !user || isSavedDb || saving) return;
+    setSaving(true);
+    try {
+      if (Platform.OS !== 'web') {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+      await saveBundleToSupabase(user.id, bundle);
+      setIsSavedDb(true);
+
+      // Animation: card shrinks toward bottom nav
+      Animated.parallel([
+        Animated.timing(saveCardScale, { toValue: 0.15, duration: 380, useNativeDriver: true }),
+        Animated.timing(saveCardTranslateY, { toValue: 620, duration: 380, useNativeDriver: true }),
+        Animated.timing(saveCardOpacity, { toValue: 0, duration: 380, useNativeDriver: true }),
+      ]).start();
+
+      setShowConfetti(true);
+      setTimeout(() => setShowConfetti(false), 700);
+
+      // Navigate to Saved tab
+      setTimeout(() => {
+        saveCardScale.setValue(1);
+        saveCardTranslateY.setValue(0);
+        saveCardOpacity.setValue(1);
+        setSaving(false);
+        router.push('/(tabs)/saved');
+      }, 900);
+    } catch (err) {
+      console.error('[TripDetail] save failed:', err);
+      setSaving(false);
+      Alert.alert('Save failed', 'Could not save this trip. Please try again.');
+    }
+  }, [bundle, user, isSavedDb, saving, saveCardScale, saveCardTranslateY, saveCardOpacity, router]);
 
   const handleBookActivity = useCallback(async (actName: string, bookingUrl: string | undefined) => {
     if (bookingUrl) await openUrl(bookingUrl);
@@ -799,6 +894,26 @@ export default function TripDetailViewScreen() {
               <Star size={18} color={accent} />
               <Text style={[styles.ctaBtnText, { color: accent }]}>Write a Review</Text>
             </TouchableOpacity>
+
+            {/* Save Trip */}
+            <Animated.View style={{ transform: [{ scale: saveCardScale }, { translateY: saveCardTranslateY }], opacity: saveCardOpacity }}>
+              <TouchableOpacity
+                style={[styles.ctaBtn, {
+                  backgroundColor: isSavedDb ? '#10B981' : 'transparent',
+                  borderWidth: isSavedDb ? 0 : 1.5,
+                  borderColor: '#10B981',
+                  opacity: saving ? 0.7 : 1,
+                }]}
+                onPress={() => void handleSaveTrip()}
+                disabled={isSavedDb || saving}
+                activeOpacity={0.85}
+              >
+                <Bookmark size={18} color={isSavedDb ? '#fff' : '#10B981'} fill={isSavedDb ? '#fff' : 'none'} />
+                <Text style={[styles.ctaBtnText, { color: isSavedDb ? '#fff' : '#10B981' }]}>
+                  {saving ? 'Saving...' : isSavedDb ? '✓ Saved' : 'Save Trip'}
+                </Text>
+              </TouchableOpacity>
+            </Animated.View>
           </View>
 
         </ScrollView>
@@ -809,6 +924,9 @@ export default function TripDetailViewScreen() {
         onClose={() => setShareModalVisible(false)}
         trip={shareData}
       />
+
+      {/* Confetti burst */}
+      {showConfetti ? <ConfettiBurst /> : null}
 
       {/* Post-trip rating modal */}
       <Modal visible={showRatingModal} transparent animationType="slide">
