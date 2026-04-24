@@ -1,5 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+function getPlatform(): string {
+  if (Platform.OS === 'ios') return 'ios';
+  if (Platform.OS === 'android') return 'android';
+  return 'web';
+}
 import createContextHook from '@nkzw/create-context-hook';
 import { supabase } from '@/lib/supabase';
 import { registerForPushNotifications } from '@/lib/notifications';
@@ -60,10 +67,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === 'SIGNED_IN' && session?.user) {
-        // Register for push notifications and persist token cross-device
+        // Register for push notifications — store in user_metadata AND push_tokens table.
         registerForPushNotifications().then((pushToken) => {
           if (pushToken) {
             void supabase.auth.updateUser({ data: { push_token: pushToken } });
+            void supabase.from('push_tokens').upsert(
+              { user_id: session.user.id, token: pushToken, platform: getPlatform() },
+              { onConflict: 'user_id,token' },
+            );
           }
         });
       }
