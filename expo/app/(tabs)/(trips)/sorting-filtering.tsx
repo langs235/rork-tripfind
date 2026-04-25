@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-nati
 
 export default function SortingFilteringScreen() {
   const router = useRouter();
+  console.log('[SortingFiltering] mounted');
 
   const filterPresets = [
     {
