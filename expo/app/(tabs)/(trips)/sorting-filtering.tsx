@@ -1,6 +1,6 @@
-import { StyleSheet, Text, View, ScrollView, TouchableOpacity } from "react-native";
 import { Stack, useRouter } from "expo-router";
-import { Search, Star, MapPin, Calendar, Users, DollarSign, Edit2 } from "lucide-react-native";
+import { Calendar, DollarSign, Edit2, MapPin, Search, Star, Users } from "lucide-react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export default function SortingFilteringScreen() {
   const router = useRouter();
