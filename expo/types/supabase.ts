@@ -86,7 +86,7 @@ export interface TripRequest {
   is_multi_city: boolean;
   /** Ordered list of destinations for multi-city trips */
   destinations: Destination[] | null;
-  created_from: 'image' | 'tiktok' | null;
+  created_from: 'image' | 'tiktok' | 'cluster' | null;
   status: 'pending_inventory' | 'processing_inventory' | 'completed' | 'failed';
   departure_airport: string | null;
   activities_enabled: boolean;

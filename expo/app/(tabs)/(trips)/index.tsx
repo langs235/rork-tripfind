@@ -66,6 +66,7 @@ interface Trip {
   nextActionLabel: string;
   updatedAt: string;
   travelers?: number;
+  createdFrom?: string;
 }
 
 function mapRequestToTrip(req: TripRequest): Trip {
@@ -84,6 +85,7 @@ function mapRequestToTrip(req: TripRequest): Trip {
     nextAction: 'view',
     nextActionLabel: 'View Trip Options',
     updatedAt: new Date(req.created_at).toLocaleDateString(),
+    createdFrom: req.created_from ?? undefined,
   };
 }
 
@@ -149,7 +151,6 @@ export default function TripsScreen() {
       .from('trip_requests')
       .select('*')
       .eq('user_id', user.id)
-      .eq('status', 'completed')
       .order('created_at', { ascending: false });
     if (error) {
       console.error('[Trips] Fetch error:', error);
@@ -354,6 +355,11 @@ export default function TripsScreen() {
             <View style={styles.travelersBadge}>
               <Users size={12} color="#fff" />
               <Text style={styles.travelersText}>{trip.travelers}</Text>
+            </View>
+          )}
+          {trip.createdFrom === 'cluster' && (
+            <View style={styles.clusterBadge}>
+              <Text style={styles.clusterBadgeText}>✨ Built from your saves</Text>
             </View>
           )}
         </View>
@@ -869,6 +875,20 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     fontSize: 12,
     fontWeight: '600' as const,
     color: '#fff',
+  },
+  clusterBadge: {
+    position: 'absolute',
+    bottom: 12,
+    right: 12,
+    backgroundColor: 'rgba(107,78,255,0.85)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  clusterBadgeText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '600' as const,
   },
   cardContent: {
     padding: 16,
