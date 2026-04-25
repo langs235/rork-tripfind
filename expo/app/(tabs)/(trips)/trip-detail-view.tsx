@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
   Modal,
   TextInput,
   Animated,
+  PanResponder,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -121,6 +122,197 @@ function splitIntoTimeSlots(description: string) {
     afternoon: sentences.slice(third, third * 2).join(' ').trim(),
     evening: sentences.slice(third * 2).join(' ').trim(),
   };
+}
+
+// ── Draggable slot list ───────────────────────────────────────────────────────
+
+const SLOT_KEYS = ['morning', 'afternoon', 'evening'] as const;
+type SlotKey = typeof SLOT_KEYS[number];
+
+interface SlotData {
+  key: SlotKey;
+  emoji: string;
+  label: string;
+  text: string;
+}
+
+const SLOT_GAP = 8;
+
+function DraggableSlotList({
+  slots: initialSlots,
+  isDarkMode,
+  slotBg,
+  textColor,
+}: {
+  slots: SlotData[];
+  isDarkMode: boolean;
+  slotBg: string;
+  textColor: string;
+}) {
+  const [order, setOrder] = useState<SlotKey[]>(() => initialSlots.map(s => s.key));
+  const [draggingKey, setDraggingKey] = useState<SlotKey | null>(null);
+
+  const slotsMap = useMemo(
+    () => Object.fromEntries(initialSlots.map(s => [s.key, s])) as Record<SlotKey, SlotData>,
+    [initialSlots],
+  );
+
+  const orderRef = useRef(order);
+  orderRef.current = order;
+
+  const heights = useRef<Record<string, number>>({ morning: 52, afternoon: 52, evening: 52 });
+  const dragState = useRef<{ key: SlotKey; targetIdx: number } | null>(null);
+
+  const translateYs = useRef<Record<string, Animated.Value>>({
+    morning: new Animated.Value(0),
+    afternoon: new Animated.Value(0),
+    evening: new Animated.Value(0),
+  }).current;
+
+  const scaleAnims = useRef<Record<string, Animated.Value>>({
+    morning: new Animated.Value(1),
+    afternoon: new Animated.Value(1),
+    evening: new Animated.Value(1),
+  }).current;
+
+  // Pan responders created once — closures use refs so no stale-capture issues.
+  const panRespondersRef = useRef<Record<string, ReturnType<typeof PanResponder.create>> | null>(null);
+  if (!panRespondersRef.current) {
+    panRespondersRef.current = Object.fromEntries(
+      SLOT_KEYS.map(key => {
+        const pr = PanResponder.create({
+          onStartShouldSetPanResponder: () => true,
+          onMoveShouldSetPanResponder: () => true,
+
+          onPanResponderGrant: () => {
+            dragState.current = { key, targetIdx: orderRef.current.indexOf(key) };
+            setDraggingKey(key);
+            Animated.spring(scaleAnims[key], { toValue: 1.03, useNativeDriver: true }).start();
+          },
+
+          onPanResponderMove: (_, { dy }) => {
+            if (dragState.current?.key !== key) return;
+            translateYs[key].setValue(dy);
+
+            const ord = orderRef.current;
+            const fromIdx = ord.indexOf(key);
+            const dragH = heights.current[key] ?? 52;
+
+            // Absolute y of dragged item's centre
+            let fromTop = 0;
+            for (let j = 0; j < fromIdx; j++) fromTop += (heights.current[ord[j]] ?? 52) + SLOT_GAP;
+            const centerY = fromTop + dragH / 2 + dy;
+
+            // Determine which visual slot the centre is over
+            let newTarget = ord.length - 1;
+            let runningY = 0;
+            for (let i = 0; i < ord.length; i++) {
+              const h = heights.current[ord[i]] ?? 52;
+              if (centerY < runningY + h) { newTarget = i; break; }
+              runningY += h + SLOT_GAP;
+            }
+
+            if (newTarget !== dragState.current.targetIdx) {
+              dragState.current.targetIdx = newTarget;
+              const draggedH = dragH + SLOT_GAP;
+              ord.forEach((k, i) => {
+                if (k === key) return;
+                let offset = 0;
+                if (fromIdx < newTarget && i > fromIdx && i <= newTarget) offset = -draggedH;
+                else if (fromIdx > newTarget && i < fromIdx && i >= newTarget) offset = draggedH;
+                Animated.spring(translateYs[k], { toValue: offset, useNativeDriver: true }).start();
+              });
+            }
+          },
+
+          onPanResponderRelease: () => {
+            if (dragState.current?.key !== key) return;
+            const fromIdx = orderRef.current.indexOf(key);
+            const toIdx = dragState.current.targetIdx;
+            dragState.current = null;
+            setDraggingKey(null);
+
+            Animated.parallel([
+              ...Object.values(translateYs).map(v =>
+                Animated.spring(v, { toValue: 0, useNativeDriver: true }),
+              ),
+              Animated.spring(scaleAnims[key], { toValue: 1, useNativeDriver: true }),
+            ]).start(() => {
+              if (fromIdx !== toIdx) {
+                setOrder(prev => {
+                  const next = [...prev];
+                  next.splice(fromIdx, 1);
+                  next.splice(toIdx, 0, key);
+                  return next;
+                });
+              }
+            });
+          },
+
+          onPanResponderTerminate: () => {
+            if (dragState.current?.key !== key) return;
+            dragState.current = null;
+            setDraggingKey(null);
+            Animated.parallel([
+              ...Object.values(translateYs).map(v =>
+                Animated.spring(v, { toValue: 0, useNativeDriver: true }),
+              ),
+              Animated.spring(scaleAnims[key], { toValue: 1, useNativeDriver: true }),
+            ]).start();
+          },
+        });
+        return [key, pr];
+      }),
+    );
+  }
+  const panResponders = panRespondersRef.current;
+
+  return (
+    <View>
+      {order.map((key, i) => {
+        const slot = slotsMap[key];
+        const isDragThis = draggingKey === key;
+        return (
+          <Animated.View
+            key={key}
+            style={[
+              { marginBottom: i < order.length - 1 ? SLOT_GAP : 0 },
+              {
+                transform: [{ translateY: translateYs[key] }, { scale: scaleAnims[key] }],
+                zIndex: isDragThis ? 10 : 1,
+              },
+            ]}
+            onLayout={e => { heights.current[key] = e.nativeEvent.layout.height; }}
+          >
+            <View
+              style={[
+                styles.slotCard,
+                { backgroundColor: slotBg },
+                isDragThis && styles.slotCardDragging,
+              ]}
+            >
+              <Text style={styles.slotEmoji}>{slot.emoji}</Text>
+              <View style={styles.slotTextWrap}>
+                <Text style={styles.slotLabel}>{slot.label}</Text>
+                <Text style={[styles.slotText, { color: textColor }]}>{slot.text || '—'}</Text>
+              </View>
+              <View
+                {...panResponders[key].panHandlers}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              >
+                <AlignJustify
+                  size={16}
+                  color={isDragThis
+                    ? (isDarkMode ? 'rgba(255,255,255,0.6)' : 'rgba(107,78,255,0.6)')
+                    : (isDarkMode ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.2)')}
+                />
+              </View>
+            </View>
+          </Animated.View>
+        );
+      })}
+    </View>
+  );
 }
 
 async function openUrl(url: string | null | undefined) {
@@ -652,22 +844,16 @@ export default function TripDetailViewScreen() {
                       <Text style={[styles.dayEditorHeader, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
                         Day {dayNum} — {day.title ?? 'Day'}
                       </Text>
-                      {[
-                        { emoji: '🌅', label: 'Morning', text: slots.morning },
-                        { emoji: '☀️', label: 'Afternoon', text: slots.afternoon },
-                        { emoji: '🌙', label: 'Evening', text: slots.evening },
-                      ].map(slot => (
-                        <View key={slot.label} style={[styles.slotCard, { backgroundColor: slotBg }]}>
-                          <Text style={styles.slotEmoji}>{slot.emoji}</Text>
-                          <View style={styles.slotTextWrap}>
-                            <Text style={styles.slotLabel}>{slot.label}</Text>
-                            <Text style={[styles.slotText, { color: isDarkMode ? 'rgba(255,255,255,0.8)' : '#444' }]}>
-                              {slot.text || '—'}
-                            </Text>
-                          </View>
-                          <AlignJustify size={16} color={isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.18)'} />
-                        </View>
-                      ))}
+                      <DraggableSlotList
+                        slots={[
+                          { key: 'morning' as const, emoji: '🌅', label: 'Morning', text: slots.morning },
+                          { key: 'afternoon' as const, emoji: '☀️', label: 'Afternoon', text: slots.afternoon },
+                          { key: 'evening' as const, emoji: '🌙', label: 'Evening', text: slots.evening },
+                        ]}
+                        isDarkMode={isDarkMode}
+                        slotBg={slotBg}
+                        textColor={isDarkMode ? 'rgba(255,255,255,0.8)' : '#444'}
+                      />
                       <TouchableOpacity style={styles.addSlotBtn} activeOpacity={0.7}>
                         <Plus size={13} color="#6B4EFF" />
                         <Text style={styles.addSlotText}>Add from Discover</Text>
@@ -1140,6 +1326,13 @@ const styles = StyleSheet.create({
     gap: 10,
     borderRadius: 12,
     padding: 12,
+  },
+  slotCardDragging: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    elevation: 8,
   },
   slotEmoji: { fontSize: 18, marginTop: 1 },
   slotTextWrap: { flex: 1, gap: 3 },
