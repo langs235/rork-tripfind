@@ -13,8 +13,8 @@ export default function SortingFilteringScreen() {
       starred: true,
       filters: [
         { label: 'Europe', value: '15', icon: MapPin },
-        { label: 'Jun-Sep', value: '—', icon: Calendar },
-        { label: '2 Days', value: '—', icon: Calendar },
+        { label: 'Jun-Sep', value: '-', icon: Calendar },
+        { label: '2 Days', value: '-', icon: Calendar },
       ],
       tags: ['Beach', 'Romantic'],
       color: '#10B981',
@@ -26,8 +26,8 @@ export default function SortingFilteringScreen() {
       starred: false,
       filters: [
         { label: 'Europe', value: '10', icon: MapPin },
-        { label: 'Jun-Sep', value: '—', icon: Calendar },
-        { label: '4 Days', value: '—', icon: Calendar },
+        { label: 'Jun-Sep', value: '-', icon: Calendar },
+        { label: '4 Days', value: '-', icon: Calendar },
       ],
       tags: ['Adventure', 'Scenic'],
       color: '#10B981',
@@ -39,8 +39,8 @@ export default function SortingFilteringScreen() {
       starred: true,
       filters: [
         { label: 'Europe', value: '07', icon: MapPin },
-        { label: 'Jun-Sep', value: '—', icon: DollarSign },
-        { label: '3 Days', value: '—', icon: Calendar },
+        { label: 'Jun-Sep', value: '-', icon: DollarSign },
+        { label: '3 Days', value: '-', icon: Calendar },
       ],
       tags: ['Urban', 'Culture'],
       color: '#8B5CF6',
