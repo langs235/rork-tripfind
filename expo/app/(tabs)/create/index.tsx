@@ -14,7 +14,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Link2, ImagePlus, Sparkles, X, ChevronRight } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
@@ -58,6 +58,30 @@ export default function CreateScreen() {
   const [showVibeModal, setShowVibeModal] = useState(false);
   const [vibeInput, setVibeInput] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+
+  interface BuiltTrip {
+    id: string;
+    cluster_key: string;
+    destination_country: string;
+    destination_emoji: string | null;
+    status: 'generating' | 'generated';
+    generated_trip_request_id: string | null;
+  }
+  const [builtTrips, setBuiltTrips] = useState<BuiltTrip[]>([]);
+
+  const loadBuiltTrips = useCallback(async () => {
+    if (!user) return;
+    const { data } = await supabase
+      .from('clusters')
+      .select('id, cluster_key, destination_country, destination_emoji, status, generated_trip_request_id')
+      .eq('user_id', user.id)
+      .in('status', ['generating', 'generated'])
+      .order('updated_at', { ascending: false })
+      .limit(3);
+    if (data) setBuiltTrips(data as BuiltTrip[]);
+  }, [user]);
+
+  useFocusEffect(useCallback(() => { void loadBuiltTrips(); }, [loadBuiltTrips]));
 
   useEffect(() => {
     Animated.sequence([
@@ -425,6 +449,51 @@ export default function CreateScreen() {
                 AI detects your destination and builds a full trip in minutes.
               </Text>
             </Animated.View>
+
+            {builtTrips.length > 0 && (
+              <View style={styles.builtSection}>
+                <Text style={[styles.builtTitle, { color: colors.text }]}>
+                  Built just for you
+                </Text>
+                {builtTrips.map((trip) => (
+                  <TouchableOpacity
+                    key={trip.id}
+                    style={[
+                      styles.builtCard,
+                      {
+                        backgroundColor: isDarkMode ? 'rgba(155,89,182,0.12)' : '#F5F0FF',
+                        borderColor: isDarkMode ? 'rgba(155,89,182,0.35)' : '#D8C8FF',
+                      },
+                    ]}
+                    activeOpacity={trip.status === 'generated' ? 0.75 : 1}
+                    disabled={trip.status !== 'generated'}
+                    onPress={() => {
+                      if (trip.status === 'generated' && trip.generated_trip_request_id) {
+                        router.push({
+                          pathname: '/(tabs)/(trips)/trip-results',
+                          params: { tripRequestId: trip.generated_trip_request_id },
+                        });
+                      }
+                    }}
+                  >
+                    <Text style={styles.builtEmoji}>{trip.destination_emoji ?? '🌍'}</Text>
+                    <View style={styles.builtInfo}>
+                      <Text style={[styles.builtCountry, { color: colors.text }]}>
+                        {trip.destination_country}
+                      </Text>
+                      <Text style={[styles.builtSub, { color: colors.textSecondary }]}>
+                        {trip.status === 'generated' ? 'Tap to see your trip' : 'Building your itinerary...'}
+                      </Text>
+                    </View>
+                    {trip.status === 'generating' ? (
+                      <ActivityIndicator size="small" color="#9B59B6" />
+                    ) : (
+                      <ChevronRight size={16} color="#9B59B6" />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -680,4 +749,19 @@ const styles = StyleSheet.create({
   },
   modalSubmitDisabled: { opacity: 0.45 },
   modalSubmitText: { fontSize: 16, fontWeight: '600' as const, color: '#fff' },
+  builtSection: { marginTop: 32, gap: 10 },
+  builtTitle: { fontSize: 13, fontWeight: '700' as const, letterSpacing: 0.4, textTransform: 'uppercase' as const, opacity: 0.6, marginBottom: 2 },
+  builtCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    gap: 12,
+  },
+  builtEmoji: { fontSize: 28 },
+  builtInfo: { flex: 1 },
+  builtCountry: { fontSize: 15, fontWeight: '600' as const, letterSpacing: -0.2 },
+  builtSub: { fontSize: 12, marginTop: 1 },
 });
