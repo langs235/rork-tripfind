@@ -36,6 +36,8 @@ import {
   PenLine,
   Navigation,
   Bookmark,
+  AlignJustify,
+  Plus,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
@@ -110,6 +112,16 @@ const BUNDLE_LABEL: Record<string, string> = {
   'best-fit': '⭐ Best Fit',
   'best-value': '🏆 Best Value',
 };
+
+function splitIntoTimeSlots(description: string) {
+  const sentences = description.match(/[^.!?]+[.!?]+/g) || [description];
+  const third = Math.ceil(sentences.length / 3);
+  return {
+    morning: sentences.slice(0, third).join(' ').trim(),
+    afternoon: sentences.slice(third, third * 2).join(' ').trim(),
+    evening: sentences.slice(third * 2).join(' ').trim(),
+  };
+}
 
 async function openUrl(url: string | null | undefined) {
   if (!url) return;
@@ -622,49 +634,47 @@ export default function TripDetailViewScreen() {
                 <Calendar size={16} color={accent} />
                 <Text style={[styles.cardHeaderText, { color: colors.text }]}>Day-by-Day Itinerary</Text>
               </View>
-              <View style={styles.itineraryList}>
-                {itinerary.map((day, i) => (
-                  <View key={i} style={styles.dayBlock}>
-                    {/* Day number badge */}
-                    <View style={styles.dayBadgeCol}>
-                      <View style={[styles.dayBadge, { backgroundColor: accent }]}>
-                        <Text style={styles.dayBadgeNum}>{day.day}</Text>
-                      </View>
-                      {i < itinerary.length - 1 ? (
-                        <View style={[styles.dayLine, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#E5E0FF' }]} />
-                      ) : null}
-                    </View>
-                    {/* Day content */}
-                    <View style={styles.dayContent}>
-                      <Text style={[styles.dayTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                        {day.title}
+              <View style={styles.itineraryEditor}>
+                {(itinerary as any[]).map((day, i) => {
+                  const dayNum = day.day_number ?? day.day ?? i + 1;
+                  const rawDesc = day.description ?? (Array.isArray(day.activities) ? (day.activities as string[]).join('. ') : '');
+                  const slots = splitIntoTimeSlots(rawDesc);
+                  const slotBg = isDarkMode ? 'rgba(255,255,255,0.05)' : 'rgba(107,78,255,0.05)';
+                  const separatorColor = isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(107,78,255,0.1)';
+                  return (
+                    <View
+                      key={i}
+                      style={[
+                        styles.dayEditorBlock,
+                        i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: separatorColor },
+                      ]}
+                    >
+                      <Text style={[styles.dayEditorHeader, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                        Day {dayNum} — {day.title ?? 'Day'}
                       </Text>
-                      {day.activities?.map((act, j) => (
-                        <View key={j} style={styles.dayActivity}>
-                          <View style={[styles.dayDot, { backgroundColor: accent + '55' }]} />
-                          <Text style={[styles.dayActivityText, { color: isDarkMode ? 'rgba(255,255,255,0.65)' : '#555' }]}>
-                            {act}
-                          </Text>
+                      {[
+                        { emoji: '🌅', label: 'Morning', text: slots.morning },
+                        { emoji: '☀️', label: 'Afternoon', text: slots.afternoon },
+                        { emoji: '🌙', label: 'Evening', text: slots.evening },
+                      ].map(slot => (
+                        <View key={slot.label} style={[styles.slotCard, { backgroundColor: slotBg }]}>
+                          <Text style={styles.slotEmoji}>{slot.emoji}</Text>
+                          <View style={styles.slotTextWrap}>
+                            <Text style={styles.slotLabel}>{slot.label}</Text>
+                            <Text style={[styles.slotText, { color: isDarkMode ? 'rgba(255,255,255,0.8)' : '#444' }]}>
+                              {slot.text || '—'}
+                            </Text>
+                          </View>
+                          <AlignJustify size={16} color={isDarkMode ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.18)'} />
                         </View>
                       ))}
-                      {day.meals?.map((meal, j) => (
-                        <View key={`meal-${j}`} style={styles.dayActivity}>
-                          <Text style={styles.mealEmoji}>🍽️</Text>
-                          <Text style={[styles.dayActivityText, { color: isDarkMode ? 'rgba(255,255,255,0.5)' : '#888' }]}>
-                            {meal}
-                          </Text>
-                        </View>
-                      ))}
-                      {day.tips ? (
-                        <View style={[styles.tipBox, { backgroundColor: isDarkMode ? 'rgba(107,78,255,0.1)' : '#F3F0FF' }]}>
-                          <Text style={[styles.tipText, { color: isDarkMode ? 'rgba(255,255,255,0.6)' : '#6B4EFF' }]}>
-                            💡 {day.tips}
-                          </Text>
-                        </View>
-                      ) : null}
+                      <TouchableOpacity style={styles.addSlotBtn} activeOpacity={0.7}>
+                        <Plus size={13} color="#6B4EFF" />
+                        <Text style={styles.addSlotText}>Add from Discover</Text>
+                      </TouchableOpacity>
                     </View>
-                  </View>
-                ))}
+                  );
+                })}
               </View>
             </View>
           ) : null}
@@ -1121,26 +1131,39 @@ const styles = StyleSheet.create({
   bookBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1.5 },
   bookBtnText: { fontSize: 12, fontWeight: '600' as const },
 
-  itineraryList: { gap: 0 },
-  dayBlock: { flexDirection: 'row', gap: 14 },
-  dayBadgeCol: { alignItems: 'center', width: 32 },
-  dayBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
+  itineraryEditor: { gap: 0 },
+  dayEditorBlock: { paddingTop: 16, paddingBottom: 8, gap: 8 },
+  dayEditorHeader: { fontSize: 15, fontWeight: '700' as const, letterSpacing: -0.2, marginBottom: 2 },
+  slotCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    borderRadius: 12,
+    padding: 12,
   },
-  dayBadgeNum: { color: '#fff', fontSize: 13, fontWeight: '700' as const },
-  dayLine: { width: 2, flex: 1, marginTop: 4, marginBottom: 0, minHeight: 16 },
-  dayContent: { flex: 1, paddingBottom: 20, gap: 6 },
-  dayTitle: { fontSize: 15, fontWeight: '700' as const, letterSpacing: -0.2, marginTop: 6 },
-  dayActivity: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 2 },
-  dayDot: { width: 6, height: 6, borderRadius: 3, marginTop: 6 },
-  dayActivityText: { flex: 1, fontSize: 13, lineHeight: 19 },
-  mealEmoji: { fontSize: 13, marginTop: 2 },
-  tipBox: { borderRadius: 8, padding: 10, marginTop: 4 },
-  tipText: { fontSize: 12, lineHeight: 18 },
+  slotEmoji: { fontSize: 18, marginTop: 1 },
+  slotTextWrap: { flex: 1, gap: 3 },
+  slotLabel: {
+    fontSize: 10,
+    fontWeight: '700' as const,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase' as const,
+    color: '#6B4EFF',
+  },
+  slotText: { fontSize: 13, lineHeight: 18 },
+  addSlotBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(107,78,255,0.3)',
+    alignSelf: 'flex-start' as const,
+    marginTop: 2,
+  },
+  addSlotText: { fontSize: 12, fontWeight: '600' as const, color: '#6B4EFF' },
 
   breakdownBarRow: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, marginBottom: 14 },
   breakdownBarSegment: { borderRadius: 3 },
