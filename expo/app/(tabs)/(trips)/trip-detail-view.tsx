@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo, useImperativeHandle } from 'react';
 import {
   View,
   Text,
@@ -39,6 +39,8 @@ import {
   Bookmark,
   AlignJustify,
   Plus,
+  Search,
+  X,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
@@ -54,6 +56,8 @@ import { checkAndUnlock } from '@/lib/achievements';
 import { buildFlightSearchUrl, buildHotelSearchUrl } from '@/lib/bookingUrls';
 import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
+import { useQuery } from '@tanstack/react-query';
+import { discoverApi } from '@/api/discover';
 
 const CONFETTI_COLORS = ['#FFD700', '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#6B4EFF', '#FFEAA7'];
 
@@ -126,11 +130,8 @@ function splitIntoTimeSlots(description: string) {
 
 // ── Draggable slot list ───────────────────────────────────────────────────────
 
-const SLOT_KEYS = ['morning', 'afternoon', 'evening'] as const;
-type SlotKey = typeof SLOT_KEYS[number];
-
 interface SlotData {
-  key: SlotKey;
+  key: string;
   emoji: string;
   label: string;
   text: string;
@@ -138,139 +139,157 @@ interface SlotData {
 
 const SLOT_GAP = 8;
 
-function DraggableSlotList({
-  slots: initialSlots,
-  isDarkMode,
-  slotBg,
-  textColor,
-}: {
-  slots: SlotData[];
-  isDarkMode: boolean;
-  slotBg: string;
-  textColor: string;
-}) {
-  const [order, setOrder] = useState<SlotKey[]>(() => initialSlots.map(s => s.key));
-  const [draggingKey, setDraggingKey] = useState<SlotKey | null>(null);
+// Standalone factory — closures capture only refs/stable setters, no stale values.
+function makePanResponder(
+  key: string,
+  refs: {
+    dragState: React.MutableRefObject<{ key: string; targetIdx: number } | null>;
+    orderRef: React.MutableRefObject<string[]>;
+    heights: React.MutableRefObject<Record<string, number>>;
+    translateYs: Record<string, Animated.Value>;
+    scaleAnims: Record<string, Animated.Value>;
+    setDraggingKey: (k: string | null) => void;
+    setOrder: React.Dispatch<React.SetStateAction<string[]>>;
+  },
+) {
+  const { dragState, orderRef, heights, translateYs, scaleAnims, setDraggingKey, setOrder } = refs;
+  return PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
 
-  const slotsMap = useMemo(
-    () => Object.fromEntries(initialSlots.map(s => [s.key, s])) as Record<SlotKey, SlotData>,
-    [initialSlots],
+    onPanResponderGrant: () => {
+      dragState.current = { key, targetIdx: orderRef.current.indexOf(key) };
+      setDraggingKey(key);
+      if (scaleAnims[key]) Animated.spring(scaleAnims[key], { toValue: 1.03, useNativeDriver: true }).start();
+    },
+
+    onPanResponderMove: (_, { dy }) => {
+      if (dragState.current?.key !== key) return;
+      if (translateYs[key]) translateYs[key].setValue(dy);
+
+      const ord = orderRef.current;
+      const fromIdx = ord.indexOf(key);
+      const dragH = heights.current[key] ?? 52;
+      let fromTop = 0;
+      for (let j = 0; j < fromIdx; j++) fromTop += (heights.current[ord[j]] ?? 52) + SLOT_GAP;
+      const centerY = fromTop + dragH / 2 + dy;
+
+      let newTarget = ord.length - 1;
+      let runningY = 0;
+      for (let i = 0; i < ord.length; i++) {
+        const h = heights.current[ord[i]] ?? 52;
+        if (centerY < runningY + h) { newTarget = i; break; }
+        runningY += h + SLOT_GAP;
+      }
+
+      if (newTarget !== dragState.current.targetIdx) {
+        dragState.current.targetIdx = newTarget;
+        const draggedH = dragH + SLOT_GAP;
+        ord.forEach((k, i) => {
+          if (k === key || !translateYs[k]) return;
+          let offset = 0;
+          if (fromIdx < newTarget && i > fromIdx && i <= newTarget) offset = -draggedH;
+          else if (fromIdx > newTarget && i < fromIdx && i >= newTarget) offset = draggedH;
+          Animated.spring(translateYs[k], { toValue: offset, useNativeDriver: true }).start();
+        });
+      }
+    },
+
+    onPanResponderRelease: () => {
+      if (dragState.current?.key !== key) return;
+      const fromIdx = orderRef.current.indexOf(key);
+      const toIdx = dragState.current.targetIdx;
+      dragState.current = null;
+      setDraggingKey(null);
+      Animated.parallel([
+        ...Object.values(translateYs).map(v => Animated.spring(v, { toValue: 0, useNativeDriver: true })),
+        ...(scaleAnims[key] ? [Animated.spring(scaleAnims[key], { toValue: 1, useNativeDriver: true })] : []),
+      ]).start(() => {
+        if (fromIdx !== toIdx) {
+          setOrder(prev => {
+            const next = [...prev];
+            next.splice(fromIdx, 1);
+            next.splice(toIdx, 0, key);
+            return next;
+          });
+        }
+      });
+    },
+
+    onPanResponderTerminate: () => {
+      if (dragState.current?.key !== key) return;
+      dragState.current = null;
+      setDraggingKey(null);
+      Animated.parallel([
+        ...Object.values(translateYs).map(v => Animated.spring(v, { toValue: 0, useNativeDriver: true })),
+        ...(scaleAnims[key] ? [Animated.spring(scaleAnims[key], { toValue: 1, useNativeDriver: true })] : []),
+      ]).start();
+    },
+  });
+}
+
+const DraggableSlotList = React.forwardRef<
+  { addSlot: (slot: SlotData) => void },
+  { slots: SlotData[]; isDarkMode: boolean; slotBg: string; textColor: string }
+>(function DraggableSlotList({ slots: initialSlots, isDarkMode, slotBg, textColor }, ref) {
+  const [order, setOrder] = useState<string[]>(() => initialSlots.map(s => s.key));
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
+
+  // Source of truth for all slot data (initial + dynamically added)
+  const allSlotsRef = useRef<Record<string, SlotData>>(
+    Object.fromEntries(initialSlots.map(s => [s.key, s])),
   );
 
   const orderRef = useRef(order);
   orderRef.current = order;
 
-  const heights = useRef<Record<string, number>>({ morning: 52, afternoon: 52, evening: 52 });
-  const dragState = useRef<{ key: SlotKey; targetIdx: number } | null>(null);
+  const heights = useRef<Record<string, number>>(
+    Object.fromEntries(initialSlots.map(s => [s.key, 52])),
+  );
+  const dragState = useRef<{ key: string; targetIdx: number } | null>(null);
 
-  const translateYs = useRef<Record<string, Animated.Value>>({
-    morning: new Animated.Value(0),
-    afternoon: new Animated.Value(0),
-    evening: new Animated.Value(0),
-  }).current;
+  // Animated values keyed by slot key (mutable object — new keys added via addSlot)
+  const translateYsRef = useRef<Record<string, Animated.Value> | null>(null);
+  if (!translateYsRef.current) {
+    translateYsRef.current = Object.fromEntries(initialSlots.map(s => [s.key, new Animated.Value(0)]));
+  }
+  const translateYs = translateYsRef.current;
 
-  const scaleAnims = useRef<Record<string, Animated.Value>>({
-    morning: new Animated.Value(1),
-    afternoon: new Animated.Value(1),
-    evening: new Animated.Value(1),
-  }).current;
+  const scaleAnimsRef = useRef<Record<string, Animated.Value> | null>(null);
+  if (!scaleAnimsRef.current) {
+    scaleAnimsRef.current = Object.fromEntries(initialSlots.map(s => [s.key, new Animated.Value(1)]));
+  }
+  const scaleAnims = scaleAnimsRef.current;
 
-  // Pan responders created once — closures use refs so no stale-capture issues.
   const panRespondersRef = useRef<Record<string, ReturnType<typeof PanResponder.create>> | null>(null);
   if (!panRespondersRef.current) {
+    const sharedRefs = { dragState, orderRef, heights, translateYs, scaleAnims, setDraggingKey, setOrder };
     panRespondersRef.current = Object.fromEntries(
-      SLOT_KEYS.map(key => {
-        const pr = PanResponder.create({
-          onStartShouldSetPanResponder: () => true,
-          onMoveShouldSetPanResponder: () => true,
-
-          onPanResponderGrant: () => {
-            dragState.current = { key, targetIdx: orderRef.current.indexOf(key) };
-            setDraggingKey(key);
-            Animated.spring(scaleAnims[key], { toValue: 1.03, useNativeDriver: true }).start();
-          },
-
-          onPanResponderMove: (_, { dy }) => {
-            if (dragState.current?.key !== key) return;
-            translateYs[key].setValue(dy);
-
-            const ord = orderRef.current;
-            const fromIdx = ord.indexOf(key);
-            const dragH = heights.current[key] ?? 52;
-
-            // Absolute y of dragged item's centre
-            let fromTop = 0;
-            for (let j = 0; j < fromIdx; j++) fromTop += (heights.current[ord[j]] ?? 52) + SLOT_GAP;
-            const centerY = fromTop + dragH / 2 + dy;
-
-            // Determine which visual slot the centre is over
-            let newTarget = ord.length - 1;
-            let runningY = 0;
-            for (let i = 0; i < ord.length; i++) {
-              const h = heights.current[ord[i]] ?? 52;
-              if (centerY < runningY + h) { newTarget = i; break; }
-              runningY += h + SLOT_GAP;
-            }
-
-            if (newTarget !== dragState.current.targetIdx) {
-              dragState.current.targetIdx = newTarget;
-              const draggedH = dragH + SLOT_GAP;
-              ord.forEach((k, i) => {
-                if (k === key) return;
-                let offset = 0;
-                if (fromIdx < newTarget && i > fromIdx && i <= newTarget) offset = -draggedH;
-                else if (fromIdx > newTarget && i < fromIdx && i >= newTarget) offset = draggedH;
-                Animated.spring(translateYs[k], { toValue: offset, useNativeDriver: true }).start();
-              });
-            }
-          },
-
-          onPanResponderRelease: () => {
-            if (dragState.current?.key !== key) return;
-            const fromIdx = orderRef.current.indexOf(key);
-            const toIdx = dragState.current.targetIdx;
-            dragState.current = null;
-            setDraggingKey(null);
-
-            Animated.parallel([
-              ...Object.values(translateYs).map(v =>
-                Animated.spring(v, { toValue: 0, useNativeDriver: true }),
-              ),
-              Animated.spring(scaleAnims[key], { toValue: 1, useNativeDriver: true }),
-            ]).start(() => {
-              if (fromIdx !== toIdx) {
-                setOrder(prev => {
-                  const next = [...prev];
-                  next.splice(fromIdx, 1);
-                  next.splice(toIdx, 0, key);
-                  return next;
-                });
-              }
-            });
-          },
-
-          onPanResponderTerminate: () => {
-            if (dragState.current?.key !== key) return;
-            dragState.current = null;
-            setDraggingKey(null);
-            Animated.parallel([
-              ...Object.values(translateYs).map(v =>
-                Animated.spring(v, { toValue: 0, useNativeDriver: true }),
-              ),
-              Animated.spring(scaleAnims[key], { toValue: 1, useNativeDriver: true }),
-            ]).start();
-          },
-        });
-        return [key, pr];
-      }),
+      initialSlots.map(s => [s.key, makePanResponder(s.key, sharedRefs)]),
     );
   }
-  const panResponders = panRespondersRef.current;
+
+  useImperativeHandle(ref, () => ({
+    addSlot: (newSlot: SlotData) => {
+      if (!translateYs[newSlot.key]) translateYs[newSlot.key] = new Animated.Value(0);
+      if (!scaleAnims[newSlot.key]) scaleAnims[newSlot.key] = new Animated.Value(1);
+      if (!heights.current[newSlot.key]) heights.current[newSlot.key] = 52;
+      if (!panRespondersRef.current![newSlot.key]) {
+        panRespondersRef.current![newSlot.key] = makePanResponder(
+          newSlot.key,
+          { dragState, orderRef, heights, translateYs, scaleAnims, setDraggingKey, setOrder },
+        );
+      }
+      allSlotsRef.current[newSlot.key] = newSlot;
+      setOrder(prev => [...prev, newSlot.key]);
+    },
+  }));
 
   return (
     <View>
       {order.map((key, i) => {
-        const slot = slotsMap[key];
+        const slot = allSlotsRef.current[key];
+        if (!slot) return null;
         const isDragThis = draggingKey === key;
         return (
           <Animated.View
@@ -278,7 +297,10 @@ function DraggableSlotList({
             style={[
               { marginBottom: i < order.length - 1 ? SLOT_GAP : 0 },
               {
-                transform: [{ translateY: translateYs[key] }, { scale: scaleAnims[key] }],
+                transform: [
+                  { translateY: translateYs[key] ?? new Animated.Value(0) },
+                  { scale: scaleAnims[key] ?? new Animated.Value(1) },
+                ],
                 zIndex: isDragThis ? 10 : 1,
               },
             ]}
@@ -297,7 +319,7 @@ function DraggableSlotList({
                 <Text style={[styles.slotText, { color: textColor }]}>{slot.text || '—'}</Text>
               </View>
               <View
-                {...panResponders[key].panHandlers}
+                {...(panRespondersRef.current?.[key]?.panHandlers ?? {})}
                 hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               >
                 <AlignJustify
@@ -312,6 +334,95 @@ function DraggableSlotList({
         );
       })}
     </View>
+  );
+});
+
+// ── Add from Discover modal ───────────────────────────────────────────────────
+
+function AddFromDiscoverModal({
+  visible,
+  onClose,
+  onSelect,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSelect: (slot: SlotData) => void;
+}) {
+  const { colors, isDarkMode } = useAppSettings();
+  const [search, setSearch] = useState('');
+
+  const { data: destinations = [] } = useQuery({
+    queryKey: ['destinations'],
+    queryFn: discoverApi.getDestinations,
+    staleTime: 60000,
+  });
+
+  const activities = useMemo(() => {
+    const all: { text: string; source: string }[] = [];
+    destinations.forEach(dest => {
+      [...(dest.activities ?? []), ...(dest.highlights ?? [])].forEach(act => {
+        all.push({ text: act, source: `${dest.name}, ${dest.country}` });
+      });
+    });
+    const q = search.trim().toLowerCase();
+    return q
+      ? all.filter(a => a.text.toLowerCase().includes(q) || a.source.toLowerCase().includes(q))
+      : all;
+  }, [destinations, search]);
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.discoverOverlay}>
+        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
+        <View style={[styles.discoverSheet, { backgroundColor: isDarkMode ? '#1A1625' : '#fff' }]}>
+          <View style={styles.discoverHandle} />
+          <View style={styles.discoverHeaderRow}>
+            <Text style={[styles.discoverTitle, { color: colors.text }]}>Add from Discover</Text>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <X size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+          </View>
+          <View style={[styles.discoverSearch, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#F5F3FF' }]}>
+            <Search size={14} color={colors.textSecondary} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search activities..."
+              placeholderTextColor={isDarkMode ? 'rgba(255,255,255,0.3)' : '#AAA'}
+              style={[styles.discoverSearchInput, { color: colors.text }]}
+            />
+          </View>
+          <ScrollView style={styles.discoverList} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {activities.map((item, idx) => (
+              <TouchableOpacity
+                key={`${item.text}-${idx}`}
+                style={[styles.discoverItem, { borderBottomColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F0EEFF' }]}
+                onPress={() => {
+                  onSelect({
+                    key: `custom-${Date.now()}-${idx}`,
+                    emoji: '📍',
+                    label: item.source.split(',')[0],
+                    text: item.text,
+                  });
+                  onClose();
+                }}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.discoverItemEmoji}>📍</Text>
+                <View style={styles.discoverItemInfo}>
+                  <Text style={[styles.discoverItemName, { color: colors.text }]}>{item.text}</Text>
+                  <Text style={[styles.discoverItemSrc, { color: colors.textSecondary }]}>{item.source}</Text>
+                </View>
+                <Plus size={15} color="#6B4EFF" />
+              </TouchableOpacity>
+            ))}
+            {activities.length === 0 && (
+              <Text style={[styles.discoverEmpty, { color: colors.textSecondary }]}>No activities found</Text>
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -360,6 +471,9 @@ export default function TripDetailViewScreen() {
   const saveCardScale = useRef(new Animated.Value(1)).current;
   const saveCardTranslateY = useRef(new Animated.Value(0)).current;
   const saveCardOpacity = useRef(new Animated.Value(1)).current;
+
+  const [addingToDayIdx, setAddingToDayIdx] = useState<number | null>(null);
+  const dayListRefs = useRef<Array<{ addSlot: (s: SlotData) => void } | null>>([]);
 
   useEffect(() => {
     if (!bundleId) {
@@ -845,16 +959,21 @@ export default function TripDetailViewScreen() {
                         Day {dayNum} — {day.title ?? 'Day'}
                       </Text>
                       <DraggableSlotList
+                        ref={el => { dayListRefs.current[i] = el; }}
                         slots={[
-                          { key: 'morning' as const, emoji: '🌅', label: 'Morning', text: slots.morning },
-                          { key: 'afternoon' as const, emoji: '☀️', label: 'Afternoon', text: slots.afternoon },
-                          { key: 'evening' as const, emoji: '🌙', label: 'Evening', text: slots.evening },
+                          { key: 'morning', emoji: '🌅', label: 'Morning', text: slots.morning },
+                          { key: 'afternoon', emoji: '☀️', label: 'Afternoon', text: slots.afternoon },
+                          { key: 'evening', emoji: '🌙', label: 'Evening', text: slots.evening },
                         ]}
                         isDarkMode={isDarkMode}
                         slotBg={slotBg}
                         textColor={isDarkMode ? 'rgba(255,255,255,0.8)' : '#444'}
                       />
-                      <TouchableOpacity style={styles.addSlotBtn} activeOpacity={0.7}>
+                      <TouchableOpacity
+                        style={styles.addSlotBtn}
+                        activeOpacity={0.7}
+                        onPress={() => setAddingToDayIdx(i)}
+                      >
                         <Plus size={13} color="#6B4EFF" />
                         <Text style={styles.addSlotText}>Add from Discover</Text>
                       </TouchableOpacity>
@@ -1121,6 +1240,17 @@ export default function TripDetailViewScreen() {
         trip={shareData}
       />
 
+      <AddFromDiscoverModal
+        visible={addingToDayIdx !== null}
+        onClose={() => setAddingToDayIdx(null)}
+        onSelect={(slot) => {
+          if (addingToDayIdx !== null) {
+            dayListRefs.current[addingToDayIdx]?.addSlot(slot);
+          }
+          setAddingToDayIdx(null);
+        }}
+      />
+
       {/* Confetti burst */}
       {showConfetti ? <ConfettiBurst /> : null}
 
@@ -1357,6 +1487,53 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   addSlotText: { fontSize: 12, fontWeight: '600' as const, color: '#6B4EFF' },
+
+  discoverOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  discoverSheet: {
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 12,
+    paddingBottom: 48,
+    maxHeight: '72%',
+  },
+  discoverHandle: {
+    width: 36, height: 4, borderRadius: 2,
+    backgroundColor: 'rgba(120,120,128,0.3)',
+    alignSelf: 'center' as const,
+    marginBottom: 16,
+  },
+  discoverHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    marginBottom: 14,
+  },
+  discoverTitle: { fontSize: 17, fontWeight: '700' as const },
+  discoverSearch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 20,
+    marginBottom: 8,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  discoverSearchInput: { flex: 1, fontSize: 14, paddingVertical: 0 },
+  discoverList: { paddingHorizontal: 20 },
+  discoverItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 13,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  discoverItemEmoji: { fontSize: 20 },
+  discoverItemInfo: { flex: 1, gap: 2 },
+  discoverItemName: { fontSize: 14, fontWeight: '500' as const },
+  discoverItemSrc: { fontSize: 12 },
+  discoverEmpty: { textAlign: 'center' as const, paddingVertical: 40, fontSize: 14 },
 
   breakdownBarRow: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, marginBottom: 14 },
   breakdownBarSegment: { borderRadius: 3 },
