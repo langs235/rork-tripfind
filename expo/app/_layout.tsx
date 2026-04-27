@@ -11,9 +11,12 @@ import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
 import { TripCollaborationProvider } from "@/contexts/TripCollaborationContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import OfflineBanner from "@/components/OfflineBanner";
+import ShareToast from "@/components/ShareToast";
 import { View, StyleSheet, Animated } from "react-native";
+import * as Linking from "expo-linking";
 import { Compass } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { isShareableUrl, processSharedUrl } from "@/lib/shareHandler";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -165,6 +168,55 @@ const splashStyles = StyleSheet.create({
   },
 });
 
+type ToastState = { message: string; key: number } | null;
+
+function ShareHandler() {
+  const { isLoggedIn, user } = useAuth();
+  const [toast, setToast] = useState<ToastState>(null);
+  const processingRef = useRef<Set<string>>(new Set());
+
+  const handleUrl = useCallback(
+    async (rawUrl: string) => {
+      if (!isLoggedIn || !user) return;
+      if (!isShareableUrl(rawUrl)) return;
+      if (processingRef.current.has(rawUrl)) return;
+
+      processingRef.current.add(rawUrl);
+      setToast({ message: 'Saving to TripFind...', key: Date.now() });
+
+      try {
+        await processSharedUrl(rawUrl, user.id);
+        setToast({ message: 'Saved! Detecting location...', key: Date.now() });
+      } catch {
+        setToast({ message: 'Could not save link. Please try again.', key: Date.now() });
+      } finally {
+        // Keep in set briefly so rapid re-fires are ignored
+        setTimeout(() => processingRef.current.delete(rawUrl), 5000);
+      }
+    },
+    [isLoggedIn, user],
+  );
+
+  useEffect(() => {
+    // Handle URL that launched the app cold
+    Linking.getInitialURL().then(url => {
+      if (url) handleUrl(url);
+    });
+
+    // Handle URLs while app is foregrounded
+    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
+    return () => sub.remove();
+  }, [handleUrl]);
+
+  return (
+    <ShareToast
+      message={toast?.message ?? ''}
+      visible={toast !== null}
+      onHide={() => setToast(null)}
+    />
+  );
+}
+
 function RootLayoutNav() {
   const { isLoggedIn, isLoading, hasCompletedOnboarding } = useAuth();
   const segments = useSegments();
@@ -241,6 +293,7 @@ export default function RootLayout() {
                     <RootLayoutNav />
                     {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
                     <OfflineBanner />
+                    <ShareHandler />
                   </TripCollaborationProvider>
                 </AppSettingsProvider>
               </UserPreferencesProvider>

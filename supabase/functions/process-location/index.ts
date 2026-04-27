@@ -146,6 +146,23 @@ Deno.serve(async (req) => {
       alternative_locations: result.alternative_locations ?? null,
     }).eq('id', mediaId);
 
+    // Back-fill the saved_items placeholder created by the share handler
+    const destinationName = [result.place_name, result.city]
+      .filter(Boolean).join(', ') || (result.city as string) || 'Unknown';
+    const destinationCountry = (result.country as string) || '';
+    const clusterKey = destinationCountry.toLowerCase().replace(/\s+/g, '_') || 'unknown';
+
+    await supabase
+      .from('saved_items')
+      .update({
+        destination_name: destinationName,
+        destination_country: destinationCountry,
+        cluster_key: clusterKey,
+        processing_status: detectionStatus === 'completed' ? 'completed' : 'pending',
+      })
+      .eq('media_input_id', mediaId)
+      .eq('processing_status', 'pending');
+
     return new Response(JSON.stringify({ ok: true, detectionStatus }), { headers: corsHeaders });
   } catch (err) {
     console.error('[process-location]', err);

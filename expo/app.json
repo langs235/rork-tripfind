@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "rork-app",
+    "scheme": ["rork-app", "tripfind"],
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
@@ -22,7 +22,25 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "package": "app.tripfind_app_yquichh"
+      "package": "app.tripfind_app_yquichh",
+      "intentFilters": [
+        {
+          "action": "android.intent.action.SEND",
+          "data": [{ "mimeType": "text/plain" }],
+          "category": ["android.intent.category.DEFAULT"]
+        },
+        {
+          "action": "android.intent.action.VIEW",
+          "data": [
+            { "scheme": "https", "host": "*.tiktok.com" },
+            { "scheme": "https", "host": "vm.tiktok.com" },
+            { "scheme": "https", "host": "vt.tiktok.com" },
+            { "scheme": "https", "host": "*.instagram.com", "pathPrefix": "/reel" },
+            { "scheme": "https", "host": "*.instagram.com", "pathPrefix": "/p" }
+          ],
+          "category": ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/images/favicon.png"
