@@ -19,6 +19,8 @@ import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
+import { useUsage } from '@/hooks/useUsage';
+import PaywallModal from '@/components/PaywallModal';
 import { supabase } from '@/lib/supabase';
 import CalendarPicker from '@/components/CalendarPicker';
 import * as Location from 'expo-location';
@@ -69,7 +71,8 @@ export default function TripFiltersScreen() {
   const { colors, isDarkMode } = useAppSettings();
   const { user } = useAuth();
   const { preferences } = useUserPreferences();
-  const { canGenerate, generationsRemaining, generationLimit, incrementGenerations } = useSubscription();
+  const { generationsRemaining, generationLimit, incrementGenerations } = useSubscription();
+  const { canGenerateTrip, usage } = useUsage(user?.id);
 
   const {
     destinationName, destinationCountry, mediaId, source,
@@ -114,6 +117,7 @@ export default function TripFiltersScreen() {
   const [additionalContext, setAdditionalContext] = useState('');
   const [customBudgetInput, setCustomBudgetInput] = useState('');
   const [showLimitModal, setShowLimitModal] = useState(false);
+  const [paywallVisible, setPaywallVisible] = useState(false);
   // Phase A: richer intent inputs
   const [maxTravelHours, setMaxTravelHours] = useState<number | null>(null);
   const [flightPreference, setFlightPreference] = useState<FlightPreference>('any');
@@ -226,8 +230,8 @@ export default function TripFiltersScreen() {
       Alert.alert('Missing destination', 'Please go back and select a destination.');
       return;
     }
-    if (!canGenerate) {
-      setShowLimitModal(true);
+    if (!canGenerateTrip) {
+      setPaywallVisible(true);
       return;
     }
 
@@ -766,12 +770,16 @@ export default function TripFiltersScreen() {
 
           {/* Generation counter */}
           <Text style={[styles.generationCounter, { color: isDarkMode ? 'rgba(255,255,255,0.45)' : '#9B91AC' }]}>
-            {generationsRemaining} generation{generationsRemaining !== 1 ? 's' : ''} remaining this month
+            {usage.loading
+              ? `${generationsRemaining} generation${generationsRemaining !== 1 ? 's' : ''} remaining this month`
+              : usage.is_whitelisted
+                ? '⚡ Unlimited generations'
+                : `${Math.max(0, (usage.trips_limit ?? 2) - usage.trips_generated)} of ${usage.trips_limit ?? 2} generations remaining`}
           </Text>
 
           {/* Submit */}
           <TouchableOpacity
-            style={[styles.submitButton, (isSubmitting || !canGenerate) && { opacity: 0.7 }]}
+            style={[styles.submitButton, (isSubmitting || !canGenerateTrip) && { opacity: 0.7 }]}
             onPress={handleConfirm}
             disabled={isSubmitting}
             activeOpacity={0.85}
@@ -780,7 +788,7 @@ export default function TripFiltersScreen() {
               <ActivityIndicator size="small" color="#fff" />
             ) : (
               <>
-                <Text style={styles.submitText}>{canGenerate ? 'Build my trips' : 'Upgrade to generate'}</Text>
+                <Text style={styles.submitText}>{canGenerateTrip ? 'Build my trips' : 'Upgrade to generate'}</Text>
                 <ChevronRight size={20} color="#fff" />
               </>
             )}
@@ -819,35 +827,14 @@ export default function TripFiltersScreen() {
         isDarkMode={isDarkMode}
       />
 
-      {/* Generation limit modal */}
-      <Modal
-        visible={showLimitModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowLimitModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalSheet, { backgroundColor: isDarkMode ? '#1A1530' : '#fff' }]}>
-            <Text style={styles.modalEmoji}>🚀</Text>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Monthly limit reached</Text>
-            <Text style={[styles.modalBody, { color: colors.textMuted }]}>
-              You've used all {generationLimit} trip generation{generationLimit !== 1 ? 's' : ''} for this month.{'\n'}Resets on {nextResetDate}.
-            </Text>
-            <TouchableOpacity
-              style={styles.modalUpgradeBtn}
-              onPress={() => { setShowLimitModal(false); router.push('/subscription'); }}
-            >
-              <Text style={styles.modalUpgradeBtnText}>Upgrade plan</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.modalDismissBtn}
-              onPress={() => setShowLimitModal(false)}
-            >
-              <Text style={[styles.modalDismissBtnText, { color: colors.textMuted }]}>Maybe later</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <PaywallModal
+        visible={paywallVisible}
+        onClose={() => setPaywallVisible(false)}
+        limitType="trip"
+        currentTier={usage.tier}
+        used={usage.trips_generated}
+        limit={usage.trips_limit ?? 2}
+      />
     </View>
   );
 }

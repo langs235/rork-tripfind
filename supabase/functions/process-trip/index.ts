@@ -2,8 +2,15 @@
 // All orchestration logic lives in orchestrator.ts and its sub-modules.
 // n8n remains active as a 1-minute polling fallback for any rows this misses.
 
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
+import { checkAndIncrementUsage } from '../_shared/usageGuard.ts';
 import { runOrchestrator } from './orchestrator.ts';
+
+const supabase = createClient(
+  Deno.env.get('SUPABASE_URL')!,
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+);
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
@@ -17,18 +24,45 @@ Deno.serve(async (req) => {
       return new Response('missing tripRequestId', { status: 400, headers: corsHeaders });
     }
 
+    // Fetch trip to get user_id and source type for limit routing
+    const { data: tripRequest } = await supabase
+      .from('trip_requests')
+      .select('user_id, created_from')
+      .eq('id', tripRequestId)
+      .single();
+
+    if (tripRequest) {
+      const isCluster = tripRequest.created_from === 'cluster';
+
+      const usageCheck = await checkAndIncrementUsage(
+        supabase,
+        tripRequest.user_id,
+        isCluster ? 'cluster_trips_generated' : 'trips_generated',
+        isCluster ? 'cluster_trips_per_month' : 'trips_per_month',
+      );
+
+      if (!usageCheck.allowed) {
+        await supabase
+          .from('trip_requests')
+          .update({ status: 'failed', failure_reason: 'monthly_limit_reached' })
+          .eq('id', tripRequestId);
+
+        return new Response(
+          JSON.stringify({ blocked: true, reason: usageCheck.reason, tier: usageCheck.tier }),
+          { headers: corsHeaders },
+        );
+      }
+    }
+
     const result = await runOrchestrator(tripRequestId);
     return new Response(JSON.stringify({ ok: true, ...result }), { headers: corsHeaders });
   } catch (err) {
     console.error('[process-trip]', err);
-    // Mark trip failed if we know the ID
     if (tripRequestId) {
-      const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
-      const sb = createClient(
-        Deno.env.get('SUPABASE_URL')!,
-        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-      );
-      await sb.from('trip_requests').update({ status: 'failed' }).eq('id', tripRequestId);
+      await supabase
+        .from('trip_requests')
+        .update({ status: 'failed' })
+        .eq('id', tripRequestId);
     }
     return new Response(JSON.stringify({ error: String(err) }), {
       status: 500,

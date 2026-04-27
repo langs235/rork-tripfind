@@ -6,6 +6,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
 import { callClaude, parseJsonResponse } from '../_shared/claude.ts';
+import { checkAndIncrementUsage } from '../_shared/usageGuard.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -44,6 +45,22 @@ Deno.serve(async (req) => {
     if (count === 0) {
       // Already claimed by n8n or another invocation — that's fine
       return new Response(JSON.stringify({ skipped: true }), { headers: corsHeaders });
+    }
+
+    // Server-side usage limit check (enforced even if frontend is bypassed)
+    const usageCheck = await checkAndIncrementUsage(
+      supabase,
+      media.user_id,
+      'detections_used',
+      'detections_per_month',
+    );
+
+    if (!usageCheck.allowed) {
+      await markFailed(mediaId);
+      return new Response(
+        JSON.stringify({ blocked: true, reason: usageCheck.reason, tier: usageCheck.tier }),
+        { status: 402, headers: corsHeaders },
+      );
     }
 
     // Validate URL

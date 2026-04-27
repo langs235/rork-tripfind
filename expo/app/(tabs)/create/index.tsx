@@ -26,6 +26,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { usePendingMedia } from '@/contexts/PendingMediaContext';
 import { supabase } from '@/lib/supabase';
 import { getRecentConfirmedExamples } from '@/lib/imagelearning';
+import { useUsage } from '@/hooks/useUsage';
+import PaywallModal from '@/components/PaywallModal';
 
 const VIBE_SUGGESTIONS = [
   'Luxury island with caves and turquoise water',
@@ -53,11 +55,13 @@ export default function CreateScreen() {
   ).current;
   const footerOpacity = useRef(new Animated.Value(0)).current;
 
+  const { canDetect, usage } = useUsage(user?.id);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkInput, setLinkInput] = useState('');
   const [showVibeModal, setShowVibeModal] = useState(false);
   const [vibeInput, setVibeInput] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+  const [paywallVisible, setPaywallVisible] = useState(false);
 
   interface BuiltTrip {
     id: string;
@@ -105,6 +109,10 @@ export default function CreateScreen() {
 
   // Upload photo to Supabase Storage and insert media_inputs row (requires active session)
   const uploadPhotoAndDetect = useCallback(async (uri: string) => {
+    if (!canDetect) {
+      setPaywallVisible(true);
+      return;
+    }
     setIsUploading(true);
     try {
       // Convert to JPEG (handles HEIC and any other format from iOS/Android)
@@ -183,6 +191,10 @@ export default function CreateScreen() {
 
   // Insert TikTok/Instagram link row into media_inputs (requires active session)
   const submitLinkAndDetect = useCallback(async (link: string) => {
+    if (!canDetect) {
+      setPaywallVisible(true);
+      return;
+    }
     const isInstagram = link.includes('instagram.com') || link.includes('instagr.am');
     const isTikTok = link.includes('tiktok.com') || link.includes('vm.tiktok.com');
 
@@ -630,6 +642,15 @@ export default function CreateScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <PaywallModal
+        visible={paywallVisible}
+        onClose={() => setPaywallVisible(false)}
+        limitType="detection"
+        currentTier={usage.tier}
+        used={usage.detections_used}
+        limit={usage.detections_limit ?? 5}
+      />
     </View>
   );
 }

@@ -7,6 +7,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
+import { useUsage } from "@/hooks/useUsage";
 import { supabase } from "@/lib/supabase";
 import { getTakenTripIds } from "@/lib/tripStatus";
 
@@ -26,6 +27,7 @@ export default function ProfileScreen() {
   const { user, isLoggedIn } = useAuth();
   const { colors, isDarkMode, toggleTheme } = useAppSettings();
   const { subscription, generationsRemaining, generationLimit } = useSubscription();
+  const { usage } = useUsage(user?.id);
 
   const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
@@ -200,6 +202,51 @@ export default function ProfileScreen() {
             );
           })}
         </View>
+
+        {/* Monthly usage summary */}
+        {!usage.loading && (
+          <View style={{ marginHorizontal: 20, marginTop: 16, backgroundColor: isDarkMode ? 'rgba(107,78,255,0.08)' : 'rgba(107,78,255,0.06)', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: isDarkMode ? 'rgba(107,78,255,0.2)' : 'rgba(107,78,255,0.15)' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>This month</Text>
+              {usage.is_whitelisted ? (
+                <Text style={{ fontSize: 12, color: '#A78BFA', fontWeight: '700' }}>⚡ Developer — Unlimited</Text>
+              ) : (
+                <Text style={{ fontSize: 12, fontWeight: '600', color: usage.tier === 'premium' ? '#FFD700' : usage.tier === 'basic' ? '#A78BFA' : colors.textTertiary }}>
+                  {usage.tier.charAt(0).toUpperCase() + usage.tier.slice(1)}
+                </Text>
+              )}
+            </View>
+
+            {[
+              { label: 'Detections', used: usage.detections_used, limit: usage.detections_limit },
+              { label: 'Trip generations', used: usage.trips_generated, limit: usage.trips_limit },
+              { label: 'AI-built trips', used: usage.cluster_trips_generated, limit: usage.cluster_trips_limit },
+            ].map(({ label, used: rowUsed, limit }) => (
+              <View key={label} style={{ marginBottom: 10 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <Text style={{ fontSize: 13, color: colors.textTertiary }}>{label}</Text>
+                  <Text style={{ fontSize: 13, color: colors.text, fontWeight: '600' }}>
+                    {rowUsed} / {limit === null ? '∞' : limit}
+                  </Text>
+                </View>
+                {limit !== null && (
+                  <View style={{ height: 4, backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)', borderRadius: 2, overflow: 'hidden' }}>
+                    <View style={{ height: '100%', borderRadius: 2, width: `${Math.min((rowUsed / Math.max(limit, 1)) * 100, 100)}%` as any, backgroundColor: rowUsed >= limit ? '#E74C3C' : '#6B4EFF' }} />
+                  </View>
+                )}
+              </View>
+            ))}
+
+            {usage.tier === 'free' && !usage.is_whitelisted && (
+              <TouchableOpacity
+                onPress={() => router.push('/subscription')}
+                style={{ marginTop: 4 }}
+              >
+                <Text style={{ fontSize: 13, color: '#A78BFA', fontWeight: '600' }}>Upgrade for more →</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
 
         <View style={styles.preferencesSection}>
           <Text style={styles.sectionTitle}>Travel Style</Text>
