@@ -936,6 +936,54 @@ export default function TripDetailViewScreen() {
         </ScrollView>
       </SafeAreaView>
 
+      {/* Sticky bottom bar */}
+      <View style={styles.stickyBar}>
+        <View style={styles.stickyRow}>
+          <TouchableOpacity
+            style={styles.bookFlightBtn}
+            onPress={() => void openUrl(
+              bundle.transport_booking_url ??
+              buildFlightSearchUrl({
+                destinationName: bundle.destination_name ?? '',
+                destinationCountry: bundle.destination_country ?? '',
+                departureAirport: tripRequest?.departure_airport ?? undefined,
+                startDate: tripRequest?.filter_start_date ?? undefined,
+              })
+            )}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.bookFlightText}>✈️  Book Flight</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.bookHotelBtn}
+            onPress={() => void openUrl(
+              bundle.stay_booking_url ??
+              buildHotelSearchUrl({
+                destinationName: bundle.destination_name ?? '',
+                destinationCountry: bundle.destination_country ?? '',
+                startDate: tripRequest?.filter_start_date ?? undefined,
+                endDate: tripRequest?.filter_end_date ?? undefined,
+              })
+            )}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.bookHotelText}>🏨  Book Hotel</Text>
+          </TouchableOpacity>
+        </View>
+        <Animated.View style={{ transform: [{ scale: saveCardScale }, { translateY: saveCardTranslateY }], opacity: saveCardOpacity }}>
+          <TouchableOpacity
+            style={styles.saveTripBtn}
+            onPress={() => void handleSaveTrip()}
+            disabled={isSavedDb || saving}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.saveTripText, isSavedDb && { color: '#10B981' }]}>
+              {saving ? 'Saving...' : isSavedDb ? '✓ Saved' : 'Save Trip'}
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
+
       <ShareTripModal
         visible={shareModalVisible}
         onClose={() => setShareModalVisible(false)}
@@ -996,7 +1044,7 @@ const styles = StyleSheet.create({
   topTitle: { fontSize: 16, fontWeight: '700' as const, textAlign: 'center' },
   topSub: { fontSize: 12, marginTop: 2 },
 
-  scroll: { paddingHorizontal: 18, paddingBottom: 60, gap: 14, paddingTop: 4 },
+  scroll: { paddingHorizontal: 18, paddingBottom: 140, gap: 14, paddingTop: 4 },
 
   heroCard: {
     borderRadius: 20,
@@ -1173,4 +1221,36 @@ const styles = StyleSheet.create({
   discoverItemSrc: { fontSize: 12 },
   discoverEmpty: { textAlign: 'center' as const, paddingVertical: 40, fontSize: 14 },
 
+  stickyBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#0F0D1A',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 32,
+  },
+  stickyRow: { flexDirection: 'row', gap: 10, marginBottom: 8 },
+  bookFlightBtn: {
+    flex: 1,
+    backgroundColor: '#00C48C',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  bookFlightText: { color: '#fff', fontSize: 14, fontWeight: '700' as const },
+  bookHotelBtn: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: '#00C48C',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  bookHotelText: { color: '#00C48C', fontSize: 14, fontWeight: '700' as const },
+  saveTripBtn: { alignItems: 'center', paddingVertical: 6 },
+  saveTripText: { color: '#555', fontSize: 14, fontWeight: '500' as const },
 });
