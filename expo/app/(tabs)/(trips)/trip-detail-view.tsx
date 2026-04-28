@@ -20,23 +20,14 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   ArrowLeft,
-  Plane,
   Hotel,
   Calendar,
-  DollarSign,
   Zap,
   CheckCircle,
   ChevronRight,
-  ExternalLink,
   MapPin,
-  Clock,
   Share2,
-  Star,
   Heart,
-  Luggage,
-  PenLine,
-  Navigation,
-  Bookmark,
   AlignJustify,
   Plus,
   Search,
@@ -49,10 +40,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getDestinationImage } from '@/lib/destinationImage';
 import { isTripSaved, toggleSavedTrip } from '@/lib/savedTrips';
 import { isBundleSaved, saveBundleToSupabase } from '@/lib/savedItemsDb';
-import { markTripTaken, getTakenTripIds } from '@/lib/tripStatus';
 import { formatPrice } from '@/lib/currency';
-import { getTripNote, saveTripNote } from '@/lib/tripNotes';
-import { checkAndUnlock } from '@/lib/achievements';
 import { buildFlightSearchUrl, buildHotelSearchUrl } from '@/lib/bookingUrls';
 import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
@@ -450,19 +438,6 @@ export default function TripDetailViewScreen() {
   const [error, setError] = useState('');
   const [shareModalVisible, setShareModalVisible] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
-  const [isTaken, setIsTaken] = useState(false);
-  const [reviewStats, setReviewStats] = useState<{ avg: number; count: number } | null>(null);
-
-  // Trip notes
-  const [note, setNote] = useState('');
-  const [editingNote, setEditingNote] = useState(false);
-  const [noteInput, setNoteInput] = useState('');
-
-  // Post-trip rating
-  const [showRatingModal, setShowRatingModal] = useState(false);
-  const [ratingStars, setRatingStars] = useState(0);
-  const [ratingNote, setRatingNote] = useState('');
-  const [submittingRating, setSubmittingRating] = useState(false);
 
   // Supabase save state + animation
   const [isSavedDb, setIsSavedDb] = useState(false);
@@ -471,6 +446,13 @@ export default function TripDetailViewScreen() {
   const saveCardScale = useRef(new Animated.Value(1)).current;
   const saveCardTranslateY = useRef(new Animated.Value(0)).current;
   const saveCardOpacity = useRef(new Animated.Value(1)).current;
+
+  const [expandedSection, setExpandedSection] = useState<'flight' | 'hotel' | 'activities' | null>(null);
+  const [whyExpanded, setWhyExpanded] = useState(false);
+
+  const toggleSection = (section: 'flight' | 'hotel' | 'activities') => {
+    setExpandedSection(prev => prev === section ? null : section);
+  };
 
   const [addingToDayIdx, setAddingToDayIdx] = useState<number | null>(null);
   const dayListRefs = useRef<Array<{ addSlot: (s: SlotData) => void } | null>>([]);
@@ -504,11 +486,9 @@ export default function TripDetailViewScreen() {
         }
         setBundle(data);
         if (data && user) {
-          const [saved, savedDb, takenIds, existingNote, reqRes] = await Promise.all([
+          const [saved, savedDb, reqRes] = await Promise.all([
             isTripSaved(user.id, data.trip_request_id),
             isBundleSaved(user.id, data.id),
-            getTakenTripIds(),
-            getTripNote(data.id),
             supabase
               .from('trip_requests')
               .select('departure_airport, filter_start_date, filter_end_date, booked_activity_ids')
@@ -517,24 +497,11 @@ export default function TripDetailViewScreen() {
           ]);
           setIsSaved(saved);
           setIsSavedDb(savedDb);
-          setIsTaken(takenIds.has(data.trip_request_id));
-          setNote(existingNote);
           if (reqRes.data) {
             setTripRequest(reqRes.data);
             if (Array.isArray(reqRes.data.booked_activity_ids)) {
               setBookedActivityIds(reqRes.data.booked_activity_ids);
             }
-          }
-        }
-        // Fetch review stats for this destination
-        if (data?.destination_name) {
-          const { data: reviews } = await supabase
-            .from('trip_reviews')
-            .select('rating')
-            .eq('destination_name', data.destination_name);
-          if (reviews && reviews.length > 0) {
-            const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
-            setReviewStats({ avg, count: reviews.length });
           }
         }
       }
@@ -724,7 +691,7 @@ export default function TripDetailViewScreen() {
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
-          {/* Hero price card */}
+          {/* 1. Hero price card */}
           <View style={[styles.heroCard, { backgroundColor: cardBg, borderColor: accent }]}>
             <View style={styles.heroLeft}>
               <View style={styles.heroDestRow}>
@@ -749,191 +716,28 @@ export default function TripDetailViewScreen() {
             </View>
           </View>
 
-          {/* Cost breakdown */}
-          {(bundle.transport_price_eur || bundle.stay_price_eur || activities.length > 0) ? (() => {
-            const flightCost = bundle.transport_price_eur ?? 0;
-            const stayCost = bundle.stay_price_eur ?? 0;
-            const activitiesCost = activities.reduce((sum, a) => sum + (a.price_eur ?? 0), 0);
-            const total = (bundle.total_price_eur ?? (flightCost + stayCost + activitiesCost)) || 1;
-            const rows = [
-              { label: 'Flight', cost: flightCost, color: '#3B82F6', emoji: '✈️' },
-              { label: 'Stay', cost: stayCost, color: '#10B981', emoji: '🏨' },
-              { label: 'Activities', cost: activitiesCost, color: '#F59E0B', emoji: '🎯' },
-            ].filter(r => r.cost > 0);
-            if (rows.length < 2) return null;
-            return (
-              <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-                <View style={styles.cardHeaderRow}>
-                  <DollarSign size={16} color={accent} />
-                  <Text style={[styles.cardHeaderText, { color: colors.text }]}>Cost Breakdown</Text>
-                </View>
-                <View style={styles.breakdownBarRow}>
-                  {rows.map((r) => (
-                    <View
-                      key={r.label}
-                      style={[styles.breakdownBarSegment, { backgroundColor: r.color, flex: r.cost / total }]}
-                    />
-                  ))}
-                </View>
-                <View style={styles.breakdownLegend}>
-                  {rows.map((r) => (
-                    <View key={r.label} style={styles.breakdownLegendItem}>
-                      <View style={[styles.breakdownDot, { backgroundColor: r.color }]} />
-                      <View>
-                        <Text style={[styles.breakdownLegendLabel, { color: sectionLabel }]}>{r.emoji} {r.label}</Text>
-                        <Text style={[styles.breakdownLegendValue, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                          €{r.cost.toLocaleString()}
-                          <Text style={[styles.breakdownPct, { color: sectionLabel }]}> {Math.round((r.cost / total) * 100)}%</Text>
-                        </Text>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            );
-          })() : null}
-
-          {/* Why this fits */}
+          {/* 2. Why this fits you (max 3 lines) */}
           {bundle.why_this_fits ? (
             <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
               <View style={styles.cardHeaderRow}>
                 <Zap size={16} color={accent} />
                 <Text style={[styles.cardHeaderText, { color: colors.text }]}>Why this fits you</Text>
               </View>
-              <Text style={[styles.bodyText, { color: isDarkMode ? 'rgba(255,255,255,0.7)' : '#555' }]}>
+              <Text
+                style={[styles.bodyText, { color: isDarkMode ? 'rgba(255,255,255,0.7)' : '#555' }]}
+                numberOfLines={whyExpanded ? undefined : 3}
+              >
                 {bundle.why_this_fits}
               </Text>
+              <TouchableOpacity onPress={() => setWhyExpanded(p => !p)} activeOpacity={0.7}>
+                <Text style={[styles.readMoreText, { color: accent }]}>
+                  {whyExpanded ? 'Show less' : 'Read more'}
+                </Text>
+              </TouchableOpacity>
             </View>
           ) : null}
 
-          {/* Summary */}
-          {bundle.trip_summary ? (
-            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-              <Text style={[styles.bodyText, { color: isDarkMode ? 'rgba(255,255,255,0.7)' : '#555' }]}>
-                {bundle.trip_summary}
-              </Text>
-            </View>
-          ) : null}
-
-          {/* Flight */}
-          {bundle.transport_title ? (
-            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-              <View style={styles.cardHeaderRow}>
-                <Plane size={16} color={accent} />
-                <Text style={[styles.cardHeaderText, { color: colors.text }]}>Flight</Text>
-              </View>
-              <View style={styles.bookingRow}>
-                <View style={styles.bookingInfo}>
-                  <Text style={[styles.bookingTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                    {bundle.transport_title}
-                  </Text>
-                  {bundle.transport_provider ? (
-                    <Text style={[styles.bookingProvider, { color: sectionLabel }]}>
-                      via {bundle.transport_provider}
-                    </Text>
-                  ) : null}
-                </View>
-                {bundle.transport_price_eur ? (
-                  <Text style={[styles.bookingPrice, { color: accent }]}>
-                    {formatPrice(bundle.transport_price_eur, currency)}
-                  </Text>
-                ) : null}
-              </View>
-              {bundle.transport_booking_url ? (
-                <TouchableOpacity
-                  style={[styles.bookNowBtn, { backgroundColor: accent }]}
-                  onPress={() => void openUrl(bundle.transport_booking_url)}
-                  activeOpacity={0.85}
-                >
-                  <ExternalLink size={16} color="#fff" />
-                  <Text style={styles.bookNowText}>Book Flight</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          ) : null}
-
-          {/* Hotel */}
-          {bundle.stay_title ? (
-            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-              <View style={styles.cardHeaderRow}>
-                <Hotel size={16} color={accent} />
-                <Text style={[styles.cardHeaderText, { color: colors.text }]}>Stay</Text>
-              </View>
-              <View style={styles.bookingRow}>
-                <View style={styles.bookingInfo}>
-                  <Text style={[styles.bookingTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                    {bundle.stay_title}
-                  </Text>
-                  {bundle.stay_provider ? (
-                    <Text style={[styles.bookingProvider, { color: sectionLabel }]}>
-                      via {bundle.stay_provider}
-                    </Text>
-                  ) : null}
-                </View>
-                {bundle.stay_price_eur ? (
-                  <Text style={[styles.bookingPrice, { color: accent }]}>
-                    {formatPrice(bundle.stay_price_eur, currency)}
-                  </Text>
-                ) : null}
-              </View>
-              {bundle.stay_booking_url ? (
-                <TouchableOpacity
-                  style={[styles.bookNowBtn, { backgroundColor: accent }]}
-                  onPress={() => void openUrl(bundle.stay_booking_url)}
-                  activeOpacity={0.85}
-                >
-                  <ExternalLink size={16} color="#fff" />
-                  <Text style={styles.bookNowText}>Book Hotel</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          ) : null}
-
-          {/* Activities */}
-          {bundle.activities_enabled && activities.length > 0 ? (
-            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardHeaderEmoji}>🎯</Text>
-                <Text style={[styles.cardHeaderText, { color: colors.text }]}>Activities</Text>
-              </View>
-              <View style={styles.activitiesList}>
-                {activities.map((act, i) => (
-                  <View key={i} style={[styles.activityItem, { borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F0EEFF' }]}>
-                    <View style={styles.activityLeft}>
-                      <CheckCircle size={14} color={bookedActivityIds.includes(act.name) ? '#10B981' : accent} />
-                      <View style={styles.activityInfo}>
-                        <Text style={[styles.activityName, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                          {act.name}
-                        </Text>
-                        {act.duration ? (
-                          <Text style={[styles.activityMeta, { color: sectionLabel }]}>{act.duration}</Text>
-                        ) : null}
-                      </View>
-                    </View>
-                    <View style={styles.activityRight}>
-                      {act.price_eur != null ? (
-                        <Text style={[styles.activityPrice, { color: accent }]}>€{act.price_eur}</Text>
-                      ) : null}
-                      {bookedActivityIds.includes(act.name) ? (
-                        <View style={styles.bookedBadge}>
-                          <Text style={styles.bookedBadgeText}>✓ Booked</Text>
-                        </View>
-                      ) : (act.booking_url || true) ? (
-                        <TouchableOpacity
-                          style={[styles.bookBtn, { borderColor: accent }]}
-                          onPress={() => void handleBookActivity(act.name, act.booking_url)}
-                        >
-                          <Text style={[styles.bookBtnText, { color: accent }]}>Book</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {/* Itinerary */}
+          {/* 3. Itinerary — day-by-day, drag/drop unchanged */}
           {itinerary.length > 0 ? (
             <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
               <View style={styles.cardHeaderRow}>
@@ -984,255 +788,201 @@ export default function TripDetailViewScreen() {
             </View>
           ) : null}
 
-          {/* Trip Notes */}
-          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-            <View style={styles.cardHeaderRow}>
-              <PenLine size={16} color={accent} />
-              <Text style={[styles.cardHeaderText, { color: colors.text }]}>My Notes</Text>
-              <TouchableOpacity
-                style={{ marginLeft: 'auto' as any }}
-                onPress={() => { setNoteInput(note); setEditingNote(true); }}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={[styles.noteEditBtn, { color: accent }]}>{note ? 'Edit' : 'Add note'}</Text>
-              </TouchableOpacity>
-            </View>
-            {editingNote ? (
-              <View style={styles.noteEditWrap}>
-                <TextInput
-                  style={[styles.noteInput, { color: colors.text, borderColor: accent, backgroundColor: isDarkMode ? 'rgba(255,255,255,0.04)' : '#FAFAFA' }]}
-                  value={noteInput}
-                  onChangeText={setNoteInput}
-                  placeholder="Add a personal note for this trip..."
-                  placeholderTextColor={isDarkMode ? 'rgba(255,255,255,0.3)' : '#BBB'}
-                  multiline
-                  autoFocus
-                />
-                <View style={styles.noteActions}>
-                  <TouchableOpacity
-                    style={[styles.noteSaveBtn, { backgroundColor: accent }]}
-                    onPress={async () => {
-                      await saveTripNote(bundleId ?? '', noteInput);
-                      setNote(noteInput);
-                      setEditingNote(false);
-                    }}
-                  >
-                    <Text style={styles.noteSaveBtnText}>Save</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => setEditingNote(false)}>
-                    <Text style={[styles.noteCancelText, { color: colors.textSecondary }]}>Cancel</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : note ? (
-              <Text style={[styles.noteBody, { color: isDarkMode ? 'rgba(255,255,255,0.65)' : '#555' }]}>{note}</Text>
-            ) : (
-              <Text style={[styles.notePlaceholder, { color: isDarkMode ? 'rgba(255,255,255,0.25)' : '#CCC' }]}>
-                Tap "Add note" to jot down thoughts, reminders, or ideas for this trip.
-              </Text>
-            )}
-          </View>
+          {/* 4. Trip Details accordion */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder, gap: 0, paddingVertical: 4 }]}>
+            <Text style={[styles.accordionSectionLabel, { color: sectionLabel }]}>TRIP DETAILS</Text>
 
-          {/* Reviews summary card */}
-          <TouchableOpacity
-            style={[styles.card, styles.reviewsCard, { backgroundColor: cardBg, borderColor: cardBorder }]}
-            onPress={() => router.push({
-              pathname: '/(tabs)/(trips)/trip-reviews',
-              params: {
-                destinationName: bundle.destination_name,
-                destinationCountry: bundle.destination_country,
-                tripRequestId: bundle.trip_request_id,
-                bundleId: bundle.id,
-              },
-            })}
-            activeOpacity={0.8}
-          >
-            <View style={styles.reviewsCardLeft}>
-              <Star size={18} color="#F59E0B" fill="#F59E0B" />
-              <View style={styles.reviewsCardInfo}>
-                {reviewStats ? (
-                  <>
-                    <Text style={[styles.reviewsCardRating, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                      {reviewStats.avg.toFixed(1)}
-                      <Text style={[styles.reviewsCardCount, { color: sectionLabel }]}>
-                        {' '}({reviewStats.count} review{reviewStats.count !== 1 ? 's' : ''})
+            {/* Flight row */}
+            {bundle.transport_title ? (
+              <>
+                <TouchableOpacity
+                  style={styles.accordionRow}
+                  onPress={() => toggleSection('flight')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.accordionEmoji}>✈️</Text>
+                  <View style={styles.accordionRowInfo}>
+                    <Text style={[styles.accordionRowLabel, { color: colors.text }]}>Flight</Text>
+                    {bundle.transport_price_eur ? (
+                      <Text style={[styles.accordionRowSub, { color: accent }]}>
+                        {formatPrice(bundle.transport_price_eur, currency)}
                       </Text>
+                    ) : null}
+                  </View>
+                  <ChevronRight
+                    size={18}
+                    color={sectionLabel}
+                    style={expandedSection === 'flight' ? styles.chevronDown : styles.chevronRight}
+                  />
+                </TouchableOpacity>
+                {expandedSection === 'flight' ? (
+                  <View style={styles.accordionContent}>
+                    <Text style={[styles.accordionContentTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                      {bundle.transport_title}
                     </Text>
-                    <Text style={[styles.reviewsCardSub, { color: sectionLabel }]}>
-                      Traveler reviews for {bundle.destination_name}
+                    {bundle.transport_provider ? (
+                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
+                        via {bundle.transport_provider}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+                <View style={[styles.accordionDivider, { backgroundColor: cardBorder }]} />
+              </>
+            ) : null}
+
+            {/* Hotel row */}
+            {bundle.stay_title ? (
+              <>
+                <TouchableOpacity
+                  style={styles.accordionRow}
+                  onPress={() => toggleSection('hotel')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.accordionEmoji}>🏨</Text>
+                  <View style={styles.accordionRowInfo}>
+                    <Text style={[styles.accordionRowLabel, { color: colors.text }]}>Hotel</Text>
+                    {bundle.stay_price_eur ? (
+                      <Text style={[styles.accordionRowSub, { color: accent }]}>
+                        {formatPrice(bundle.stay_price_eur, currency)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <ChevronRight
+                    size={18}
+                    color={sectionLabel}
+                    style={expandedSection === 'hotel' ? styles.chevronDown : styles.chevronRight}
+                  />
+                </TouchableOpacity>
+                {expandedSection === 'hotel' ? (
+                  <View style={styles.accordionContent}>
+                    <Text style={[styles.accordionContentTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                      {bundle.stay_title}
                     </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={[styles.reviewsCardRating, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                      Reviews
+                    {bundle.stay_provider ? (
+                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
+                        via {bundle.stay_provider}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+                {bundle.activities_enabled && activities.length > 0 ? (
+                  <View style={[styles.accordionDivider, { backgroundColor: cardBorder }]} />
+                ) : null}
+              </>
+            ) : null}
+
+            {/* Activities row */}
+            {bundle.activities_enabled && activities.length > 0 ? (
+              <>
+                <TouchableOpacity
+                  style={styles.accordionRow}
+                  onPress={() => toggleSection('activities')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.accordionEmoji}>🎯</Text>
+                  <View style={styles.accordionRowInfo}>
+                    <Text style={[styles.accordionRowLabel, { color: colors.text }]}>Activities</Text>
+                    <Text style={[styles.accordionRowSub, { color: sectionLabel }]}>
+                      {activities.length} planned
                     </Text>
-                    <Text style={[styles.reviewsCardSub, { color: sectionLabel }]}>
-                      Be the first to review {bundle.destination_name}
-                    </Text>
-                  </>
-                )}
-              </View>
-            </View>
-            <ChevronRight size={18} color={sectionLabel} />
-          </TouchableOpacity>
-
-          {/* Bottom Book All CTA */}
-          <View style={styles.bottomCtas}>
-            {/* Book Flight — always visible, falls back to Google search */}
-            <TouchableOpacity
-              style={[styles.ctaBtn, { backgroundColor: accent }]}
-              onPress={() => void openUrl(
-                bundle.transport_booking_url ??
-                buildFlightSearchUrl({
-                  destinationName: bundle.destination_name ?? '',
-                  destinationCountry: bundle.destination_country ?? '',
-                  departureAirport: tripRequest?.departure_airport ?? undefined,
-                  startDate: tripRequest?.filter_start_date ?? undefined,
-                })
-              )}
-              activeOpacity={0.85}
-            >
-              <Plane size={18} color="#fff" />
-              <Text style={styles.ctaBtnText}>Book Flight</Text>
-              <ExternalLink size={15} color="rgba(255,255,255,0.75)" />
-            </TouchableOpacity>
-
-            {/* Book Hotel — always visible, falls back to Booking.com search */}
-            <TouchableOpacity
-              style={[styles.ctaBtn, { backgroundColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#F3F0FF', borderWidth: 1.5, borderColor: accent }]}
-              onPress={() => void openUrl(
-                bundle.stay_booking_url ??
-                buildHotelSearchUrl({
-                  destinationName: bundle.destination_name ?? '',
-                  destinationCountry: bundle.destination_country ?? '',
-                  startDate: tripRequest?.filter_start_date ?? undefined,
-                  endDate: tripRequest?.filter_end_date ?? undefined,
-                })
-              )}
-              activeOpacity={0.85}
-            >
-              <Hotel size={18} color={accent} />
-              <Text style={[styles.ctaBtnText, { color: accent }]}>Book Hotel</Text>
-              <ExternalLink size={15} color={accent + 'AA'} />
-            </TouchableOpacity>
-
-            {/* Mark as Taken */}
-            <TouchableOpacity
-              style={[styles.ctaBtn, {
-                backgroundColor: isTaken ? '#10B981' : 'transparent',
-                borderWidth: isTaken ? 0 : 1.5,
-                borderColor: '#10B981',
-              }]}
-              onPress={async () => {
-                if (isTaken) return;
-                if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                await markTripTaken(bundle.trip_request_id);
-                setIsTaken(true);
-                void checkAndUnlock({ tripsTaken: 1 });
-                // Show rating prompt after short delay
-                setTimeout(() => setShowRatingModal(true), 600);
-              }}
-              activeOpacity={0.85}
-            >
-              <CheckCircle size={18} color={isTaken ? '#fff' : '#10B981'} />
-              <Text style={[styles.ctaBtnText, { color: isTaken ? '#fff' : '#10B981' }]}>
-                {isTaken ? 'Trip Taken ✓' : 'Mark as Taken'}
-              </Text>
-            </TouchableOpacity>
-
-            {/* Packing List */}
-            <TouchableOpacity
-              style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}
-              onPress={() => {
-                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push({
-                  pathname: '/(tabs)/(trips)/packing-list',
-                  params: {
-                    bundleId: bundle.id,
-                    destination: bundle.destination_name,
-                    country: bundle.destination_country,
-                    days: String(itinerary.length || 5),
-                    activities: JSON.stringify(activities),
-                  },
-                });
-              }}
-              activeOpacity={0.85}
-            >
-              <Luggage size={18} color={accent} />
-              <Text style={[styles.ctaBtnText, { color: accent }]}>Packing List</Text>
-            </TouchableOpacity>
-
-            {/* Door-to-Door Route */}
-            <TouchableOpacity
-              style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}
-              onPress={() => {
-                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push({ pathname: '/(tabs)/(trips)/route-plan', params: { bundleId: bundle.id } });
-              }}
-              activeOpacity={0.85}
-            >
-              <Navigation size={18} color={accent} />
-              <Text style={[styles.ctaBtnText, { color: accent }]}>Door-to-Door Route</Text>
-            </TouchableOpacity>
-
-            {/* Budget & Re-optimize */}
-            <TouchableOpacity
-              style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}
-              onPress={() => {
-                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                router.push({
-                  pathname: '/(tabs)/(trips)/budget-dashboard',
-                  params: { tripRequestId: bundle.trip_request_id, bundleId: bundle.id },
-                });
-              }}
-              activeOpacity={0.85}
-            >
-              <DollarSign size={18} color={accent} />
-              <Text style={[styles.ctaBtnText, { color: accent }]}>Budget & Re-optimize</Text>
-            </TouchableOpacity>
-
-            {/* Write a review */}
-            <TouchableOpacity
-              style={[styles.ctaBtn, { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: isDarkMode ? 'rgba(255,255,255,0.15)' : '#E0D9F7' }]}
-              onPress={() => router.push({
-                pathname: '/(tabs)/profile/write-review',
-                params: {
-                  tripRequestId: bundle.trip_request_id,
-                  bundleId: bundle.id,
-                  destinationName: bundle.destination_name,
-                  destinationCountry: bundle.destination_country,
-                },
-              })}
-              activeOpacity={0.85}
-            >
-              <Star size={18} color={accent} />
-              <Text style={[styles.ctaBtnText, { color: accent }]}>Write a Review</Text>
-            </TouchableOpacity>
-
-            {/* Save Trip */}
-            <Animated.View style={{ transform: [{ scale: saveCardScale }, { translateY: saveCardTranslateY }], opacity: saveCardOpacity }}>
-              <TouchableOpacity
-                style={[styles.ctaBtn, {
-                  backgroundColor: isSavedDb ? '#10B981' : 'transparent',
-                  borderWidth: isSavedDb ? 0 : 1.5,
-                  borderColor: '#10B981',
-                  opacity: saving ? 0.7 : 1,
-                }]}
-                onPress={() => void handleSaveTrip()}
-                disabled={isSavedDb || saving}
-                activeOpacity={0.85}
-              >
-                <Bookmark size={18} color={isSavedDb ? '#fff' : '#10B981'} fill={isSavedDb ? '#fff' : 'none'} />
-                <Text style={[styles.ctaBtnText, { color: isSavedDb ? '#fff' : '#10B981' }]}>
-                  {saving ? 'Saving...' : isSavedDb ? '✓ Saved' : 'Save Trip'}
-                </Text>
-              </TouchableOpacity>
-            </Animated.View>
+                  </View>
+                  <ChevronRight
+                    size={18}
+                    color={sectionLabel}
+                    style={expandedSection === 'activities' ? styles.chevronDown : styles.chevronRight}
+                  />
+                </TouchableOpacity>
+                {expandedSection === 'activities' ? (
+                  <View style={styles.accordionContent}>
+                    {activities.map((act, i) => (
+                      <View key={i} style={[styles.activityItem, { borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F0EEFF' }]}>
+                        <View style={styles.activityLeft}>
+                          <CheckCircle size={14} color={bookedActivityIds.includes(act.name) ? '#10B981' : accent} />
+                          <View style={styles.activityInfo}>
+                            <Text style={[styles.activityName, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                              {act.name}
+                            </Text>
+                            {act.duration ? (
+                              <Text style={[styles.activityMeta, { color: sectionLabel }]}>{act.duration}</Text>
+                            ) : null}
+                          </View>
+                        </View>
+                        <View style={styles.activityRight}>
+                          {act.price_eur != null ? (
+                            <Text style={[styles.activityPrice, { color: accent }]}>€{act.price_eur}</Text>
+                          ) : null}
+                          {bookedActivityIds.includes(act.name) ? (
+                            <View style={styles.bookedBadge}>
+                              <Text style={styles.bookedBadgeText}>✓ Booked</Text>
+                            </View>
+                          ) : (
+                            <TouchableOpacity
+                              style={[styles.bookBtn, { borderColor: accent }]}
+                              onPress={() => void handleBookActivity(act.name, act.booking_url)}
+                            >
+                              <Text style={[styles.bookBtnText, { color: accent }]}>Book</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            ) : null}
           </View>
 
         </ScrollView>
       </SafeAreaView>
+
+      {/* Sticky bottom bar */}
+      <View style={styles.stickyBar}>
+        <View style={styles.stickyRow}>
+          <TouchableOpacity
+            style={styles.bookFlightBtn}
+            onPress={() => void openUrl(
+              bundle.transport_booking_url ??
+              buildFlightSearchUrl({
+                destinationName: bundle.destination_name ?? '',
+                destinationCountry: bundle.destination_country ?? '',
+                departureAirport: tripRequest?.departure_airport ?? undefined,
+                startDate: tripRequest?.filter_start_date ?? undefined,
+              })
+            )}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.bookFlightText}>✈️  Book Flight</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.bookHotelBtn}
+            onPress={() => void openUrl(
+              bundle.stay_booking_url ??
+              buildHotelSearchUrl({
+                destinationName: bundle.destination_name ?? '',
+                destinationCountry: bundle.destination_country ?? '',
+                startDate: tripRequest?.filter_start_date ?? undefined,
+                endDate: tripRequest?.filter_end_date ?? undefined,
+              })
+            )}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.bookHotelText}>🏨  Book Hotel</Text>
+          </TouchableOpacity>
+        </View>
+        <Animated.View style={{ transform: [{ scale: saveCardScale }, { translateY: saveCardTranslateY }], opacity: saveCardOpacity }}>
+          <TouchableOpacity
+            style={styles.saveTripBtn}
+            onPress={() => void handleSaveTrip()}
+            disabled={isSavedDb || saving}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.saveTripText, isSavedDb && { color: '#10B981' }]}>
+              {saving ? 'Saving...' : isSavedDb ? '✓ Saved' : 'Save Trip'}
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
 
       <ShareTripModal
         visible={shareModalVisible}
@@ -1253,81 +1003,6 @@ export default function TripDetailViewScreen() {
 
       {/* Confetti burst */}
       {showConfetti ? <ConfettiBurst /> : null}
-
-      {/* Post-trip rating modal */}
-      <Modal visible={showRatingModal} transparent animationType="slide">
-        <View style={styles.ratingOverlay}>
-          <View style={[styles.ratingSheet, { backgroundColor: isDarkMode ? '#1A1625' : '#fff' }]}>
-            <Text style={[styles.ratingTitle, { color: colors.text }]}>How was your trip?</Text>
-            <Text style={[styles.ratingDest, { color: colors.textSecondary }]}>
-              {bundle?.destination_name}, {bundle?.destination_country}
-            </Text>
-
-            {/* Stars */}
-            <View style={styles.starsRow}>
-              {[1, 2, 3, 4, 5].map(s => (
-                <TouchableOpacity
-                  key={s}
-                  onPress={() => {
-                    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setRatingStars(s);
-                  }}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Star
-                    size={38}
-                    color="#F59E0B"
-                    fill={ratingStars >= s ? '#F59E0B' : 'none'}
-                  />
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <TextInput
-              style={[styles.ratingInput, { color: colors.text, borderColor: isDarkMode ? 'rgba(255,255,255,0.1)' : '#E5E5E5', backgroundColor: isDarkMode ? 'rgba(255,255,255,0.04)' : '#F8F8F8' }]}
-              placeholder="Share a memory or tip... (optional)"
-              placeholderTextColor={isDarkMode ? 'rgba(255,255,255,0.3)' : '#BBB'}
-              value={ratingNote}
-              onChangeText={setRatingNote}
-              multiline
-              numberOfLines={3}
-            />
-
-            <TouchableOpacity
-              style={[styles.ratingSubmitBtn, { backgroundColor: accent, opacity: ratingStars === 0 || submittingRating ? 0.5 : 1 }]}
-              disabled={ratingStars === 0 || submittingRating}
-              onPress={async () => {
-                if (!bundle || !user || ratingStars === 0) return;
-                setSubmittingRating(true);
-                try {
-                  await supabase.from('trip_reviews').insert({
-                    user_id: user.id,
-                    trip_request_id: bundle.trip_request_id,
-                    bundle_id: bundle.id,
-                    destination_name: bundle.destination_name,
-                    destination_country: bundle.destination_country,
-                    rating: ratingStars,
-                    content: ratingNote.trim() || null,
-                  });
-                  void checkAndUnlock({ reviewsWritten: 1 });
-                  if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                } catch { /* silent */ } finally {
-                  setSubmittingRating(false);
-                  setShowRatingModal(false);
-                }
-              }}
-            >
-              <Text style={styles.ratingSubmitText}>
-                {submittingRating ? 'Submitting...' : 'Submit Rating'}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity onPress={() => setShowRatingModal(false)} style={styles.ratingSkipBtn}>
-              <Text style={[styles.ratingSkipText, { color: colors.textSecondary }]}>Skip for now</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -1369,7 +1044,7 @@ const styles = StyleSheet.create({
   topTitle: { fontSize: 16, fontWeight: '700' as const, textAlign: 'center' },
   topSub: { fontSize: 12, marginTop: 2 },
 
-  scroll: { paddingHorizontal: 18, paddingBottom: 60, gap: 14, paddingTop: 4 },
+  scroll: { paddingHorizontal: 18, paddingBottom: 140, gap: 14, paddingTop: 4 },
 
   heroCard: {
     borderRadius: 20,
@@ -1408,27 +1083,38 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cardHeaderEmoji: { fontSize: 16 },
   cardHeaderText: { fontSize: 15, fontWeight: '700' as const, letterSpacing: -0.2 },
 
   bodyText: { fontSize: 14, lineHeight: 21 },
+  readMoreText: { fontSize: 13, fontWeight: '600' as const },
 
-  bookingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  bookingInfo: { flex: 1 },
-  bookingTitle: { fontSize: 15, fontWeight: '600' as const },
-  bookingProvider: { fontSize: 12, marginTop: 2 },
-  bookingPrice: { fontSize: 18, fontWeight: '700' as const },
-  bookNowBtn: {
+  accordionSectionLabel: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+    letterSpacing: 1,
+    textTransform: 'uppercase' as const,
+    paddingTop: 14,
+    paddingHorizontal: 18,
+    paddingBottom: 4,
+    marginHorizontal: -18,
+  },
+  accordionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    borderRadius: 12,
+    paddingVertical: 14,
+    gap: 12,
   },
-  bookNowText: { color: '#fff', fontSize: 15, fontWeight: '600' as const },
+  accordionEmoji: { fontSize: 20, width: 28, textAlign: 'center' as const },
+  accordionRowInfo: { flex: 1, gap: 2 },
+  accordionRowLabel: { fontSize: 15, fontWeight: '600' as const },
+  accordionRowSub: { fontSize: 13 },
+  accordionDivider: { height: StyleSheet.hairlineWidth, marginHorizontal: -18 },
+  accordionContent: { paddingBottom: 16, paddingTop: 2, gap: 6 },
+  accordionContentTitle: { fontSize: 15, fontWeight: '600' as const },
+  accordionContentSub: { fontSize: 13 },
+  chevronRight: {},
+  chevronDown: { transform: [{ rotate: '90deg' }] },
 
-  activitiesList: { gap: 0 },
   activityItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1535,75 +1221,36 @@ const styles = StyleSheet.create({
   discoverItemSrc: { fontSize: 12 },
   discoverEmpty: { textAlign: 'center' as const, paddingVertical: 40, fontSize: 14 },
 
-  breakdownBarRow: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, marginBottom: 14 },
-  breakdownBarSegment: { borderRadius: 3 },
-  breakdownLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  breakdownLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: '40%' },
-  breakdownDot: { width: 10, height: 10, borderRadius: 5 },
-  breakdownLegendLabel: { fontSize: 11, marginBottom: 2 },
-  breakdownLegendValue: { fontSize: 14, fontWeight: '600' as const },
-  breakdownPct: { fontSize: 11 },
-
-  bottomCtas: { gap: 12, marginTop: 8 },
-  ctaBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    paddingVertical: 17,
-    borderRadius: 16,
-    shadowColor: '#6B4EFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 4,
+  stickyBar: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: '#0F0D1A',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 32,
   },
-  ctaBtnText: { fontSize: 16, fontWeight: '700' as const, color: '#fff' },
-
-  reviewsCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  reviewsCardLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  reviewsCardInfo: { flex: 1, gap: 2 },
-  reviewsCardRating: { fontSize: 15, fontWeight: '700' as const },
-  reviewsCardCount: { fontSize: 13, fontWeight: '400' as const },
-  reviewsCardSub: { fontSize: 12 },
-
-  // Notes
-  noteEditBtn: { fontSize: 13, fontWeight: '600' as const },
-  noteBody: { fontSize: 14, lineHeight: 20 },
-  notePlaceholder: { fontSize: 13, fontStyle: 'italic' as const },
-  noteEditWrap: { gap: 10 },
-  noteInput: {
-    fontSize: 14, lineHeight: 20, borderWidth: 1, borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 10, minHeight: 80,
-    textAlignVertical: 'top' as const,
-  },
-  noteActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  noteSaveBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 },
-  noteSaveBtnText: { color: '#fff', fontSize: 14, fontWeight: '600' as const },
-  noteCancelText: { fontSize: 14 },
-
-  // Rating modal
-  ratingOverlay: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end' as const,
-  },
-  ratingSheet: {
-    borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    padding: 28, paddingBottom: 44, alignItems: 'center', gap: 16,
-  },
-  ratingTitle: { fontSize: 22, fontWeight: '700' as const, textAlign: 'center' },
-  ratingDest: { fontSize: 14, textAlign: 'center', marginTop: -8 },
-  starsRow: { flexDirection: 'row', gap: 12, marginVertical: 4 },
-  ratingInput: {
-    width: '100%', borderWidth: 1, borderRadius: 12,
-    paddingHorizontal: 14, paddingVertical: 12, fontSize: 14,
-    textAlignVertical: 'top' as const, minHeight: 80,
-  },
-  ratingSubmitBtn: {
-    width: '100%', paddingVertical: 16, borderRadius: 14,
+  stickyRow: { flexDirection: 'row', gap: 10, marginBottom: 8 },
+  bookFlightBtn: {
+    flex: 1,
+    backgroundColor: '#00C48C',
+    borderRadius: 12,
+    paddingVertical: 14,
     alignItems: 'center',
   },
-  ratingSubmitText: { color: '#fff', fontSize: 16, fontWeight: '700' as const },
-  ratingSkipBtn: { paddingVertical: 6 },
-  ratingSkipText: { fontSize: 14 },
+  bookFlightText: { color: '#fff', fontSize: 14, fontWeight: '700' as const },
+  bookHotelBtn: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: '#00C48C',
+    borderRadius: 12,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  bookHotelText: { color: '#00C48C', fontSize: 14, fontWeight: '700' as const },
+  saveTripBtn: { alignItems: 'center', paddingVertical: 6 },
+  saveTripText: { color: '#555', fontSize: 14, fontWeight: '500' as const },
 });
