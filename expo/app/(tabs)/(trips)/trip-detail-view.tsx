@@ -934,55 +934,56 @@ export default function TripDetailViewScreen() {
           </View>
 
         </ScrollView>
-      </SafeAreaView>
 
-      {/* Sticky bottom bar */}
-      <View style={styles.stickyBar}>
-        <View style={styles.stickyRow}>
-          <TouchableOpacity
-            style={styles.bookFlightBtn}
-            onPress={() => void openUrl(
-              bundle.transport_booking_url ??
-              buildFlightSearchUrl({
-                destinationName: bundle.destination_name ?? '',
-                destinationCountry: bundle.destination_country ?? '',
-                departureAirport: tripRequest?.departure_airport ?? undefined,
-                startDate: tripRequest?.filter_start_date ?? undefined,
-              })
-            )}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.bookFlightText}>✈️  Book Flight</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.bookHotelBtn}
-            onPress={() => void openUrl(
-              bundle.stay_booking_url ??
-              buildHotelSearchUrl({
-                destinationName: bundle.destination_name ?? '',
-                destinationCountry: bundle.destination_country ?? '',
-                startDate: tripRequest?.filter_start_date ?? undefined,
-                endDate: tripRequest?.filter_end_date ?? undefined,
-              })
-            )}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.bookHotelText}>🏨  Book Hotel</Text>
-          </TouchableOpacity>
+        {/* Sticky bottom bar — sibling of ScrollView, NOT inside it */}
+        <View style={styles.stickyBar}>
+          <View style={styles.stickyRow}>
+            <TouchableOpacity
+              style={styles.bookFlightBtn}
+              onPress={() => void openUrl(
+                bundle.transport_booking_url ??
+                buildFlightSearchUrl({
+                  destinationName: bundle.destination_name ?? '',
+                  destinationCountry: bundle.destination_country ?? '',
+                  departureAirport: tripRequest?.departure_airport ?? undefined,
+                  startDate: tripRequest?.filter_start_date ?? undefined,
+                })
+              )}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.bookFlightText}>✈️  Book Flight</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.bookHotelBtn}
+              onPress={() => void openUrl(
+                bundle.stay_booking_url ??
+                buildHotelSearchUrl({
+                  destinationName: bundle.destination_name ?? '',
+                  destinationCountry: bundle.destination_country ?? '',
+                  startDate: tripRequest?.filter_start_date ?? undefined,
+                  endDate: tripRequest?.filter_end_date ?? undefined,
+                })
+              )}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.bookHotelText}>🏨  Book Hotel</Text>
+            </TouchableOpacity>
+          </View>
+          <Animated.View style={{ transform: [{ scale: saveCardScale }, { translateY: saveCardTranslateY }], opacity: saveCardOpacity }}>
+            <TouchableOpacity
+              style={styles.saveTripBtn}
+              onPress={() => void handleSaveTrip()}
+              disabled={isSavedDb || saving}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.saveTripText, isSavedDb && { color: '#10B981' }]}>
+                {saving ? 'Saving...' : isSavedDb ? '✓ Saved' : 'Save Trip'}
+              </Text>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
-        <Animated.View style={{ transform: [{ scale: saveCardScale }, { translateY: saveCardTranslateY }], opacity: saveCardOpacity }}>
-          <TouchableOpacity
-            style={styles.saveTripBtn}
-            onPress={() => void handleSaveTrip()}
-            disabled={isSavedDb || saving}
-            activeOpacity={0.7}
-          >
-            <Text style={[styles.saveTripText, isSavedDb && { color: '#10B981' }]}>
-              {saving ? 'Saving...' : isSavedDb ? '✓ Saved' : 'Save Trip'}
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
+
+      </SafeAreaView>
 
       <ShareTripModal
         visible={shareModalVisible}
