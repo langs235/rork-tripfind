@@ -447,6 +447,13 @@ export default function TripDetailViewScreen() {
   const saveCardTranslateY = useRef(new Animated.Value(0)).current;
   const saveCardOpacity = useRef(new Animated.Value(1)).current;
 
+  const [expandedSection, setExpandedSection] = useState<'flight' | 'hotel' | 'activities' | null>(null);
+  const [whyExpanded, setWhyExpanded] = useState(false);
+
+  const toggleSection = (section: 'flight' | 'hotel' | 'activities') => {
+    setExpandedSection(prev => prev === section ? null : section);
+  };
+
   const [addingToDayIdx, setAddingToDayIdx] = useState<number | null>(null);
   const dayListRefs = useRef<Array<{ addSlot: (s: SlotData) => void } | null>>([]);
 
@@ -684,7 +691,7 @@ export default function TripDetailViewScreen() {
 
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
-          {/* Hero price card */}
+          {/* 1. Hero price card */}
           <View style={[styles.heroCard, { backgroundColor: cardBg, borderColor: accent }]}>
             <View style={styles.heroLeft}>
               <View style={styles.heroDestRow}>
@@ -709,73 +716,28 @@ export default function TripDetailViewScreen() {
             </View>
           </View>
 
-          {/* Why this fits */}
+          {/* 2. Why this fits you (max 3 lines) */}
           {bundle.why_this_fits ? (
             <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
               <View style={styles.cardHeaderRow}>
                 <Zap size={16} color={accent} />
                 <Text style={[styles.cardHeaderText, { color: colors.text }]}>Why this fits you</Text>
               </View>
-              <Text style={[styles.bodyText, { color: isDarkMode ? 'rgba(255,255,255,0.7)' : '#555' }]}>
+              <Text
+                style={[styles.bodyText, { color: isDarkMode ? 'rgba(255,255,255,0.7)' : '#555' }]}
+                numberOfLines={whyExpanded ? undefined : 3}
+              >
                 {bundle.why_this_fits}
               </Text>
+              <TouchableOpacity onPress={() => setWhyExpanded(p => !p)} activeOpacity={0.7}>
+                <Text style={[styles.readMoreText, { color: accent }]}>
+                  {whyExpanded ? 'Show less' : 'Read more'}
+                </Text>
+              </TouchableOpacity>
             </View>
           ) : null}
 
-          {/* Summary */}
-          {bundle.trip_summary ? (
-            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-              <Text style={[styles.bodyText, { color: isDarkMode ? 'rgba(255,255,255,0.7)' : '#555' }]}>
-                {bundle.trip_summary}
-              </Text>
-            </View>
-          ) : null}
-
-          {/* Activities */}
-          {bundle.activities_enabled && activities.length > 0 ? (
-            <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
-              <View style={styles.cardHeaderRow}>
-                <Text style={styles.cardHeaderEmoji}>🎯</Text>
-                <Text style={[styles.cardHeaderText, { color: colors.text }]}>Activities</Text>
-              </View>
-              <View style={styles.activitiesList}>
-                {activities.map((act, i) => (
-                  <View key={i} style={[styles.activityItem, { borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F0EEFF' }]}>
-                    <View style={styles.activityLeft}>
-                      <CheckCircle size={14} color={bookedActivityIds.includes(act.name) ? '#10B981' : accent} />
-                      <View style={styles.activityInfo}>
-                        <Text style={[styles.activityName, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
-                          {act.name}
-                        </Text>
-                        {act.duration ? (
-                          <Text style={[styles.activityMeta, { color: sectionLabel }]}>{act.duration}</Text>
-                        ) : null}
-                      </View>
-                    </View>
-                    <View style={styles.activityRight}>
-                      {act.price_eur != null ? (
-                        <Text style={[styles.activityPrice, { color: accent }]}>€{act.price_eur}</Text>
-                      ) : null}
-                      {bookedActivityIds.includes(act.name) ? (
-                        <View style={styles.bookedBadge}>
-                          <Text style={styles.bookedBadgeText}>✓ Booked</Text>
-                        </View>
-                      ) : (act.booking_url || true) ? (
-                        <TouchableOpacity
-                          style={[styles.bookBtn, { borderColor: accent }]}
-                          onPress={() => void handleBookActivity(act.name, act.booking_url)}
-                        >
-                          <Text style={[styles.bookBtnText, { color: accent }]}>Book</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-
-          {/* Itinerary */}
+          {/* 3. Itinerary — day-by-day, drag/drop unchanged */}
           {itinerary.length > 0 ? (
             <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder }]}>
               <View style={styles.cardHeaderRow}>
@@ -825,6 +787,151 @@ export default function TripDetailViewScreen() {
               </View>
             </View>
           ) : null}
+
+          {/* 4. Trip Details accordion */}
+          <View style={[styles.card, { backgroundColor: cardBg, borderColor: cardBorder, gap: 0, paddingVertical: 4 }]}>
+            <Text style={[styles.accordionSectionLabel, { color: sectionLabel }]}>TRIP DETAILS</Text>
+
+            {/* Flight row */}
+            {bundle.transport_title ? (
+              <>
+                <TouchableOpacity
+                  style={styles.accordionRow}
+                  onPress={() => toggleSection('flight')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.accordionEmoji}>✈️</Text>
+                  <View style={styles.accordionRowInfo}>
+                    <Text style={[styles.accordionRowLabel, { color: colors.text }]}>Flight</Text>
+                    {bundle.transport_price_eur ? (
+                      <Text style={[styles.accordionRowSub, { color: accent }]}>
+                        {formatPrice(bundle.transport_price_eur, currency)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <ChevronRight
+                    size={18}
+                    color={sectionLabel}
+                    style={expandedSection === 'flight' ? styles.chevronDown : styles.chevronRight}
+                  />
+                </TouchableOpacity>
+                {expandedSection === 'flight' ? (
+                  <View style={styles.accordionContent}>
+                    <Text style={[styles.accordionContentTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                      {bundle.transport_title}
+                    </Text>
+                    {bundle.transport_provider ? (
+                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
+                        via {bundle.transport_provider}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+                <View style={[styles.accordionDivider, { backgroundColor: cardBorder }]} />
+              </>
+            ) : null}
+
+            {/* Hotel row */}
+            {bundle.stay_title ? (
+              <>
+                <TouchableOpacity
+                  style={styles.accordionRow}
+                  onPress={() => toggleSection('hotel')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.accordionEmoji}>🏨</Text>
+                  <View style={styles.accordionRowInfo}>
+                    <Text style={[styles.accordionRowLabel, { color: colors.text }]}>Hotel</Text>
+                    {bundle.stay_price_eur ? (
+                      <Text style={[styles.accordionRowSub, { color: accent }]}>
+                        {formatPrice(bundle.stay_price_eur, currency)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <ChevronRight
+                    size={18}
+                    color={sectionLabel}
+                    style={expandedSection === 'hotel' ? styles.chevronDown : styles.chevronRight}
+                  />
+                </TouchableOpacity>
+                {expandedSection === 'hotel' ? (
+                  <View style={styles.accordionContent}>
+                    <Text style={[styles.accordionContentTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                      {bundle.stay_title}
+                    </Text>
+                    {bundle.stay_provider ? (
+                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
+                        via {bundle.stay_provider}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+                {bundle.activities_enabled && activities.length > 0 ? (
+                  <View style={[styles.accordionDivider, { backgroundColor: cardBorder }]} />
+                ) : null}
+              </>
+            ) : null}
+
+            {/* Activities row */}
+            {bundle.activities_enabled && activities.length > 0 ? (
+              <>
+                <TouchableOpacity
+                  style={styles.accordionRow}
+                  onPress={() => toggleSection('activities')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.accordionEmoji}>🎯</Text>
+                  <View style={styles.accordionRowInfo}>
+                    <Text style={[styles.accordionRowLabel, { color: colors.text }]}>Activities</Text>
+                    <Text style={[styles.accordionRowSub, { color: sectionLabel }]}>
+                      {activities.length} planned
+                    </Text>
+                  </View>
+                  <ChevronRight
+                    size={18}
+                    color={sectionLabel}
+                    style={expandedSection === 'activities' ? styles.chevronDown : styles.chevronRight}
+                  />
+                </TouchableOpacity>
+                {expandedSection === 'activities' ? (
+                  <View style={styles.accordionContent}>
+                    {activities.map((act, i) => (
+                      <View key={i} style={[styles.activityItem, { borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F0EEFF' }]}>
+                        <View style={styles.activityLeft}>
+                          <CheckCircle size={14} color={bookedActivityIds.includes(act.name) ? '#10B981' : accent} />
+                          <View style={styles.activityInfo}>
+                            <Text style={[styles.activityName, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
+                              {act.name}
+                            </Text>
+                            {act.duration ? (
+                              <Text style={[styles.activityMeta, { color: sectionLabel }]}>{act.duration}</Text>
+                            ) : null}
+                          </View>
+                        </View>
+                        <View style={styles.activityRight}>
+                          {act.price_eur != null ? (
+                            <Text style={[styles.activityPrice, { color: accent }]}>€{act.price_eur}</Text>
+                          ) : null}
+                          {bookedActivityIds.includes(act.name) ? (
+                            <View style={styles.bookedBadge}>
+                              <Text style={styles.bookedBadgeText}>✓ Booked</Text>
+                            </View>
+                          ) : (
+                            <TouchableOpacity
+                              style={[styles.bookBtn, { borderColor: accent }]}
+                              onPress={() => void handleBookActivity(act.name, act.booking_url)}
+                            >
+                              <Text style={[styles.bookBtnText, { color: accent }]}>Book</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </>
+            ) : null}
+          </View>
 
         </ScrollView>
       </SafeAreaView>
@@ -928,12 +1035,38 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cardHeaderEmoji: { fontSize: 16 },
   cardHeaderText: { fontSize: 15, fontWeight: '700' as const, letterSpacing: -0.2 },
 
   bodyText: { fontSize: 14, lineHeight: 21 },
+  readMoreText: { fontSize: 13, fontWeight: '600' as const },
 
-  activitiesList: { gap: 0 },
+  accordionSectionLabel: {
+    fontSize: 11,
+    fontWeight: '600' as const,
+    letterSpacing: 1,
+    textTransform: 'uppercase' as const,
+    paddingTop: 14,
+    paddingHorizontal: 18,
+    paddingBottom: 4,
+    marginHorizontal: -18,
+  },
+  accordionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    gap: 12,
+  },
+  accordionEmoji: { fontSize: 20, width: 28, textAlign: 'center' as const },
+  accordionRowInfo: { flex: 1, gap: 2 },
+  accordionRowLabel: { fontSize: 15, fontWeight: '600' as const },
+  accordionRowSub: { fontSize: 13 },
+  accordionDivider: { height: StyleSheet.hairlineWidth, marginHorizontal: -18 },
+  accordionContent: { paddingBottom: 16, paddingTop: 2, gap: 6 },
+  accordionContentTitle: { fontSize: 15, fontWeight: '600' as const },
+  accordionContentSub: { fontSize: 13 },
+  chevronRight: {},
+  chevronDown: { transform: [{ rotate: '90deg' }] },
+
   activityItem: {
     flexDirection: 'row',
     alignItems: 'center',
