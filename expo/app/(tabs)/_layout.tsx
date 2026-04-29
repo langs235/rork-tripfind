@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Map, PlusCircle, User, Bookmark } from "lucide-react-native";
+import { Compass, PlusCircle, User, Bookmark } from "lucide-react-native";
 import React from "react";
 import { Platform, View, StyleSheet } from "react-native";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
@@ -32,12 +32,12 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="(trips)"
+        name="discover"
         options={{
-          title: "My Trips",
+          title: "Discover",
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? tabStyles.iconWrapActive : undefined}>
-              <Map size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
+              <Compass size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}
@@ -75,30 +75,10 @@ export default function TabLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="discover"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="reels"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="map"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
-        name="social"
-        options={{
-          href: null,
-        }}
-      />
+      <Tabs.Screen name="(trips)" options={{ href: null }} />
+      <Tabs.Screen name="reels" options={{ href: null }} />
+      <Tabs.Screen name="map" options={{ href: null }} />
+      <Tabs.Screen name="social" options={{ href: null }} />
     </Tabs>
   );
 }
