@@ -15,6 +15,7 @@ export interface Destination {
   description?: string;
   highlights?: string[];
   activities?: string[];
+  is_user_contributed?: boolean;
 }
 
 export interface DestinationReel {

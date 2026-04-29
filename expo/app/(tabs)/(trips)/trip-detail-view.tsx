@@ -346,10 +346,10 @@ function AddFromDiscoverModal({
   });
 
   const activities = useMemo(() => {
-    const all: { text: string; source: string }[] = [];
+    const all: { text: string; source: string; isUserContributed?: boolean }[] = [];
     destinations.forEach(dest => {
       [...(dest.activities ?? []), ...(dest.highlights ?? [])].forEach(act => {
-        all.push({ text: act, source: `${dest.name}, ${dest.country}` });
+        all.push({ text: act, source: `${dest.name}, ${dest.country}`, isUserContributed: dest.is_user_contributed });
       });
     });
     const q = search.trim().toLowerCase();
@@ -396,9 +396,16 @@ function AddFromDiscoverModal({
                 }}
                 activeOpacity={0.75}
               >
-                <Text style={styles.discoverItemEmoji}>📍</Text>
+                <Text style={styles.discoverItemEmoji}>{item.isUserContributed ? '🌟' : '📍'}</Text>
                 <View style={styles.discoverItemInfo}>
-                  <Text style={[styles.discoverItemName, { color: colors.text }]}>{item.text}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={[styles.discoverItemName, { color: colors.text }]}>{item.text}</Text>
+                    {item.isUserContributed && (
+                      <View style={styles.ugcBadge}>
+                        <Text style={styles.ugcBadgeText}>Local tip</Text>
+                      </View>
+                    )}
+                  </View>
                   <Text style={[styles.discoverItemSrc, { color: colors.textSecondary }]}>{item.source}</Text>
                 </View>
                 <Plus size={15} color="#6B4EFF" />
@@ -1220,6 +1227,8 @@ const styles = StyleSheet.create({
   discoverItemName: { fontSize: 14, fontWeight: '500' as const },
   discoverItemSrc: { fontSize: 12 },
   discoverEmpty: { textAlign: 'center' as const, paddingVertical: 40, fontSize: 14 },
+  ugcBadge: { backgroundColor: 'rgba(16,185,129,0.15)', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  ugcBadgeText: { fontSize: 10, fontWeight: '600' as const, color: '#10B981' },
 
   stickyBar: {
     position: 'absolute',

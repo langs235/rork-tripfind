@@ -24,6 +24,7 @@ export default function ProfileLayout() {
       <Stack.Screen name="creator" options={{ title: "Creator Dashboard" }} />
       <Stack.Screen name="achievements" options={{ headerShown: false, title: "Achievements" }} />
       <Stack.Screen name="write-review" options={{ title: "Write a Review" }} />
+      <Stack.Screen name="upload-place" options={{ headerShown: false, title: "Share a Hidden Gem" }} />
     </Stack>
   );
 }
