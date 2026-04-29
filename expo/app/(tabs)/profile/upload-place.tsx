@@ -16,6 +16,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChevronLeft, Camera, CheckCircle } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -76,12 +77,17 @@ export default function UploadPlaceScreen() {
       if (photoUri) {
         const ext = photoMimeType.split('/')[1] ?? 'jpg';
         const filename = `user-places/${user.id}/${Date.now()}.${ext}`;
-        const response = await fetch(photoUri);
-        const blob = await response.blob();
-        const arrayBuffer = await blob.arrayBuffer();
+        const base64 = await FileSystem.readAsStringAsync(photoUri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const binaryStr = atob(base64);
+        const bytes = new Uint8Array(binaryStr.length);
+        for (let i = 0; i < binaryStr.length; i++) {
+          bytes[i] = binaryStr.charCodeAt(i);
+        }
         const { error: uploadError } = await supabase.storage
           .from('media')
-          .upload(filename, arrayBuffer, { contentType: photoMimeType, upsert: false });
+          .upload(filename, bytes, { contentType: photoMimeType, upsert: false });
         if (!uploadError) {
           const { data: urlData } = supabase.storage.from('media').getPublicUrl(filename);
           photoUrl = urlData.publicUrl;
