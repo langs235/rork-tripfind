@@ -297,6 +297,24 @@ export default function ProfileScreen() {
           </ScrollView>
         </View>
 
+        {/* Contribute section */}
+        <TouchableOpacity
+          style={[styles.contributeCard, { backgroundColor: isDarkMode ? 'rgba(16,185,129,0.08)' : 'rgba(16,185,129,0.05)', borderColor: isDarkMode ? 'rgba(16,185,129,0.2)' : 'rgba(16,185,129,0.15)' }]}
+          onPress={() => router.push('/(tabs)/profile/upload-place')}
+          activeOpacity={0.8}
+        >
+          <View style={styles.contributeIcon}>
+            <Text style={{ fontSize: 22 }}>📍</Text>
+          </View>
+          <View style={styles.contributeContent}>
+            <Text style={[styles.contributeTitle, { color: colors.text }]}>Share a hidden gem</Text>
+            <Text style={[styles.contributeSubtitle, { color: colors.textTertiary }]}>
+              Help other travellers discover places you love
+            </Text>
+          </View>
+          <ChevronRight size={18} color="#10B981" />
+        </TouchableOpacity>
+
         <TouchableOpacity
           style={styles.upgradeCard}
           onPress={() => router.push('/subscription')}
@@ -711,6 +729,36 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
     fontSize: 12,
     color: "rgba(255,255,255,0.8)",
     marginTop: 2,
+  },
+  contributeCard: {
+    marginTop: 16,
+    marginHorizontal: 20,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 14,
+  },
+  contributeIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  },
+  contributeContent: {
+    flex: 1,
+  },
+  contributeTitle: {
+    fontSize: 15,
+    fontWeight: '600' as const,
+    marginBottom: 2,
+  },
+  contributeSubtitle: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   upgradeCard: {
     marginTop: 24,

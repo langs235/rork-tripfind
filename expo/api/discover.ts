@@ -1,4 +1,5 @@
 import type { Destination, DestinationReel } from '@/types';
+import { supabase } from '@/lib/supabase';
 
 const MOCK_DESTINATIONS: Destination[] = [
   {
@@ -426,15 +427,47 @@ const MOCK_REELS: DestinationReel[] = [
 const simulateDelay = (ms: number = 600) =>
   new Promise(resolve => setTimeout(resolve, ms));
 
+async function fetchApprovedUserPlaces(): Promise<Destination[]> {
+  try {
+    const { data, error } = await supabase
+      .from('user_places')
+      .select('id, name, city, country, photo_url, description, category')
+      .eq('status', 'approved');
+    if (error || !data) return [];
+    return data.map((p): Destination => ({
+      id: `ugc-${p.id}`,
+      name: p.name,
+      country: p.country ?? '',
+      image: p.photo_url ?? 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800',
+      rating: 4.5,
+      priceRange: '',
+      duration: '',
+      matchScore: 75,
+      tags: [p.category ?? 'Activity'],
+      plannedCount: 0,
+      trending: false,
+      bestSeason: '',
+      description: p.description ?? '',
+      activities: p.description ? [p.description] : [p.name],
+      highlights: [],
+      is_user_contributed: true,
+    }));
+  } catch {
+    return [];
+  }
+}
+
 export const discoverApi = {
   async getDestinations(filter?: string): Promise<Destination[]> {
     await simulateDelay();
+    const [userPlaces] = await Promise.all([fetchApprovedUserPlaces()]);
+    const combined = [...MOCK_DESTINATIONS, ...userPlaces];
     if (filter && filter !== 'all') {
-      return MOCK_DESTINATIONS.filter(d =>
+      return combined.filter(d =>
         d.tags.some(tag => tag.toLowerCase().includes(filter.toLowerCase()))
       );
     }
-    return MOCK_DESTINATIONS;
+    return combined;
   },
 
   async getDestinationById(id: string): Promise<Destination> {
