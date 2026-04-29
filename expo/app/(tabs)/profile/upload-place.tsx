@@ -33,7 +33,6 @@ export default function UploadPlaceScreen() {
   const [category, setCategory] = useState('Hidden Gem');
   const [description, setDescription] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
-  const [photoMimeType, setPhotoMimeType] = useState<string>('image/jpeg');
 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -52,7 +51,6 @@ export default function UploadPlaceScreen() {
     });
     if (!result.canceled && result.assets[0]) {
       setPhotoUri(result.assets[0].uri);
-      setPhotoMimeType(result.assets[0].mimeType ?? 'image/jpeg');
     }
   }, []);
 
@@ -69,32 +67,38 @@ export default function UploadPlaceScreen() {
       Alert.alert('Missing info', 'Please enter the country.');
       return;
     }
+    if (!photoUri) {
+      Alert.alert('Photo required', 'Please add a photo of the place before submitting.');
+      return;
+    }
 
     setSubmitting(true);
     try {
-      let photoUrl: string | null = null;
-
-      if (photoUri) {
-        const ext = photoMimeType.split('/')[1] ?? 'jpg';
-        const filename = `user-places/${user.id}/${Date.now()}.${ext}`;
-        const base64 = await FileSystem.readAsStringAsync(photoUri, {
-          encoding: FileSystem.EncodingType.Base64,
-        });
-        const binaryStr = atob(base64);
-        const bytes = new Uint8Array(binaryStr.length);
-        for (let i = 0; i < binaryStr.length; i++) {
-          bytes[i] = binaryStr.charCodeAt(i);
-        }
-        const { error: uploadError } = await supabase.storage
-          .from('media')
-          .upload(filename, bytes, { contentType: photoMimeType, upsert: false });
-        if (!uploadError) {
-          const { data: urlData } = supabase.storage.from('media').getPublicUrl(filename);
-          photoUrl = urlData.publicUrl;
-        }
+      // 1. Upload photo — bail out hard if this fails
+      const storagePath = `user-places/${user.id}/${Date.now()}.jpg`;
+      const base64 = await FileSystem.readAsStringAsync(photoUri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      const binaryStr = atob(base64);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const { error: uploadError } = await supabase.storage
+        .from('media')
+        .upload(storagePath, bytes, { contentType: 'image/jpeg', upsert: false });
+      if (uploadError) {
+        console.error('[upload-place] Storage upload failed:', uploadError);
+        Alert.alert('Upload failed', 'Could not upload your photo. Please try again.');
+        return;
       }
 
-      const { error } = await supabase.from('user_places').insert({
+      // 2. Get the public URL
+      const { data: urlData } = supabase.storage.from('media').getPublicUrl(storagePath);
+      const photoUrl = urlData.publicUrl;
+
+      // 3. Insert the row only once we have a real photo URL
+      const { error: insertError } = await supabase.from('user_places').insert({
         user_id: user.id,
         name: name.trim(),
         city: city.trim() || null,
@@ -104,8 +108,7 @@ export default function UploadPlaceScreen() {
         photo_url: photoUrl,
         status: 'pending',
       });
-
-      if (error) throw error;
+      if (insertError) throw insertError;
 
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSubmitted(true);
@@ -115,7 +118,7 @@ export default function UploadPlaceScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [user, name, city, country, category, description, photoUri, photoMimeType]);
+  }, [user, name, city, country, category, description, photoUri]);
 
   if (submitted) {
     return (
