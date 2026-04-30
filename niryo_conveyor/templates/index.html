@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Niryo Conveyor Control</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 500px;
+            margin: 60px auto;
+            padding: 0 20px;
+            background: #f4f4f4;
+        }
+        h1 { color: #333; }
+
+        .status {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-bottom: 24px;
+        }
+        .status.running { background: #d4edda; color: #155724; }
+        .status.stopped { background: #f8d7da; color: #721c24; }
+
+        button {
+            padding: 12px 32px;
+            font-size: 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        .btn-start { background: #28a745; color: white; }
+        .btn-stop  { background: #dc3545; color: white; }
+    </style>
+</head>
+<body>
+
+    <h1>Niryo — Conveyor Belt</h1>
+
+    <p>
+        Status:
+        {% if conveyor_running %}
+            <span class="status running">Running</span>
+        {% else %}
+            <span class="status stopped">Stopped</span>
+        {% endif %}
+    </p>
+
+    <form action="/start" method="post" style="display:inline;">
+        <button type="submit" class="btn-start">Start</button>
+    </form>
+
+    <form action="/stop" method="post" style="display:inline;">
+        <button type="submit" class="btn-stop">Stop</button>
+    </form>
+
+</body>
+</html>
