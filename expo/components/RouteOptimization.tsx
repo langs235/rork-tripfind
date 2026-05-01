@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Animated, ActivityIndicator } from 'react-native';
-import { Plane, Train, Bus, Car, Ship, ArrowRight, Clock, Leaf, DollarSign, ChevronDown, ChevronUp, Check, AlertCircle } from 'lucide-react-native';
+import { Plane, Train, Bus, Car, Ship, Clock, Leaf, DollarSign, ChevronDown, ChevronUp, Check, AlertCircle } from 'lucide-react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { 
-  optimizeRoute, 
-  formatDuration, 
-  getTransportIcon,
+import {
+  optimizeRoute,
+  formatDuration,
   OptimizedRoute,
   TransportOption,
-  RouteSegment 
+  RouteSegment,
 } from '@/services/routeOptimizationService';
+import { useColors, SPACING, RADIUS } from '@/constants/design';
 
 interface RouteOptimizationProps {
   origin: { name: string; coordinates: { lat: number; lng: number } };
@@ -17,23 +18,25 @@ interface RouteOptimizationProps {
   onRouteSelect?: (route: OptimizedRoute) => void;
 }
 
-const TransportIcon = ({ type, size = 18, color = '#374151' }: { type: TransportOption['type']; size?: number; color?: string }) => {
-  switch (type) {
-    case 'flight': return <Plane size={size} color={color} />;
-    case 'train': return <Train size={size} color={color} />;
-    case 'bus': return <Bus size={size} color={color} />;
-    case 'ferry': return <Ship size={size} color={color} />;
-    case 'car':
-    case 'transfer': return <Car size={size} color={color} />;
-    default: return <Plane size={size} color={color} />;
-  }
-};
-
 export default function RouteOptimization({ origin, destination, onRouteSelect }: RouteOptimizationProps) {
+  const colors = useColors();
   const [selectedOptimization, setSelectedOptimization] = useState<'balanced' | 'fastest' | 'cheapest' | 'eco-friendly'>('balanced');
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [expandedSegment, setExpandedSegment] = useState<number | null>(null);
   const slideAnim = useRef(new Animated.Value(0)).current;
+
+  const TransportIcon = ({ type, size = 18, color }: { type: TransportOption['type']; size?: number; color?: string }) => {
+    const c = color ?? colors.textPrimary;
+    switch (type) {
+      case 'flight': return <Plane size={size} color={c} />;
+      case 'train': return <Train size={size} color={c} />;
+      case 'bus': return <Bus size={size} color={c} />;
+      case 'ferry': return <Ship size={size} color={c} />;
+      case 'car':
+      case 'transfer': return <Car size={size} color={c} />;
+      default: return <Plane size={size} color={c} />;
+    }
+  };
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['routeOptimization', origin.name, destination.name, selectedOptimization],
@@ -57,10 +60,6 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
     }).start();
   }, [selectedOptimization]);
 
-  const handleOptimizationChange = (type: typeof selectedOptimization) => {
-    setSelectedOptimization(type);
-  };
-
   const handleRouteSelect = (route: OptimizedRoute) => {
     setSelectedRouteId(route.id);
     onRouteSelect?.(route);
@@ -71,9 +70,9 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#7C3AED" />
-        <Text style={styles.loadingText}>Optimizing your route...</Text>
-        <Text style={styles.loadingSubtext}>Finding the best transport options</Text>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={[styles.loadingText, { color: colors.textPrimary }]}>Optimizing your route...</Text>
+        <Text style={[styles.loadingSubtext, { color: colors.textSecondary }]}>Finding the best transport options</Text>
       </View>
     );
   }
@@ -81,10 +80,10 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
   if (error) {
     return (
       <View style={styles.errorContainer}>
-        <AlertCircle size={32} color="#EF4444" />
-        <Text style={styles.errorText}>Unable to optimize route</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
-          <Text style={styles.retryButtonText}>Try Again</Text>
+        <AlertCircle size={32} color={colors.danger} />
+        <Text style={[styles.errorText, { color: colors.textSecondary }]}>Unable to optimize route</Text>
+        <TouchableOpacity style={[styles.retryButton, { backgroundColor: colors.accent }]} onPress={() => refetch()}>
+          <Text style={[styles.retryButtonText, { color: colors.textPrimary }]}>Try Again</Text>
         </TouchableOpacity>
       </View>
     );
@@ -100,40 +99,41 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
   ];
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Route Options</Text>
-        <Text style={styles.subtitle}>{origin.name} → {destination.name}</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>Route Options</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{origin.name} → {destination.name}</Text>
       </View>
 
-      <View style={styles.optimizationTabs}>
-        <Animated.View 
+      <View style={[styles.optimizationTabs, { backgroundColor: colors.surfaceRaised }]}>
+        <Animated.View
           style={[
-            styles.tabIndicator, 
-            { 
-              transform: [{ 
+            styles.tabIndicator,
+            {
+              backgroundColor: colors.accent,
+              transform: [{
                 translateX: slideAnim.interpolate({
                   inputRange: [0, 1, 2, 3],
                   outputRange: [0, 75, 150, 225],
-                })
-              }] 
-            }
-          ]} 
+                }),
+              }],
+            },
+          ]}
         />
         {optimizationOptions.map((opt) => (
           <TouchableOpacity
             key={opt.key}
             style={styles.optimizationTab}
-            onPress={() => handleOptimizationChange(opt.key)}
+            onPress={() => setSelectedOptimization(opt.key)}
             activeOpacity={0.7}
           >
-            <opt.icon 
-              size={14} 
-              color={selectedOptimization === opt.key ? '#fff' : '#6B7280'} 
+            <opt.icon
+              size={14}
+              color={selectedOptimization === opt.key ? colors.textPrimary : colors.textSecondary}
             />
             <Text style={[
               styles.tabText,
-              selectedOptimization === opt.key && styles.tabTextActive
+              { color: selectedOptimization === opt.key ? colors.textPrimary : colors.textSecondary },
             ]}>
               {opt.label}
             </Text>
@@ -142,24 +142,24 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
       </View>
 
       {selectedRoute && (
-        <View style={styles.summaryCard}>
+        <View style={[styles.summaryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.summaryRow}>
             <View style={styles.summaryItem}>
-              <Clock size={16} color="#7C3AED" />
-              <Text style={styles.summaryValue}>{formatDuration(selectedRoute.totalDuration)}</Text>
-              <Text style={styles.summaryLabel}>Total time</Text>
+              <Clock size={16} color={colors.accent} />
+              <Text style={[styles.summaryValue, { color: colors.textPrimary }]}>{formatDuration(selectedRoute.totalDuration)}</Text>
+              <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Total time</Text>
             </View>
-            <View style={styles.summaryDivider} />
+            <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
             <View style={styles.summaryItem}>
-              <DollarSign size={16} color="#10B981" />
-              <Text style={styles.summaryValue}>${selectedRoute.totalPrice}</Text>
-              <Text style={styles.summaryLabel}>Total cost</Text>
+              <DollarSign size={16} color={colors.success} />
+              <Text style={[styles.summaryValue, { color: colors.textPrimary }]}>${selectedRoute.totalPrice}</Text>
+              <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>Total cost</Text>
             </View>
-            <View style={styles.summaryDivider} />
+            <View style={[styles.summaryDivider, { backgroundColor: colors.border }]} />
             <View style={styles.summaryItem}>
-              <Leaf size={16} color="#F59E0B" />
-              <Text style={styles.summaryValue}>{selectedRoute.totalCarbonEmission}kg</Text>
-              <Text style={styles.summaryLabel}>CO₂</Text>
+              <Leaf size={16} color={colors.warning} />
+              <Text style={[styles.summaryValue, { color: colors.textPrimary }]}>{selectedRoute.totalCarbonEmission}kg</Text>
+              <Text style={[styles.summaryLabel, { color: colors.textSecondary }]}>CO₂</Text>
             </View>
           </View>
         </View>
@@ -171,23 +171,24 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
             key={route.id}
             style={[
               styles.routeCard,
-              selectedRouteId === route.id && styles.routeCardSelected
+              { backgroundColor: colors.surface },
+              selectedRouteId === route.id && { borderColor: colors.accent, backgroundColor: colors.surfaceRaised },
             ]}
             onPress={() => handleRouteSelect(route)}
             activeOpacity={0.8}
           >
             <View style={styles.routeHeader}>
               <View style={styles.routeNameRow}>
-                <Text style={styles.routeName}>{route.name}</Text>
+                <Text style={[styles.routeName, { color: colors.textPrimary }]}>{route.name}</Text>
                 {route.id === data.recommendedRoute.id && (
-                  <View style={styles.recommendedBadge}>
-                    <Text style={styles.recommendedText}>Recommended</Text>
+                  <View style={[styles.recommendedBadge, { backgroundColor: colors.success + '22' }]}>
+                    <Text style={[styles.recommendedText, { color: colors.success }]}>Recommended</Text>
                   </View>
                 )}
               </View>
               {selectedRouteId === route.id && (
-                <View style={styles.selectedCheck}>
-                  <Check size={14} color="#fff" />
+                <View style={[styles.selectedCheck, { backgroundColor: colors.accent }]}>
+                  <Check size={14} color={colors.textPrimary} />
                 </View>
               )}
             </View>
@@ -196,41 +197,41 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
               {route.segments.map((segment, index) => (
                 <View key={index} style={styles.segmentContainer}>
                   <View style={styles.segmentMain}>
-                    <View style={styles.segmentIcon}>
-                      <TransportIcon type={segment.recommendedOption.type} size={16} color="#7C3AED" />
+                    <View style={[styles.segmentIcon, { backgroundColor: colors.accent + '22' }]}>
+                      <TransportIcon type={segment.recommendedOption.type} size={16} color={colors.accent} />
                     </View>
                     <View style={styles.segmentInfo}>
-                      <Text style={styles.segmentRoute}>
+                      <Text style={[styles.segmentRoute, { color: colors.textPrimary }]}>
                         {segment.from.name} → {segment.to.name}
                       </Text>
-                      <Text style={styles.segmentDetails}>
+                      <Text style={[styles.segmentDetails, { color: colors.textSecondary }]}>
                         {segment.recommendedOption.provider} • {formatDuration(segment.recommendedOption.duration)} • ${segment.recommendedOption.price}
                       </Text>
                     </View>
-                    <TouchableOpacity 
+                    <TouchableOpacity
                       style={styles.expandButton}
                       onPress={() => setExpandedSegment(expandedSegment === index ? null : index)}
                     >
                       {expandedSegment === index ? (
-                        <ChevronUp size={16} color="#9CA3AF" />
+                        <ChevronUp size={16} color={colors.textMuted} />
                       ) : (
-                        <ChevronDown size={16} color="#9CA3AF" />
+                        <ChevronDown size={16} color={colors.textMuted} />
                       )}
                     </TouchableOpacity>
                   </View>
 
                   {expandedSegment === index && (
-                    <View style={styles.alternativeOptions}>
-                      <Text style={styles.alternativeTitle}>Alternative options:</Text>
+                    <View style={[styles.alternativeOptions, { backgroundColor: colors.surfaceRaised }]}>
+                      <Text style={[styles.alternativeTitle, { color: colors.textSecondary }]}>Alternative options:</Text>
                       {segment.transportOptions
                         .filter(opt => opt.id !== segment.recommendedOption.id)
                         .slice(0, 3)
                         .map((option) => (
                           <View key={option.id} style={styles.alternativeOption}>
-                            <Text style={styles.alternativeEmoji}>{getTransportIcon(option.type)}</Text>
+                            <TransportIcon type={option.type} size={16} color={colors.textMuted} />
                             <View style={styles.alternativeInfo}>
-                              <Text style={styles.alternativeProvider}>{option.provider}</Text>
-                              <Text style={styles.alternativeDetails}>
+                              <Text style={[styles.alternativeProvider, { color: colors.textPrimary }]}>{option.provider}</Text>
+                              <Text style={[styles.alternativeDetails, { color: colors.textMuted }]}>
                                 {formatDuration(option.duration)} • ${option.price} • {option.carbonEmission}kg CO₂
                               </Text>
                             </View>
@@ -241,35 +242,38 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
 
                   {index < route.segments.length - 1 && (
                     <View style={styles.segmentConnector}>
-                      <View style={styles.connectorLine} />
+                      <View style={[styles.connectorLine, { backgroundColor: colors.border }]} />
                     </View>
                   )}
                 </View>
               ))}
             </View>
 
-            <View style={styles.routeStats}>
+            <View style={[styles.routeStats, { borderTopColor: colors.border }]}>
               <View style={styles.routeStat}>
-                <Clock size={12} color="#6B7280" />
-                <Text style={styles.routeStatText}>{formatDuration(route.totalDuration)}</Text>
+                <Clock size={12} color={colors.textMuted} />
+                <Text style={[styles.routeStatText, { color: colors.textSecondary }]}>{formatDuration(route.totalDuration)}</Text>
               </View>
               <View style={styles.routeStat}>
-                <DollarSign size={12} color="#6B7280" />
-                <Text style={styles.routeStatText}>${route.totalPrice}</Text>
+                <DollarSign size={12} color={colors.textMuted} />
+                <Text style={[styles.routeStatText, { color: colors.textSecondary }]}>${route.totalPrice}</Text>
               </View>
               <View style={styles.routeStat}>
-                <Leaf size={12} color="#6B7280" />
-                <Text style={styles.routeStatText}>{route.totalCarbonEmission}kg</Text>
+                <Leaf size={12} color={colors.textMuted} />
+                <Text style={[styles.routeStatText, { color: colors.textSecondary }]}>{route.totalCarbonEmission}kg</Text>
               </View>
             </View>
           </TouchableOpacity>
         ))}
 
         {data.optimizationNotes.length > 0 && (
-          <View style={styles.notesContainer}>
-            <Text style={styles.notesTitle}>💡 Optimization insights</Text>
+          <View style={[styles.notesContainer, { backgroundColor: colors.warning + '1A' }]}>
+            <View style={styles.notesHeader}>
+              <Ionicons name="bulb-outline" size={14} color={colors.warning} />
+              <Text style={[styles.notesTitle, { color: colors.warning }]}>Optimization insights</Text>
+            </View>
             {data.optimizationNotes.map((note, index) => (
-              <Text key={index} style={styles.noteText}>• {note}</Text>
+              <Text key={index} style={[styles.noteText, { color: colors.textSecondary }]}>• {note}</Text>
             ))}
           </View>
         )}
@@ -281,29 +285,23 @@ export default function RouteOptimization({ origin, destination, onRouteSelect }
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
   },
   header: {
-    padding: 16,
-    backgroundColor: '#fff',
+    padding: SPACING.lg,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
   },
   title: {
     fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#111827',
+    fontWeight: '700',
   },
   subtitle: {
     fontSize: 13,
-    color: '#6B7280',
-    marginTop: 4,
+    marginTop: SPACING.xs,
   },
   optimizationTabs: {
     flexDirection: 'row',
-    backgroundColor: '#F3F4F6',
-    margin: 16,
-    borderRadius: 12,
+    margin: SPACING.lg,
+    borderRadius: RADIUS.medium,
     padding: 4,
     position: 'relative',
   },
@@ -313,8 +311,7 @@ const styles = StyleSheet.create({
     left: 4,
     width: 71,
     height: 36,
-    backgroundColor: '#7C3AED',
-    borderRadius: 8,
+    borderRadius: SPACING.sm,
   },
   optimizationTab: {
     flex: 1,
@@ -327,20 +324,14 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 12,
-    fontWeight: '500' as const,
-    color: '#6B7280',
-  },
-  tabTextActive: {
-    color: '#fff',
+    fontWeight: '500',
   },
   summaryCard: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    marginHorizontal: SPACING.lg,
+    borderRadius: RADIUS.medium,
+    padding: SPACING.lg,
+    marginBottom: SPACING.lg,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
   },
   summaryRow: {
     flexDirection: 'row',
@@ -352,76 +343,64 @@ const styles = StyleSheet.create({
   },
   summaryValue: {
     fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#111827',
+    fontWeight: '700',
     marginTop: 4,
   },
   summaryLabel: {
     fontSize: 11,
-    color: '#6B7280',
     marginTop: 2,
   },
   summaryDivider: {
     width: 1,
     height: 40,
-    backgroundColor: '#E5E7EB',
   },
   routesList: {
     flex: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: SPACING.lg,
   },
   routeCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
+    borderRadius: RADIUS.medium,
+    padding: SPACING.lg,
+    marginBottom: SPACING.md,
     borderWidth: 2,
     borderColor: 'transparent',
-  },
-  routeCardSelected: {
-    borderColor: '#7C3AED',
-    backgroundColor: '#FAFAFF',
   },
   routeHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   routeNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   routeName: {
     fontSize: 15,
-    fontWeight: '600' as const,
-    color: '#111827',
+    fontWeight: '600',
   },
   recommendedBadge: {
-    backgroundColor: '#D1FAE5',
-    paddingHorizontal: 8,
+    paddingHorizontal: SPACING.sm,
     paddingVertical: 2,
     borderRadius: 10,
   },
   recommendedText: {
     fontSize: 10,
-    fontWeight: '600' as const,
-    color: '#059669',
+    fontWeight: '600',
   },
   selectedCheck: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#7C3AED',
     alignItems: 'center',
     justifyContent: 'center',
   },
   routeSegments: {
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   segmentContainer: {
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   segmentMain: {
     flexDirection: 'row',
@@ -430,77 +409,65 @@ const styles = StyleSheet.create({
   segmentIcon: {
     width: 32,
     height: 32,
-    borderRadius: 8,
-    backgroundColor: '#F3E8FF',
+    borderRadius: SPACING.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: SPACING.md,
   },
   segmentInfo: {
     flex: 1,
   },
   segmentRoute: {
     fontSize: 13,
-    fontWeight: '500' as const,
-    color: '#111827',
+    fontWeight: '500',
   },
   segmentDetails: {
     fontSize: 11,
-    color: '#6B7280',
     marginTop: 2,
   },
   expandButton: {
-    padding: 8,
+    padding: SPACING.sm,
   },
   segmentConnector: {
-    paddingLeft: 16,
+    paddingLeft: SPACING.lg,
     height: 16,
   },
   connectorLine: {
     width: 1,
     height: '100%',
-    backgroundColor: '#E5E7EB',
   },
   alternativeOptions: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 8,
+    borderRadius: SPACING.sm,
+    padding: SPACING.md,
+    marginTop: SPACING.sm,
     marginLeft: 44,
   },
   alternativeTitle: {
     fontSize: 11,
-    fontWeight: '600' as const,
-    color: '#6B7280',
-    marginBottom: 8,
+    fontWeight: '600',
+    marginBottom: SPACING.sm,
   },
   alternativeOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: SPACING.sm,
     paddingVertical: 6,
-  },
-  alternativeEmoji: {
-    fontSize: 16,
   },
   alternativeInfo: {
     flex: 1,
   },
   alternativeProvider: {
     fontSize: 12,
-    fontWeight: '500' as const,
-    color: '#374151',
+    fontWeight: '500',
   },
   alternativeDetails: {
     fontSize: 10,
-    color: '#9CA3AF',
   },
   routeStats: {
     flexDirection: 'row',
-    gap: 16,
-    paddingTop: 12,
+    gap: SPACING.lg,
+    paddingTop: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
   },
   routeStat: {
     flexDirection: 'row',
@@ -509,24 +476,25 @@ const styles = StyleSheet.create({
   },
   routeStatText: {
     fontSize: 12,
-    color: '#6B7280',
-    fontWeight: '500' as const,
+    fontWeight: '500',
   },
   notesContainer: {
-    backgroundColor: '#FEF3C7',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    borderRadius: RADIUS.medium,
+    padding: SPACING.lg,
+    marginBottom: SPACING.lg,
+  },
+  notesHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   notesTitle: {
     fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#92400E',
-    marginBottom: 8,
+    fontWeight: '600',
   },
   noteText: {
     fontSize: 12,
-    color: '#78350F',
     marginBottom: 4,
     lineHeight: 18,
   },
@@ -534,40 +502,35 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    padding: SPACING.xxxl,
   },
   loadingText: {
     fontSize: 16,
-    fontWeight: '600' as const,
-    color: '#111827',
-    marginTop: 16,
+    fontWeight: '600',
+    marginTop: SPACING.lg,
   },
   loadingSubtext: {
     fontSize: 13,
-    color: '#6B7280',
     marginTop: 4,
   },
   errorContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    padding: SPACING.xxxl,
   },
   errorText: {
     fontSize: 14,
-    color: '#6B7280',
-    marginTop: 12,
-    marginBottom: 16,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.lg,
   },
   retryButton: {
-    backgroundColor: '#7C3AED',
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: SPACING.sm,
   },
   retryButtonText: {
     fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#fff',
+    fontWeight: '600',
   },
 });

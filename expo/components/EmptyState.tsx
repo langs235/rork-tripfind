@@ -1,16 +1,14 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Inbox, Search, MapPin, Users, Image as ImageIcon, Heart, Compass } from 'lucide-react-native';
+import { useColors, BUTTON, RADIUS, SPACING } from '@/constants/design';
 
 interface EmptyStateProps {
   title: string;
   message?: string;
   icon?: 'inbox' | 'search' | 'map' | 'users' | 'image' | 'heart' | 'compass';
-  /** Label for the action button */
   actionLabel?: string;
   onAction?: () => void;
-  /** Optional accent color for the action button and icon */
-  accentColor?: string;
 }
 
 export default function EmptyState({
@@ -19,11 +17,12 @@ export default function EmptyState({
   icon = 'inbox',
   actionLabel,
   onAction,
-  accentColor = '#6B4EFF',
 }: EmptyStateProps) {
+  const colors = useColors();
+
   const renderIcon = () => {
     const size = 56;
-    const color = accentColor + '55';
+    const color = colors.accent + '88';
     switch (icon) {
       case 'search':  return <Search  size={size} color={color} />;
       case 'map':     return <MapPin  size={size} color={color} />;
@@ -37,14 +36,14 @@ export default function EmptyState({
 
   return (
     <View style={styles.container}>
-      <View style={[styles.iconWrap, { backgroundColor: accentColor + '12' }]}>
+      <View style={[styles.iconWrap, { backgroundColor: colors.accent + '1A' }]}>
         {renderIcon()}
       </View>
-      <Text style={styles.title}>{title}</Text>
-      {message ? <Text style={styles.message}>{message}</Text> : null}
+      <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+      {message ? <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text> : null}
       {actionLabel && onAction ? (
         <TouchableOpacity
-          style={[styles.actionBtn, { backgroundColor: accentColor }]}
+          style={[styles.actionBtn, { backgroundColor: colors.accent }]}
           onPress={onAction}
           activeOpacity={0.85}
         >
@@ -60,8 +59,8 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 40,
-    gap: 12,
+    padding: SPACING.huge,
+    gap: SPACING.md,
   },
   iconWrap: {
     width: 96,
@@ -69,29 +68,29 @@ const styles = StyleSheet.create({
     borderRadius: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 4,
+    marginBottom: SPACING.xs,
   },
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1A1A1A',
     textAlign: 'center',
   },
   message: {
     fontSize: 14,
-    color: '#888',
     textAlign: 'center',
     lineHeight: 20,
   },
   actionBtn: {
-    marginTop: 8,
-    paddingHorizontal: 28,
-    paddingVertical: 14,
-    borderRadius: 14,
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.xxl,
+    paddingVertical: SPACING.lg,
+    height: BUTTON.height,
+    borderRadius: BUTTON.radius,
+    justifyContent: 'center',
   },
   actionBtnText: {
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
   },
 });

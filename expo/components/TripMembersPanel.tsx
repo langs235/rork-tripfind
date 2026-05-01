@@ -22,6 +22,7 @@ import {
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import type { TripMember, TripMemberRole, TripPrivacySettings } from '@/types/album';
+import { useColors, SPACING, RADIUS } from '@/constants/design';
 
 interface TripMembersPanelProps {
   members: TripMember[];
@@ -32,12 +33,6 @@ interface TripMembersPanelProps {
   onRemoveMember: (memberId: string) => void;
   onUpdatePrivacy: (privacy: Partial<TripPrivacySettings>) => void;
 }
-
-const ROLE_CONFIG: Record<TripMemberRole, { label: string; icon: typeof Crown; color: string; bg: string }> = {
-  owner: { label: 'Owner', icon: Crown, color: '#F59E0B', bg: '#FEF3C7' },
-  collaborator: { label: 'Collaborator', icon: Shield, color: '#3B82F6', bg: '#DBEAFE' },
-  viewer: { label: 'View Only', icon: Eye, color: '#6B7280', bg: '#F3F4F6' },
-};
 
 const PRIVACY_OPTIONS = [
   { value: 'private' as const, label: 'Private', desc: 'Only members can access' },
@@ -55,9 +50,16 @@ export default function TripMembersPanel({
   onRemoveMember,
   onUpdatePrivacy,
 }: TripMembersPanelProps) {
+  const colors = useColors();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showRoleModal, setShowRoleModal] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
+
+  const ROLE_CONFIG: Record<TripMemberRole, { label: string; icon: typeof Crown; color: string; bg: string }> = {
+    owner: { label: 'Owner', icon: Crown, color: colors.warning, bg: colors.warning + '22' },
+    collaborator: { label: 'Collaborator', icon: Shield, color: colors.accent, bg: colors.accent + '22' },
+    viewer: { label: 'View Only', icon: Eye, color: colors.textSecondary, bg: colors.surfaceRaised },
+  };
 
   const handleInvite = useCallback(() => {
     if (!inviteEmail.trim()) {
@@ -113,18 +115,20 @@ export default function TripMembersPanel({
     <View style={styles.container}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>Trip Members</Text>
-          <Text style={styles.subtitle}>{members.length} member{members.length !== 1 ? 's' : ''}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>Trip Members</Text>
+          <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+            {members.length} member{members.length !== 1 ? 's' : ''}
+          </Text>
         </View>
         {isOwner && (
           <TouchableOpacity
-            style={styles.inviteButton}
+            style={[styles.inviteButton, { borderColor: colors.accent }]}
             onPress={() => setShowInviteModal(true)}
             activeOpacity={0.8}
             testID="invite-member-btn"
           >
-            <UserPlus size={16} color="#7C5AE2" />
-            <Text style={styles.inviteText}>Invite</Text>
+            <UserPlus size={16} color={colors.accent} />
+            <Text style={[styles.inviteText, { color: colors.accent }]}>Invite</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -134,10 +138,10 @@ export default function TripMembersPanel({
           const roleConfig = ROLE_CONFIG[member.role];
           const RoleIcon = roleConfig.icon;
           return (
-            <View key={member.id} style={styles.memberRow}>
+            <View key={member.id} style={[styles.memberRow, { borderBottomColor: colors.border }]}>
               <Image source={{ uri: member.avatar }} style={styles.memberAvatar} />
               <View style={styles.memberInfo}>
-                <Text style={styles.memberName}>{member.name}</Text>
+                <Text style={[styles.memberName, { color: colors.textPrimary }]}>{member.name}</Text>
                 <View style={[styles.roleBadge, { backgroundColor: roleConfig.bg }]}>
                   <RoleIcon size={10} color={roleConfig.color} />
                   <Text style={[styles.roleText, { color: roleConfig.color }]}>{roleConfig.label}</Text>
@@ -148,7 +152,7 @@ export default function TripMembersPanel({
                   style={styles.memberAction}
                   onPress={() => setShowRoleModal(member.id)}
                 >
-                  <MoreHorizontal size={18} color="#9CA3AF" />
+                  <MoreHorizontal size={18} color={colors.textMuted} />
                 </TouchableOpacity>
               )}
             </View>
@@ -157,64 +161,35 @@ export default function TripMembersPanel({
       </View>
 
       {isOwner && (
-        <View style={styles.privacySection}>
-          <Text style={styles.privacySectionTitle}>Privacy & Permissions</Text>
+        <View style={[styles.privacySection, { borderTopColor: colors.border }]}>
+          <Text style={[styles.privacySectionTitle, { color: colors.textPrimary }]}>Privacy & Permissions</Text>
           <View style={styles.privacyOption}>
             <View style={styles.privacyOptionInfo}>
-              <Text style={styles.privacyOptionLabel}>Trip Visibility</Text>
-              <Text style={styles.privacyOptionDesc}>
+              <Text style={[styles.privacyOptionLabel, { color: colors.textPrimary }]}>Trip Visibility</Text>
+              <Text style={[styles.privacyOptionDesc, { color: colors.accent }]}>
                 {PRIVACY_OPTIONS.find(p => p.value === privacy.visibility)?.label ?? 'Private'}
               </Text>
             </View>
           </View>
-          <View style={styles.privacyToggle}>
-            <View style={styles.privacyToggleInfo}>
-              <Text style={styles.privacyToggleLabel}>Allow uploads</Text>
-              <Text style={styles.privacyToggleDesc}>Members can add photos</Text>
+          {[
+            { key: 'allowUploads' as const, label: 'Allow uploads', desc: 'Members can add photos', val: privacy.allowUploads },
+            { key: 'allowDownloads' as const, label: 'Allow downloads', desc: 'Members can save photos', val: privacy.allowDownloads },
+            { key: 'allowClone' as const, label: 'Allow cloning', desc: 'Others can copy this trip', val: privacy.allowClone },
+            { key: 'showPhotosInPublic' as const, label: 'Show photos publicly', desc: 'Include album in shared link', val: privacy.showPhotosInPublic },
+          ].map((toggle) => (
+            <View key={toggle.key} style={[styles.privacyToggle, { borderBottomColor: colors.border }]}>
+              <View style={styles.privacyToggleInfo}>
+                <Text style={[styles.privacyToggleLabel, { color: colors.textPrimary }]}>{toggle.label}</Text>
+                <Text style={[styles.privacyToggleDesc, { color: colors.textMuted }]}>{toggle.desc}</Text>
+              </View>
+              <Switch
+                value={toggle.val}
+                onValueChange={(val) => onUpdatePrivacy({ [toggle.key]: val })}
+                trackColor={{ false: colors.border, true: colors.accent + '80' }}
+                thumbColor={toggle.val ? colors.accent : colors.surface}
+              />
             </View>
-            <Switch
-              value={privacy.allowUploads}
-              onValueChange={(val) => onUpdatePrivacy({ allowUploads: val })}
-              trackColor={{ false: '#E5E7EB', true: '#C4B5FD' }}
-              thumbColor={privacy.allowUploads ? '#7C5AE2' : '#fff'}
-            />
-          </View>
-          <View style={styles.privacyToggle}>
-            <View style={styles.privacyToggleInfo}>
-              <Text style={styles.privacyToggleLabel}>Allow downloads</Text>
-              <Text style={styles.privacyToggleDesc}>Members can save photos</Text>
-            </View>
-            <Switch
-              value={privacy.allowDownloads}
-              onValueChange={(val) => onUpdatePrivacy({ allowDownloads: val })}
-              trackColor={{ false: '#E5E7EB', true: '#C4B5FD' }}
-              thumbColor={privacy.allowDownloads ? '#7C5AE2' : '#fff'}
-            />
-          </View>
-          <View style={styles.privacyToggle}>
-            <View style={styles.privacyToggleInfo}>
-              <Text style={styles.privacyToggleLabel}>Allow cloning</Text>
-              <Text style={styles.privacyToggleDesc}>Others can copy this trip</Text>
-            </View>
-            <Switch
-              value={privacy.allowClone}
-              onValueChange={(val) => onUpdatePrivacy({ allowClone: val })}
-              trackColor={{ false: '#E5E7EB', true: '#C4B5FD' }}
-              thumbColor={privacy.allowClone ? '#7C5AE2' : '#fff'}
-            />
-          </View>
-          <View style={styles.privacyToggle}>
-            <View style={styles.privacyToggleInfo}>
-              <Text style={styles.privacyToggleLabel}>Show photos publicly</Text>
-              <Text style={styles.privacyToggleDesc}>Include album in shared link</Text>
-            </View>
-            <Switch
-              value={privacy.showPhotosInPublic}
-              onValueChange={(val) => onUpdatePrivacy({ showPhotosInPublic: val })}
-              trackColor={{ false: '#E5E7EB', true: '#C4B5FD' }}
-              thumbColor={privacy.showPhotosInPublic ? '#7C5AE2' : '#fff'}
-            />
-          </View>
+          ))}
         </View>
       )}
 
@@ -229,19 +204,19 @@ export default function TripMembersPanel({
           activeOpacity={1}
           onPress={() => setShowInviteModal(false)}
         >
-          <TouchableOpacity activeOpacity={1} style={styles.modalSheet}>
-            <View style={styles.modalHandle} />
+          <TouchableOpacity activeOpacity={1} style={[styles.modalSheet, { backgroundColor: colors.surface }]}>
+            <View style={[styles.modalHandle, { backgroundColor: colors.border }]} />
             <View style={styles.modalHeaderRow}>
-              <Text style={styles.modalTitle}>Invite Member</Text>
-              <TouchableOpacity style={styles.modalClose} onPress={() => setShowInviteModal(false)}>
-                <X size={20} color="#6B7280" />
+              <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Invite Member</Text>
+              <TouchableOpacity style={[styles.modalClose, { backgroundColor: colors.surfaceRaised }]} onPress={() => setShowInviteModal(false)}>
+                <X size={20} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.modalHint}>Enter their email to send an invite.</Text>
+            <Text style={[styles.modalHint, { color: colors.textSecondary }]}>Enter their email to send an invite.</Text>
             <TextInput
-              style={styles.modalInput}
+              style={[styles.modalInput, { borderColor: colors.border, color: colors.textPrimary, backgroundColor: colors.surfaceRaised }]}
               placeholder="friend@example.com"
-              placeholderTextColor="#9CA3AF"
+              placeholderTextColor={colors.textMuted}
               value={inviteEmail}
               onChangeText={setInviteEmail}
               keyboardType="email-address"
@@ -249,12 +224,12 @@ export default function TripMembersPanel({
               autoFocus
             />
             <TouchableOpacity
-              style={[styles.modalSubmit, !inviteEmail.trim() && styles.modalSubmitDisabled]}
+              style={[styles.modalSubmit, { backgroundColor: colors.accent }, !inviteEmail.trim() && styles.modalSubmitDisabled]}
               onPress={handleInvite}
               activeOpacity={inviteEmail.trim() ? 0.8 : 1}
             >
-              <UserPlus size={18} color="#fff" />
-              <Text style={styles.modalSubmitText}>Send Invite</Text>
+              <UserPlus size={18} color={colors.textPrimary} />
+              <Text style={[styles.modalSubmitText, { color: colors.textPrimary }]}>Send Invite</Text>
             </TouchableOpacity>
           </TouchableOpacity>
         </TouchableOpacity>
@@ -271,9 +246,9 @@ export default function TripMembersPanel({
           activeOpacity={1}
           onPress={() => setShowRoleModal(null)}
         >
-          <TouchableOpacity activeOpacity={1} style={styles.modalSheet}>
-            <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>
+          <TouchableOpacity activeOpacity={1} style={[styles.modalSheet, { backgroundColor: colors.surface }]}>
+            <View style={[styles.modalHandle, { backgroundColor: colors.border }]} />
+            <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>
               {selectedMemberForRole?.name ?? 'Member'}
             </Text>
             <View style={styles.roleOptions}>
@@ -284,19 +259,19 @@ export default function TripMembersPanel({
                 return (
                   <TouchableOpacity
                     key={role}
-                    style={[styles.roleOption, isSelected && styles.roleOptionSelected]}
+                    style={[styles.roleOption, isSelected && { backgroundColor: colors.surfaceRaised, borderRadius: RADIUS.medium - 2, paddingHorizontal: SPACING.md }]}
                     onPress={() => showRoleModal && handleRoleChange(showRoleModal, role)}
                   >
                     <View style={[styles.roleOptionIcon, { backgroundColor: config.bg }]}>
                       <RIcon size={16} color={config.color} />
                     </View>
                     <View style={styles.roleOptionInfo}>
-                      <Text style={styles.roleOptionLabel}>{config.label}</Text>
+                      <Text style={[styles.roleOptionLabel, { color: colors.textPrimary }]}>{config.label}</Text>
                     </View>
                   </TouchableOpacity>
                 );
               })}
-              <View style={styles.roleDivider} />
+              <View style={[styles.roleDivider, { backgroundColor: colors.border }]} />
               <TouchableOpacity
                 style={styles.roleOption}
                 onPress={() => {
@@ -306,10 +281,10 @@ export default function TripMembersPanel({
                   }
                 }}
               >
-                <View style={[styles.roleOptionIcon, { backgroundColor: '#FEE2E2' }]}>
-                  <Trash2 size={16} color="#EF4444" />
+                <View style={[styles.roleOptionIcon, { backgroundColor: colors.danger + '22' }]}>
+                  <Trash2 size={16} color={colors.danger} />
                 </View>
-                <Text style={[styles.roleOptionLabel, { color: '#EF4444' }]}>Remove from trip</Text>
+                <Text style={[styles.roleOptionLabel, { color: colors.danger }]}>Remove from trip</Text>
               </TouchableOpacity>
             </View>
           </TouchableOpacity>
@@ -321,52 +296,47 @@ export default function TripMembersPanel({
 
 const styles = StyleSheet.create({
   container: {
-    paddingBottom: 8,
+    paddingBottom: SPACING.sm,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    paddingHorizontal: SPACING.xl,
+    marginBottom: SPACING.lg,
   },
   title: {
     fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#1F2937',
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 13,
-    color: '#9CA3AF',
     marginTop: 2,
   },
   inviteButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: RADIUS.medium - 2,
     borderWidth: 1,
-    borderColor: '#7C5AE2',
   },
   inviteText: {
     fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#7C5AE2',
+    fontWeight: '600',
   },
   membersList: {
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
     gap: 4,
-    marginBottom: 20,
+    marginBottom: SPACING.xl,
   },
   memberRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
   },
   memberAvatar: {
     width: 42,
@@ -375,12 +345,11 @@ const styles = StyleSheet.create({
   },
   memberInfo: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: SPACING.md,
   },
   memberName: {
     fontSize: 15,
-    fontWeight: '600' as const,
-    color: '#1F2937',
+    fontWeight: '600',
     marginBottom: 4,
   },
   roleBadge: {
@@ -388,65 +357,58 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     alignSelf: 'flex-start',
-    paddingHorizontal: 8,
+    paddingHorizontal: SPACING.sm,
     paddingVertical: 3,
     borderRadius: 6,
   },
   roleText: {
     fontSize: 11,
-    fontWeight: '600' as const,
+    fontWeight: '600',
   },
   memberAction: {
-    padding: 8,
+    padding: SPACING.sm,
   },
   privacySection: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
   },
   privacySectionTitle: {
     fontSize: 16,
-    fontWeight: '700' as const,
-    color: '#1F2937',
-    marginBottom: 16,
+    fontWeight: '700',
+    marginBottom: SPACING.lg,
     letterSpacing: -0.2,
   },
   privacyOption: {
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   privacyOptionInfo: {},
   privacyOptionLabel: {
     fontSize: 14,
-    fontWeight: '500' as const,
-    color: '#1F2937',
+    fontWeight: '500',
   },
   privacyOptionDesc: {
     fontSize: 13,
-    color: '#7C5AE2',
-    fontWeight: '500' as const,
+    fontWeight: '500',
     marginTop: 2,
   },
   privacyToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    paddingVertical: SPACING.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
   },
   privacyToggleInfo: {
     flex: 1,
-    marginRight: 16,
+    marginRight: SPACING.lg,
   },
   privacyToggleLabel: {
     fontSize: 14,
-    fontWeight: '500' as const,
-    color: '#1F2937',
+    fontWeight: '500',
   },
   privacyToggleDesc: {
     fontSize: 12,
-    color: '#9CA3AF',
     marginTop: 2,
   },
   modalOverlay: {
@@ -455,73 +417,63 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalSheet: {
-    backgroundColor: '#fff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
-    paddingHorizontal: 20,
-    paddingBottom: 40,
+    borderTopLeftRadius: RADIUS.large + 8,
+    borderTopRightRadius: RADIUS.large + 8,
+    paddingTop: SPACING.md,
+    paddingHorizontal: SPACING.xl,
+    paddingBottom: SPACING.huge - 8,
   },
   modalHandle: {
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#D1D5DB',
     alignSelf: 'center',
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   modalHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#1F2937',
-    marginBottom: 8,
+    fontWeight: '700',
+    marginBottom: SPACING.sm,
   },
   modalClose: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalHint: {
     fontSize: 14,
-    color: '#6B7280',
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   modalInput: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    borderRadius: 12,
-    paddingHorizontal: 16,
+    borderRadius: RADIUS.medium,
+    paddingHorizontal: SPACING.lg,
     paddingVertical: 14,
     fontSize: 15,
-    color: '#1F2937',
-    backgroundColor: '#F9FAFB',
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   modalSubmit: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#7C5AE2',
-    borderRadius: 12,
-    paddingVertical: 16,
+    gap: SPACING.sm,
+    borderRadius: RADIUS.medium,
+    paddingVertical: SPACING.lg,
   },
   modalSubmitDisabled: {
     opacity: 0.45,
   },
   modalSubmitText: {
     fontSize: 16,
-    fontWeight: '600' as const,
-    color: '#fff',
+    fontWeight: '600',
   },
   roleOptions: {
     gap: 4,
@@ -529,19 +481,14 @@ const styles = StyleSheet.create({
   roleOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingVertical: 14,
+    gap: SPACING.md,
+    paddingVertical: SPACING.md,
     paddingHorizontal: 4,
-  },
-  roleOptionSelected: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 10,
-    paddingHorizontal: 12,
   },
   roleOptionIcon: {
     width: 36,
     height: 36,
-    borderRadius: 10,
+    borderRadius: RADIUS.medium - 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -550,12 +497,10 @@ const styles = StyleSheet.create({
   },
   roleOptionLabel: {
     fontSize: 15,
-    fontWeight: '500' as const,
-    color: '#1F2937',
+    fontWeight: '500',
   },
   roleDivider: {
     height: 1,
-    backgroundColor: '#F3F4F6',
     marginVertical: 4,
   },
 });

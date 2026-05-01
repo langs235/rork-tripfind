@@ -1,12 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Modal,
-} from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Modal, useColorScheme } from 'react-native';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react-native';
+import { useColors, OVERLAYS, RADIUS, SPACING } from '@/constants/design';
 
 interface CalendarPickerProps {
   visible: boolean;
@@ -15,16 +10,6 @@ interface CalendarPickerProps {
   selectedDate?: Date | null;
   minDate?: Date;
   title?: string;
-  colors: {
-    text: string;
-    textSecondary: string;
-    textMuted: string;
-    primary: string;
-    surface: string;
-    border: string;
-    backgroundColor: string;
-  };
-  isDarkMode: boolean;
 }
 
 const DAYS_OF_WEEK = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'] as const;
@@ -40,9 +25,9 @@ export default function CalendarPicker({
   selectedDate,
   minDate,
   title = 'Select Date',
-  colors,
-  isDarkMode,
 }: CalendarPickerProps) {
+  const colors = useColors();
+  const isDark = useColorScheme() === 'dark';
   const today = useMemo(() => new Date(), []);
   const [viewYear, setViewYear] = useState(selectedDate?.getFullYear() ?? today.getFullYear());
   const [viewMonth, setViewMonth] = useState(selectedDate?.getMonth() ?? today.getMonth());
@@ -54,62 +39,36 @@ export default function CalendarPicker({
 
     const prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
     for (let i = firstDay - 1; i >= 0; i--) {
-      days.push({
-        day: prevMonthDays - i,
-        isCurrentMonth: false,
-        date: new Date(viewYear, viewMonth - 1, prevMonthDays - i),
-      });
+      days.push({ day: prevMonthDays - i, isCurrentMonth: false, date: new Date(viewYear, viewMonth - 1, prevMonthDays - i) });
     }
-
     for (let d = 1; d <= daysInMonth; d++) {
-      days.push({
-        day: d,
-        isCurrentMonth: true,
-        date: new Date(viewYear, viewMonth, d),
-      });
+      days.push({ day: d, isCurrentMonth: true, date: new Date(viewYear, viewMonth, d) });
     }
-
     const remaining = 42 - days.length;
     for (let d = 1; d <= remaining; d++) {
-      days.push({
-        day: d,
-        isCurrentMonth: false,
-        date: new Date(viewYear, viewMonth + 1, d),
-      });
+      days.push({ day: d, isCurrentMonth: false, date: new Date(viewYear, viewMonth + 1, d) });
     }
-
     return days;
   }, [viewYear, viewMonth]);
 
   const goToPrevMonth = useCallback(() => {
-    if (viewMonth === 0) {
-      setViewMonth(11);
-      setViewYear(y => y - 1);
-    } else {
-      setViewMonth(m => m - 1);
-    }
+    if (viewMonth === 0) { setViewMonth(11); setViewYear(y => y - 1); }
+    else setViewMonth(m => m - 1);
   }, [viewMonth]);
 
   const goToNextMonth = useCallback(() => {
-    if (viewMonth === 11) {
-      setViewMonth(0);
-      setViewYear(y => y + 1);
-    } else {
-      setViewMonth(m => m + 1);
-    }
+    if (viewMonth === 11) { setViewMonth(0); setViewYear(y => y + 1); }
+    else setViewMonth(m => m + 1);
   }, [viewMonth]);
 
-  const isSameDay = useCallback((a: Date, b: Date) => {
-    return a.getFullYear() === b.getFullYear() &&
-      a.getMonth() === b.getMonth() &&
-      a.getDate() === b.getDate();
-  }, []);
+  const isSameDay = useCallback((a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
+  , []);
 
   const isBeforeMin = useCallback((date: Date) => {
     if (!minDate) return false;
-    const min = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate());
-    const check = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-    return check < min;
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate()) <
+           new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate());
   }, [minDate]);
 
   const handleDayPress = useCallback((date: Date) => {
@@ -119,35 +78,26 @@ export default function CalendarPicker({
   }, [onSelect, onClose, isBeforeMin]);
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
-        <View style={[styles.container, {
-          backgroundColor: isDarkMode ? colors.surface : '#fff',
-        }]}>
+        <TouchableOpacity style={[styles.backdrop, { backgroundColor: OVERLAYS.scrim }]} activeOpacity={1} onPress={onClose} />
+        <View style={[styles.container, { backgroundColor: colors.surface }]}>
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-            <TouchableOpacity onPress={onClose} style={[styles.closeBtn, {
-              backgroundColor: isDarkMode ? colors.backgroundColor : '#F3F4F6',
-            }]}>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+            <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: colors.surfaceRaised }]}>
               <X size={18} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
           <View style={styles.monthNav}>
             <TouchableOpacity onPress={goToPrevMonth} style={styles.navBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <ChevronLeft size={20} color={colors.text} />
+              <ChevronLeft size={20} color={colors.textPrimary} />
             </TouchableOpacity>
-            <Text style={[styles.monthLabel, { color: colors.text }]}>
+            <Text style={[styles.monthLabel, { color: colors.textPrimary }]}>
               {MONTH_NAMES[viewMonth]} {viewYear}
             </Text>
             <TouchableOpacity onPress={goToNextMonth} style={styles.navBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <ChevronRight size={20} color={colors.text} />
+              <ChevronRight size={20} color={colors.textPrimary} />
             </TouchableOpacity>
           </View>
 
@@ -164,17 +114,15 @@ export default function CalendarPicker({
               const isToday = isSameDay(item.date, today);
               const isSelected = selectedDate ? isSameDay(item.date, selectedDate) : false;
               const disabled = isBeforeMin(item.date);
+              const disabledColor = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)';
 
               return (
                 <TouchableOpacity
                   key={idx}
                   style={[
                     styles.dayCell,
-                    isSelected && { backgroundColor: colors.primary },
-                    isToday && !isSelected && {
-                      borderWidth: 1.5,
-                      borderColor: colors.primary,
-                    },
+                    isSelected && { backgroundColor: colors.accent },
+                    isToday && !isSelected && { borderWidth: 1.5, borderColor: colors.accent },
                   ]}
                   onPress={() => handleDayPress(item.date)}
                   activeOpacity={disabled ? 1 : 0.6}
@@ -182,9 +130,9 @@ export default function CalendarPicker({
                 >
                   <Text style={[
                     styles.dayText,
-                    { color: item.isCurrentMonth ? colors.text : colors.textMuted },
-                    isSelected && { color: '#fff', fontWeight: '700' as const },
-                    disabled && { color: isDarkMode ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)' },
+                    { color: item.isCurrentMonth ? colors.textPrimary : colors.textMuted },
+                    isSelected && { color: colors.textPrimary, fontWeight: '700' },
+                    disabled && { color: disabledColor },
                   ]}>
                     {item.day}
                   </Text>
@@ -206,12 +154,11 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   container: {
     width: 330,
     borderRadius: 20,
-    padding: 20,
+    padding: SPACING.xl,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.2,
@@ -222,11 +169,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   title: {
     fontSize: 18,
-    fontWeight: '700' as const,
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   closeBtn: {
@@ -240,7 +187,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   navBtn: {
     width: 36,
@@ -251,21 +198,21 @@ const styles = StyleSheet.create({
   },
   monthLabel: {
     fontSize: 16,
-    fontWeight: '600' as const,
+    fontWeight: '600',
     letterSpacing: -0.2,
   },
   weekRow: {
     flexDirection: 'row',
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   weekCell: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: SPACING.xs,
   },
   weekText: {
     fontSize: 12,
-    fontWeight: '600' as const,
+    fontWeight: '600',
   },
   daysGrid: {
     flexDirection: 'row',
@@ -280,6 +227,6 @@ const styles = StyleSheet.create({
   },
   dayText: {
     fontSize: 14,
-    fontWeight: '500' as const,
+    fontWeight: '500',
   },
 });

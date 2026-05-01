@@ -2,9 +2,11 @@ import React, { useEffect, useRef } from 'react';
 import { Animated, Text, StyleSheet, View } from 'react-native';
 import { WifiOff } from 'lucide-react-native';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { useColors, SPACING } from '@/constants/design';
 
 export default function OfflineBanner() {
   const { isOnline } = useNetworkStatus();
+  const colors = useColors();
   const translateY = useRef(new Animated.Value(-60)).current;
   const wasOffline = useRef(false);
 
@@ -27,10 +29,10 @@ export default function OfflineBanner() {
   }, [isOnline, translateY]);
 
   return (
-    <Animated.View style={[styles.banner, { transform: [{ translateY }] }]}>
+    <Animated.View style={[styles.banner, { backgroundColor: colors.danger, transform: [{ translateY }] }]}>
       <View style={styles.inner}>
-        <WifiOff size={16} color="#fff" />
-        <Text style={styles.text}>No internet connection</Text>
+        <WifiOff size={16} color={colors.textPrimary} />
+        <Text style={[styles.text, { color: colors.textPrimary }]}>No internet connection</Text>
       </View>
     </Animated.View>
   );
@@ -43,19 +45,17 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 9999,
-    backgroundColor: '#1A1A1A',
-    paddingTop: 44, // safe area top
-    paddingBottom: 12,
+    paddingTop: 44,
+    paddingBottom: SPACING.md,
   },
   inner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: SPACING.sm,
   },
   text: {
-    color: '#fff',
     fontSize: 13,
-    fontWeight: '600' as const,
+    fontWeight: '600',
   },
 });

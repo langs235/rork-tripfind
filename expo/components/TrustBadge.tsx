@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { Shield, Check, Info, Star, Users, Award } from 'lucide-react-native';
+import { useColors, RADIUS, SPACING } from '@/constants/design';
 
 type TrustBadgeVariant = 'verified' | 'secure' | 'popular' | 'trusted' | 'rated';
 
@@ -10,52 +11,29 @@ interface TrustBadgeProps {
   onPress?: () => void;
 }
 
-const VARIANTS = {
-  verified: {
-    icon: Check,
-    color: '#10B981',
-    bgColor: '#D1FAE5',
-    defaultLabel: 'Verified Partner',
-  },
-  secure: {
-    icon: Shield,
-    color: '#3B82F6',
-    bgColor: '#DBEAFE',
-    defaultLabel: 'Secure Booking',
-  },
-  popular: {
-    icon: Users,
-    color: '#F59E0B',
-    bgColor: '#FEF3C7',
-    defaultLabel: 'Popular Choice',
-  },
-  trusted: {
-    icon: Award,
-    color: '#6B4EFF',
-    bgColor: '#F5F3FF',
-    defaultLabel: 'Trusted Provider',
-  },
-  rated: {
-    icon: Star,
-    color: '#F59E0B',
-    bgColor: '#FEF3C7',
-    defaultLabel: 'Top Rated',
-  },
-};
-
 export function TrustBadge({ variant, label, size = 'medium', onPress }: TrustBadgeProps) {
+  const colors = useColors();
+
+  const VARIANTS = {
+    verified: { icon: Check,  color: colors.success, defaultLabel: 'Verified Partner' },
+    secure:   { icon: Shield, color: colors.accent,  defaultLabel: 'Secure Booking' },
+    popular:  { icon: Users,  color: colors.warning, defaultLabel: 'Popular Choice' },
+    trusted:  { icon: Award,  color: colors.accent,  defaultLabel: 'Trusted Provider' },
+    rated:    { icon: Star,   color: colors.warning, defaultLabel: 'Top Rated' },
+  };
+
   const config = VARIANTS[variant];
   const IconComponent = config.icon;
-  
+
   const iconSize = size === 'small' ? 12 : size === 'large' ? 18 : 14;
   const fontSize = size === 'small' ? 10 : size === 'large' ? 14 : 12;
-  const paddingH = size === 'small' ? 8 : size === 'large' ? 14 : 10;
-  const paddingV = size === 'small' ? 4 : size === 'large' ? 8 : 6;
+  const paddingH = size === 'small' ? SPACING.sm : size === 'large' ? SPACING.lg : SPACING.sm + 2;
+  const paddingV = size === 'small' ? SPACING.xs : size === 'large' ? SPACING.sm : SPACING.xs + 2;
 
   const content = (
     <View style={[
       styles.badge,
-      { backgroundColor: config.bgColor, paddingHorizontal: paddingH, paddingVertical: paddingV }
+      { backgroundColor: config.color + '22', paddingHorizontal: paddingH, paddingVertical: paddingV }
     ]}>
       <IconComponent size={iconSize} color={config.color} />
       <Text style={[styles.label, { color: config.color, fontSize }]}>
@@ -80,13 +58,14 @@ interface PriceDisclaimerProps {
 }
 
 export function PriceDisclaimer({ compact = false }: PriceDisclaimerProps) {
+  const colors = useColors();
   return (
-    <View style={[styles.disclaimer, compact && styles.disclaimerCompact]}>
-      <Info size={compact ? 12 : 14} color="#9CA3AF" />
-      <Text style={[styles.disclaimerText, compact && styles.disclaimerTextCompact]}>
-        {compact 
+    <View style={[styles.disclaimer, { backgroundColor: compact ? 'transparent' : colors.surfaceRaised }, compact && styles.disclaimerCompact]}>
+      <Info size={compact ? 12 : 14} color={colors.textMuted} />
+      <Text style={[styles.disclaimerText, { color: colors.textMuted }, compact && styles.disclaimerTextCompact]}>
+        {compact
           ? 'Prices are estimates and may vary'
-          : 'Prices shown are estimates based on average costs. Final prices are confirmed on the provider\'s website.'}
+          : "Prices shown are estimates based on average costs. Final prices are confirmed on the provider's website."}
       </Text>
     </View>
   );
@@ -99,12 +78,13 @@ interface ProviderBadgeProps {
 }
 
 export function ProviderBadge({ name, verified = true }: ProviderBadgeProps) {
+  const colors = useColors();
   return (
     <View style={styles.providerBadge}>
-      <Text style={styles.providerText}>via {name}</Text>
+      <Text style={[styles.providerText, { color: colors.textMuted }]}>via {name}</Text>
       {verified && (
-        <View style={styles.verifiedDot}>
-          <Check size={8} color="#fff" />
+        <View style={[styles.verifiedDot, { backgroundColor: colors.success }]}>
+          <Check size={8} color={colors.textPrimary} />
         </View>
       )}
     </View>
@@ -116,10 +96,11 @@ interface CommissionDisclaimerProps {
 }
 
 export function CommissionDisclaimer({ providerName }: CommissionDisclaimerProps) {
+  const colors = useColors();
   return (
-    <View style={styles.commissionDisclaimer}>
-      <Shield size={14} color="#6B7280" />
-      <Text style={styles.commissionText}>
+    <View style={[styles.commissionDisclaimer, { backgroundColor: colors.surfaceRaised }]}>
+      <Shield size={14} color={colors.textMuted} />
+      <Text style={[styles.commissionText, { color: colors.textMuted }]}>
         TripFind may earn a commission from {providerName || 'this booking'} at no extra cost to you.
       </Text>
     </View>
@@ -130,28 +111,25 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 20,
-    gap: 4,
+    borderRadius: RADIUS.full,
+    gap: SPACING.xs,
   },
   label: {
-    fontWeight: '600' as const,
+    fontWeight: '600',
   },
   disclaimer: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
-    padding: 12,
-    backgroundColor: '#F9FAFB',
-    borderRadius: 10,
+    gap: SPACING.sm,
+    padding: SPACING.md,
+    borderRadius: RADIUS.small,
   },
   disclaimerCompact: {
-    padding: 8,
-    backgroundColor: 'transparent',
+    padding: SPACING.sm,
   },
   disclaimerText: {
     flex: 1,
     fontSize: 12,
-    color: '#6B7280',
     lineHeight: 18,
   },
   disclaimerTextCompact: {
@@ -160,33 +138,29 @@ const styles = StyleSheet.create({
   providerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: SPACING.xs + 2,
   },
   providerText: {
     fontSize: 12,
-    color: '#6B7280',
   },
   verifiedDot: {
     width: 14,
     height: 14,
     borderRadius: 7,
-    backgroundColor: '#10B981',
     alignItems: 'center',
     justifyContent: 'center',
   },
   commissionDisclaimer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: '#F3F4F6',
-    borderRadius: 8,
+    gap: SPACING.sm,
+    paddingVertical: SPACING.sm + 2,
+    paddingHorizontal: SPACING.md,
+    borderRadius: RADIUS.small,
   },
   commissionText: {
     flex: 1,
     fontSize: 11,
-    color: '#6B7280',
     lineHeight: 16,
   },
 });

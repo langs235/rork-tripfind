@@ -1,15 +1,9 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  ScrollView,
-  Dimensions,
-} from 'react-native';
+import { View, Text, StyleSheet, Image, ScrollView, Dimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Calendar, DollarSign, Sparkles, MapPin } from 'lucide-react-native';
 import type { TripStoryData } from '@/types/album';
+import { useColors, OVERLAYS, RADIUS, SPACING, SHADOWS } from '@/constants/design';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CARD_WIDTH = SCREEN_WIDTH - 80;
@@ -19,23 +13,22 @@ interface TripStoryCardProps {
 }
 
 export default function TripStoryCard({ story }: TripStoryCardProps) {
+  const colors = useColors();
+
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, ...SHADOWS.card }]}>
       <View style={styles.imageSection}>
         <Image source={{ uri: story.coverImage }} style={styles.coverImage} />
-        <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.75)']}
-          style={styles.gradient}
-        />
-        <View style={styles.badge}>
-          <Sparkles size={9} color="#fff" />
-          <Text style={styles.badgeText}>Made with TripFind</Text>
+        <LinearGradient colors={['transparent', OVERLAYS.scrimPhoto]} style={styles.gradient} />
+        <View style={[styles.badge, { backgroundColor: colors.accent + 'E0' }]}>
+          <Sparkles size={9} color={colors.textPrimary} />
+          <Text style={[styles.badgeText, { color: colors.textPrimary }]}>Made with TripFind</Text>
         </View>
         <View style={styles.titleOverlay}>
-          <Text style={styles.title}>{story.title}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{story.title}</Text>
           <View style={styles.locationRow}>
-            <MapPin size={12} color="rgba(255,255,255,0.8)" />
-            <Text style={styles.locationText}>{story.destination}</Text>
+            <MapPin size={12} color={OVERLAYS.glassDim} />
+            <Text style={[styles.locationText, { color: colors.textPrimary }]}>{story.destination}</Text>
           </View>
         </View>
       </View>
@@ -43,13 +36,13 @@ export default function TripStoryCard({ story }: TripStoryCardProps) {
       <View style={styles.body}>
         <View style={styles.metaRow}>
           <View style={styles.metaItem}>
-            <Calendar size={14} color="#7C5AE2" />
-            <Text style={styles.metaText}>{story.duration}</Text>
+            <Calendar size={14} color={colors.accent} />
+            <Text style={[styles.metaText, { color: colors.textSecondary }]}>{story.duration}</Text>
           </View>
-          <View style={styles.metaDot} />
+          <View style={[styles.metaDot, { backgroundColor: colors.border }]} />
           <View style={styles.metaItem}>
-            <DollarSign size={14} color="#7C5AE2" />
-            <Text style={styles.metaText}>{story.budget}</Text>
+            <DollarSign size={14} color={colors.accent} />
+            <Text style={[styles.metaText, { color: colors.textSecondary }]}>{story.budget}</Text>
           </View>
         </View>
 
@@ -57,8 +50,8 @@ export default function TripStoryCard({ story }: TripStoryCardProps) {
           <View style={styles.highlights}>
             {story.highlights.map((h, idx) => (
               <View key={idx} style={styles.highlightRow}>
-                <View style={styles.highlightDot} />
-                <Text style={styles.highlightText} numberOfLines={1}>{h}</Text>
+                <View style={[styles.highlightDot, { backgroundColor: colors.accent }]} />
+                <Text style={[styles.highlightText, { color: colors.textSecondary }]} numberOfLines={1}>{h}</Text>
               </View>
             ))}
           </View>
@@ -80,8 +73,8 @@ export default function TripStoryCard({ story }: TripStoryCardProps) {
         {story.vibes.length > 0 && (
           <View style={styles.vibesRow}>
             {story.vibes.slice(0, 4).map((v, idx) => (
-              <View key={idx} style={styles.vibePill}>
-                <Text style={styles.vibePillText}>{v}</Text>
+              <View key={idx} style={[styles.vibePill, { backgroundColor: colors.accent + '1A' }]}>
+                <Text style={[styles.vibePillText, { color: colors.accent }]}>{v}</Text>
               </View>
             ))}
           </View>
@@ -96,10 +89,7 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: '#FAFAFA',
     borderWidth: 1,
-    borderColor: '#EDE8F5',
-    shadowColor: '#7C5AE2',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.12,
     shadowRadius: 24,
@@ -119,120 +109,111 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: 'absolute',
-    top: 14,
-    right: 14,
+    top: SPACING.lg,
+    right: SPACING.lg,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(124,90,226,0.88)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
+    gap: SPACING.xs,
+    paddingHorizontal: SPACING.sm + 2,
+    paddingVertical: SPACING.xs + 1,
+    borderRadius: RADIUS.medium,
   },
   badgeText: {
     fontSize: 10,
-    fontWeight: '700' as const,
-    color: '#fff',
+    fontWeight: '700',
     letterSpacing: 0.2,
   },
   titleOverlay: {
     position: 'absolute',
-    bottom: 16,
-    left: 18,
-    right: 18,
+    bottom: SPACING.lg,
+    left: SPACING.lg + 2,
+    right: SPACING.lg + 2,
   },
   title: {
     fontSize: 26,
-    fontWeight: '800' as const,
-    color: '#fff',
+    fontWeight: '800',
     letterSpacing: -0.6,
-    textShadowColor: 'rgba(0,0,0,0.3)',
+    textShadowColor: OVERLAYS.scrimLight,
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 6,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
+    gap: SPACING.xs,
+    marginTop: SPACING.xs,
   },
   locationText: {
     fontSize: 13,
-    fontWeight: '500' as const,
-    color: 'rgba(255,255,255,0.85)',
+    fontWeight: '500',
+    opacity: 0.85,
   },
   body: {
-    padding: 18,
+    padding: SPACING.lg + 2,
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 16,
+    gap: SPACING.sm,
+    marginBottom: SPACING.lg,
   },
   metaItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: SPACING.xs + 1,
   },
   metaDot: {
     width: 3,
     height: 3,
-    borderRadius: 1.5,
-    backgroundColor: '#D1CBD9',
+    borderRadius: 2,
   },
   metaText: {
     fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#4B5563',
+    fontWeight: '600',
   },
   highlights: {
-    marginBottom: 14,
-    gap: 8,
+    marginBottom: SPACING.lg,
+    gap: SPACING.sm,
   },
   highlightRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: SPACING.sm + 2,
   },
   highlightDot: {
     width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#7C5AE2',
   },
   highlightText: {
     fontSize: 13,
-    color: '#374151',
     flex: 1,
   },
   photosRow: {
-    marginBottom: 14,
-    marginHorizontal: -4,
+    marginBottom: SPACING.lg,
+    marginHorizontal: -SPACING.xs,
   },
   photosContent: {
-    gap: 6,
-    paddingHorizontal: 4,
+    gap: SPACING.xs + 2,
+    paddingHorizontal: SPACING.xs,
   },
   miniPhoto: {
     width: 56,
     height: 56,
-    borderRadius: 10,
+    borderRadius: RADIUS.small + 2,
   },
   vibesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: SPACING.xs + 2,
   },
   vibePill: {
-    backgroundColor: '#F0ECFF',
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 8,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs + 1,
+    borderRadius: RADIUS.small,
   },
   vibePillText: {
     fontSize: 11,
-    fontWeight: '600' as const,
-    color: '#7C5AE2',
+    fontWeight: '600',
   },
 });

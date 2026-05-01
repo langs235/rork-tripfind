@@ -61,6 +61,26 @@ export const BUTTON = {
   radius: 12,
 } as const;
 
+export const OVERLAYS = {
+  scrim: 'rgba(0,0,0,0.45)',
+  scrimLight: 'rgba(0,0,0,0.25)',
+  scrimHeavy: 'rgba(0,0,0,0.65)',
+  scrimPhoto: 'rgba(0,0,0,0.75)',
+  glass: 'rgba(255,255,255,0.15)',
+  glassLight: 'rgba(255,255,255,0.08)',
+  glassDim: 'rgba(255,255,255,0.3)',
+} as const;
+
+export const SHADOWS = {
+  card: {
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+} as const;
+
 export function useColors() {
   const scheme = useColorScheme();
   return scheme === 'dark' ? COLORS.dark : COLORS.light;

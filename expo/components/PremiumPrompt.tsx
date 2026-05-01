@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef, useEffect } from "react";
 import {
   StyleSheet,
   Text,
@@ -11,7 +11,7 @@ import {
 import { useRouter } from "expo-router";
 import { X, Crown, Zap, Sparkles, Check } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRef, useEffect } from "react";
+import { useColors, SPACING, RADIUS } from '@/constants/design';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -24,53 +24,6 @@ interface PremiumPromptProps {
   context?: "ai" | "budget" | "filters" | "general";
 }
 
-const CONTEXT_CONFIG = {
-  ai: {
-    title: "Unlock Unlimited AI",
-    subtitle: "Get unlimited AI-powered trip planning and personalized recommendations",
-    benefits: [
-      "Unlimited AI itinerary generations",
-      "Advanced personalization",
-      "Smarter travel suggestions",
-    ],
-    icon: Sparkles,
-    accentColor: "#8B5CF6",
-  },
-  budget: {
-    title: "Advanced Budget Tools",
-    subtitle: "Access deeper insights and optimization for your travel budget",
-    benefits: [
-      "Multi-trip budget comparison",
-      "Spending forecasts & alerts",
-      "Export detailed reports",
-    ],
-    icon: Zap,
-    accentColor: "#10B981",
-  },
-  filters: {
-    title: "Premium Filters",
-    subtitle: "Discover destinations that perfectly match your preferences",
-    benefits: [
-      "Advanced search filters",
-      "Exclusive destination access",
-      "Priority matching algorithm",
-    ],
-    icon: Crown,
-    accentColor: "#F59E0B",
-  },
-  general: {
-    title: "Upgrade to Premium",
-    subtitle: "Unlock the full TripFind experience",
-    benefits: [
-      "Unlimited AI recommendations",
-      "Ad-free experience",
-      "Priority support",
-    ],
-    icon: Crown,
-    accentColor: "#6B4EFF",
-  },
-};
-
 export default function PremiumPrompt({
   visible,
   onClose,
@@ -80,8 +33,56 @@ export default function PremiumPrompt({
   context = "general",
 }: PremiumPromptProps) {
   const router = useRouter();
+  const colors = useColors();
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const backdropAnim = useRef(new Animated.Value(0)).current;
+
+  const CONTEXT_CONFIG = {
+    ai: {
+      title: "Unlock Unlimited AI",
+      subtitle: "Get unlimited AI-powered trip planning and personalized recommendations",
+      benefits: [
+        "Unlimited AI itinerary generations",
+        "Advanced personalization",
+        "Smarter travel suggestions",
+      ],
+      icon: Sparkles,
+      accentColor: colors.accent,
+    },
+    budget: {
+      title: "Advanced Budget Tools",
+      subtitle: "Access deeper insights and optimization for your travel budget",
+      benefits: [
+        "Multi-trip budget comparison",
+        "Spending forecasts & alerts",
+        "Export detailed reports",
+      ],
+      icon: Zap,
+      accentColor: colors.success,
+    },
+    filters: {
+      title: "Premium Filters",
+      subtitle: "Discover destinations that perfectly match your preferences",
+      benefits: [
+        "Advanced search filters",
+        "Exclusive destination access",
+        "Priority matching algorithm",
+      ],
+      icon: Crown,
+      accentColor: colors.warning,
+    },
+    general: {
+      title: "Upgrade to Premium",
+      subtitle: "Unlock the full TripFind experience",
+      benefits: [
+        "Unlimited AI recommendations",
+        "Ad-free experience",
+        "Priority support",
+      ],
+      icon: Crown,
+      accentColor: colors.accent,
+    },
+  };
 
   const config = CONTEXT_CONFIG[context];
   const IconComponent = config.icon;
@@ -117,15 +118,6 @@ export default function PremiumPrompt({
     }
   }, [visible]);
 
-  const handleUpgrade = () => {
-    onClose();
-    router.push("/subscription");
-  };
-
-  const handleMaybeLater = () => {
-    onClose();
-  };
-
   if (!visible) return null;
 
   return (
@@ -143,50 +135,53 @@ export default function PremiumPrompt({
         <Animated.View
           style={[
             styles.sheet,
-            { transform: [{ translateY: slideAnim }] },
+            { backgroundColor: colors.surface, transform: [{ translateY: slideAnim }] },
           ]}
         >
-          <View style={styles.handle} />
+          <View style={[styles.handle, { backgroundColor: colors.border }]} />
 
-          <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-            <X size={20} color="#9CA3AF" />
+          <TouchableOpacity
+            style={[styles.closeButton, { backgroundColor: colors.surfaceRaised }]}
+            onPress={onClose}
+          >
+            <X size={20} color={colors.textMuted} />
           </TouchableOpacity>
 
           <LinearGradient
-            colors={[config.accentColor, `${config.accentColor}CC`] as [string, string]}
+            colors={[config.accentColor, config.accentColor + 'CC'] as [string, string]}
             style={styles.iconContainer}
           >
-            <IconComponent size={28} color="#fff" />
+            <IconComponent size={28} color={colors.textPrimary} />
           </LinearGradient>
 
-          <Text style={styles.title}>{title || config.title}</Text>
-          <Text style={styles.subtitle}>{subtitle || config.subtitle}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>{title || config.title}</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle || config.subtitle}</Text>
 
           <View style={styles.benefitsList}>
             {(benefits || config.benefits).map((benefit, index) => (
               <View key={index} style={styles.benefitItem}>
-                <View style={[styles.checkCircle, { backgroundColor: `${config.accentColor}20` }]}>
+                <View style={[styles.checkCircle, { backgroundColor: config.accentColor + '20' }]}>
                   <Check size={12} color={config.accentColor} />
                 </View>
-                <Text style={styles.benefitText}>{benefit}</Text>
+                <Text style={[styles.benefitText, { color: colors.textPrimary }]}>{benefit}</Text>
               </View>
             ))}
           </View>
 
-          <TouchableOpacity style={styles.upgradeButton} onPress={handleUpgrade} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.upgradeButton} onPress={() => { onClose(); router.push("/subscription"); }} activeOpacity={0.8}>
             <LinearGradient
-              colors={["#6B4EFF", "#8B5CF6"] as [string, string]}
+              colors={[colors.accent, colors.accent + 'CC'] as [string, string]}
               style={styles.upgradeGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
             >
-              <Crown size={18} color="#fff" />
-              <Text style={styles.upgradeText}>Upgrade to Premium</Text>
+              <Crown size={18} color={colors.textPrimary} />
+              <Text style={[styles.upgradeText, { color: colors.textPrimary }]}>Upgrade to Premium</Text>
             </LinearGradient>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.laterButton} onPress={handleMaybeLater}>
-            <Text style={styles.laterText}>Maybe Later</Text>
+          <TouchableOpacity style={styles.laterButton} onPress={onClose}>
+            <Text style={[styles.laterText, { color: colors.textMuted }]}>Maybe Later</Text>
           </TouchableOpacity>
         </Animated.View>
       </View>
@@ -201,32 +196,29 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#000",
+    backgroundColor: '#000',
   },
   sheet: {
-    backgroundColor: "#fff",
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 24,
-    paddingTop: 12,
-    paddingBottom: 40,
+    borderTopLeftRadius: RADIUS.large + 8,
+    borderTopRightRadius: RADIUS.large + 8,
+    paddingHorizontal: SPACING.xxl,
+    paddingTop: SPACING.md,
+    paddingBottom: SPACING.huge - 8,
     alignItems: "center",
   },
   handle: {
     width: 40,
     height: 4,
-    backgroundColor: "#E5E7EB",
     borderRadius: 2,
-    marginBottom: 20,
+    marginBottom: SPACING.xl,
   },
   closeButton: {
     position: "absolute",
-    top: 16,
-    right: 16,
+    top: SPACING.lg,
+    right: SPACING.lg,
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#F3F4F6",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -236,8 +228,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 16,
-    shadowColor: "#6B4EFF",
+    marginBottom: SPACING.lg,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 12,
@@ -245,28 +237,26 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 22,
-    fontWeight: "700" as const,
-    color: "#1A1A1A",
-    marginBottom: 8,
+    fontWeight: "700",
+    marginBottom: SPACING.sm,
     textAlign: "center",
   },
   subtitle: {
     fontSize: 14,
-    color: "#6B7280",
     textAlign: "center",
     lineHeight: 20,
-    marginBottom: 24,
-    paddingHorizontal: 16,
+    marginBottom: SPACING.xxl,
+    paddingHorizontal: SPACING.lg,
   },
   benefitsList: {
     width: "100%",
-    gap: 12,
-    marginBottom: 28,
+    gap: SPACING.md,
+    marginBottom: SPACING.xxl + 4,
   },
   benefitItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: SPACING.md,
   },
   checkCircle: {
     width: 24,
@@ -277,33 +267,30 @@ const styles = StyleSheet.create({
   },
   benefitText: {
     fontSize: 14,
-    color: "#374151",
     flex: 1,
   },
   upgradeButton: {
     width: "100%",
-    borderRadius: 14,
+    borderRadius: RADIUS.medium + 2,
     overflow: "hidden",
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   upgradeGradient: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 16,
-    gap: 8,
+    paddingVertical: SPACING.lg,
+    gap: SPACING.sm,
   },
   upgradeText: {
     fontSize: 16,
-    fontWeight: "700" as const,
-    color: "#fff",
+    fontWeight: "700",
   },
   laterButton: {
-    paddingVertical: 12,
+    paddingVertical: SPACING.md,
   },
   laterText: {
     fontSize: 14,
-    color: "#9CA3AF",
-    fontWeight: "500" as const,
+    fontWeight: "500",
   },
 });

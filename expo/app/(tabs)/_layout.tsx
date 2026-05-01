@@ -7,6 +7,12 @@ import { useAppSettings } from "@/contexts/AppSettingsContext";
 export default function TabLayout() {
   const { colors } = useAppSettings();
 
+  const iconActiveStyle = {
+    backgroundColor: colors.tabIconActive + '1A',
+    borderRadius: 12,
+    padding: 6,
+  };
+
   return (
     <Tabs
       initialRouteName="create"
@@ -36,7 +42,7 @@ export default function TabLayout() {
         options={{
           title: "Discover",
           tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+            <View style={focused ? iconActiveStyle : undefined}>
               <Compass size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
@@ -47,7 +53,7 @@ export default function TabLayout() {
         options={{
           title: "Create",
           tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+            <View style={focused ? iconActiveStyle : undefined}>
               <PlusCircle size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
@@ -58,7 +64,7 @@ export default function TabLayout() {
         options={{
           title: "Saved",
           tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+            <View style={focused ? iconActiveStyle : undefined}>
               <Bookmark size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
@@ -69,7 +75,7 @@ export default function TabLayout() {
         options={{
           title: "Profile",
           tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? tabStyles.iconWrapActive : undefined}>
+            <View style={focused ? iconActiveStyle : undefined}>
               <User size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
@@ -83,10 +89,3 @@ export default function TabLayout() {
   );
 }
 
-const tabStyles = StyleSheet.create({
-  iconWrapActive: {
-    backgroundColor: 'rgba(107,78,255,0.1)',
-    borderRadius: 12,
-    padding: 6,
-  },
-});

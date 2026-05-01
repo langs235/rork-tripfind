@@ -16,6 +16,7 @@ import { Camera, Download, Trash2, X, ChevronLeft, ChevronRight } from 'lucide-r
 import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import type { TripPhoto } from '@/types/album';
+import { useColors, SPACING, RADIUS } from '@/constants/design';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const PHOTO_SIZE = (SCREEN_WIDTH - 48 - 8) / 3;
@@ -37,6 +38,7 @@ export default function SharedAlbum({
   onRemovePhoto,
   tripId,
 }: SharedAlbumProps) {
+  const colors = useColors();
   const [viewerVisible, setViewerVisible] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
@@ -138,23 +140,25 @@ export default function SharedAlbum({
     <View style={styles.container}>
       <View style={styles.header}>
         <View>
-          <Text style={styles.title}>Shared Album</Text>
-          <Text style={styles.subtitle}>{photos.length} photo{photos.length !== 1 ? 's' : ''}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>Shared Album</Text>
+          <Text style={[styles.subtitle, { color: colors.textMuted }]}>
+            {photos.length} photo{photos.length !== 1 ? 's' : ''}
+          </Text>
         </View>
         {canUpload && (
           <TouchableOpacity
-            style={styles.uploadButton}
+            style={[styles.uploadButton, { backgroundColor: colors.accent }]}
             onPress={handleUpload}
             disabled={isUploading}
             activeOpacity={0.8}
             testID="album-upload-btn"
           >
             {isUploading ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color={colors.textPrimary} />
             ) : (
               <>
-                <Camera size={16} color="#fff" />
-                <Text style={styles.uploadText}>Add Photos</Text>
+                <Camera size={16} color={colors.textPrimary} />
+                <Text style={[styles.uploadText, { color: colors.textPrimary }]}>Add Photos</Text>
               </>
             )}
           </TouchableOpacity>
@@ -163,19 +167,19 @@ export default function SharedAlbum({
 
       {photos.length === 0 ? (
         <View style={styles.emptyState}>
-          <View style={styles.emptyIcon}>
-            <Camera size={32} color="#D1D5DB" />
+          <View style={[styles.emptyIcon, { backgroundColor: colors.surfaceRaised }]}>
+            <Camera size={32} color={colors.textMuted} />
           </View>
-          <Text style={styles.emptyTitle}>No photos yet</Text>
-          <Text style={styles.emptySubtitle}>
+          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No photos yet</Text>
+          <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
             {canUpload
               ? 'Be the first to share a photo from this trip'
               : 'Photos shared by trip members will appear here'}
           </Text>
           {canUpload && (
-            <TouchableOpacity style={styles.emptyUploadBtn} onPress={handleUpload}>
-              <Camera size={16} color="#7C5AE2" />
-              <Text style={styles.emptyUploadText}>Upload Photo</Text>
+            <TouchableOpacity style={[styles.emptyUploadBtn, { borderColor: colors.accent }]} onPress={handleUpload}>
+              <Camera size={16} color={colors.accent} />
+              <Text style={[styles.emptyUploadText, { color: colors.accent }]}>Upload Photo</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -200,22 +204,22 @@ export default function SharedAlbum({
         <View style={styles.viewerOverlay}>
           <View style={styles.viewerHeader}>
             <TouchableOpacity style={styles.viewerClose} onPress={() => setViewerVisible(false)}>
-              <X size={22} color="#fff" />
+              <X size={22} color={colors.textPrimary} />
             </TouchableOpacity>
             <View style={styles.viewerCounter}>
-              <Text style={styles.viewerCounterText}>
+              <Text style={[styles.viewerCounterText, { color: colors.textPrimary }]}>
                 {selectedIndex + 1} / {photos.length}
               </Text>
             </View>
             <View style={styles.viewerActions}>
               {canDownload && (
                 <TouchableOpacity style={styles.viewerAction} onPress={handleDownload}>
-                  <Download size={20} color="#fff" />
+                  <Download size={20} color={colors.textPrimary} />
                 </TouchableOpacity>
               )}
               {selectedPhoto?.uploaderId === 'u1' && (
                 <TouchableOpacity style={styles.viewerAction} onPress={() => selectedPhoto && handleDelete(selectedPhoto.id)}>
-                  <Trash2 size={20} color="#FF6B6B" />
+                  <Trash2 size={20} color={colors.danger} />
                 </TouchableOpacity>
               )}
             </View>
@@ -225,13 +229,13 @@ export default function SharedAlbum({
             <View style={styles.viewerImageContainer}>
               {selectedIndex > 0 && (
                 <TouchableOpacity style={[styles.navArrow, styles.navLeft]} onPress={() => handleViewerNav('prev')}>
-                  <ChevronLeft size={28} color="#fff" />
+                  <ChevronLeft size={28} color={colors.textPrimary} />
                 </TouchableOpacity>
               )}
               <Image source={{ uri: selectedPhoto.imageUrl }} style={styles.viewerImage} resizeMode="contain" />
               {selectedIndex < photos.length - 1 && (
                 <TouchableOpacity style={[styles.navArrow, styles.navRight]} onPress={() => handleViewerNav('next')}>
-                  <ChevronRight size={28} color="#fff" />
+                  <ChevronRight size={28} color={colors.textPrimary} />
                 </TouchableOpacity>
               )}
             </View>
@@ -242,8 +246,8 @@ export default function SharedAlbum({
               <View style={styles.uploaderRow}>
                 <Image source={{ uri: selectedPhoto.uploaderAvatar }} style={styles.uploaderAvatar} />
                 <View>
-                  <Text style={styles.uploaderName}>{selectedPhoto.uploaderName}</Text>
-                  <Text style={styles.photoDate}>
+                  <Text style={[styles.uploaderName, { color: colors.textPrimary }]}>{selectedPhoto.uploaderName}</Text>
+                  <Text style={[styles.photoDate, { color: colors.textMuted }]}>
                     {new Date(selectedPhoto.createdAt).toLocaleDateString('en-US', {
                       month: 'short',
                       day: 'numeric',
@@ -254,7 +258,7 @@ export default function SharedAlbum({
                 </View>
               </View>
               {selectedPhoto.caption && (
-                <Text style={styles.photoCaption}>{selectedPhoto.caption}</Text>
+                <Text style={[styles.photoCaption, { color: colors.textSecondary }]}>{selectedPhoto.caption}</Text>
               )}
             </View>
           )}
@@ -266,44 +270,40 @@ export default function SharedAlbum({
 
 const styles = StyleSheet.create({
   container: {
-    paddingBottom: 8,
+    paddingBottom: SPACING.sm,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    paddingHorizontal: SPACING.xl,
+    marginBottom: SPACING.lg,
   },
   title: {
     fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#1F2937',
+    fontWeight: '700',
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 13,
-    color: '#9CA3AF',
     marginTop: 2,
   },
   uploadButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#7C5AE2',
-    paddingHorizontal: 14,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: RADIUS.medium - 2,
     minWidth: 100,
     justifyContent: 'center',
   },
   uploadText: {
     fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#fff',
+    fontWeight: '600',
   },
   photoGrid: {
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
   },
   photoRow: {
     gap: 4,
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
   photoCell: {
     width: PHOTO_SIZE,
     height: PHOTO_SIZE,
-    borderRadius: 10,
+    borderRadius: RADIUS.medium - 2,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -330,49 +330,44 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
-    borderColor: '#fff',
+    borderColor: 'rgba(255,255,255,0.8)',
   },
   emptyState: {
     alignItems: 'center',
-    paddingVertical: 48,
-    paddingHorizontal: 32,
+    paddingVertical: SPACING.huge,
+    paddingHorizontal: SPACING.xxxl,
   },
   emptyIcon: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#F3F4F6',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '600' as const,
-    color: '#374151',
+    fontWeight: '600',
     marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 14,
-    color: '#9CA3AF',
     textAlign: 'center',
     lineHeight: 20,
-    marginBottom: 20,
+    marginBottom: SPACING.xl,
   },
   emptyUploadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 10,
+    gap: SPACING.sm,
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.medium - 2,
     borderWidth: 1,
-    borderColor: '#7C5AE2',
   },
   emptyUploadText: {
     fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#7C5AE2',
+    fontWeight: '600',
   },
   viewerOverlay: {
     flex: 1,
@@ -382,9 +377,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: SPACING.lg,
     paddingTop: 60,
-    paddingBottom: 12,
+    paddingBottom: SPACING.md,
   },
   viewerClose: {
     width: 40,
@@ -396,18 +391,17 @@ const styles = StyleSheet.create({
   },
   viewerCounter: {
     backgroundColor: 'rgba(255,255,255,0.15)',
-    paddingHorizontal: 14,
+    paddingHorizontal: SPACING.md,
     paddingVertical: 6,
     borderRadius: 14,
   },
   viewerCounterText: {
     fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#fff',
+    fontWeight: '600',
   },
   viewerActions: {
     flexDirection: 'row',
-    gap: 8,
+    gap: SPACING.sm,
   },
   viewerAction: {
     width: 40,
@@ -439,21 +433,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   navLeft: {
-    left: 12,
+    left: SPACING.md,
   },
   navRight: {
-    right: 12,
+    right: SPACING.md,
   },
   viewerFooter: {
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
     paddingBottom: 44,
-    paddingTop: 12,
+    paddingTop: SPACING.md,
   },
   uploaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 8,
+    gap: SPACING.md,
+    marginBottom: SPACING.sm,
   },
   uploaderAvatar: {
     width: 36,
@@ -464,17 +458,14 @@ const styles = StyleSheet.create({
   },
   uploaderName: {
     fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#fff',
+    fontWeight: '600',
   },
   photoDate: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.6)',
     marginTop: 1,
   },
   photoCaption: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.85)',
     lineHeight: 20,
   },
 });

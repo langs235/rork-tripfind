@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, TouchableOpacity, ScrollView, ActivityIndicator, Animated } from 'react-native';
-import { DollarSign, ChevronDown, ChevronUp, AlertCircle, Check, Info, Lightbulb, TrendingDown, TrendingUp, Eye, EyeOff } from 'lucide-react-native';
+import { DollarSign, ChevronDown, ChevronUp, AlertCircle, Info, Lightbulb, TrendingDown, TrendingUp, Eye, EyeOff } from 'lucide-react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { useUserPreferences } from '@/contexts/UserPreferencesContext';
-import { 
-  calculateTripCost, 
-  formatCurrency, 
-  getBudgetFitColor, 
-  getBudgetFitIcon,
+import {
+  calculateTripCost,
+  formatCurrency,
+  getBudgetFitColor,
   TripCostBreakdown as TripCostData,
-  CostCategory 
 } from '@/services/tripCostService';
+import { useColors, SPACING, RADIUS } from '@/constants/design';
 
 interface TripCostBreakdownProps {
   destinationId: string;
@@ -20,14 +20,22 @@ interface TripCostBreakdownProps {
   onCostCalculated?: (cost: TripCostData) => void;
 }
 
-export default function TripCostBreakdown({ 
-  destinationId, 
-  destinationName, 
-  duration, 
+const BUDGET_STATUS_ICONS: Record<string, string> = {
+  under: 'trending-down-outline',
+  within: 'checkmark-circle-outline',
+  over: 'trending-up-outline',
+  far_over: 'alert-circle-outline',
+};
+
+export default function TripCostBreakdown({
+  destinationId,
+  destinationName,
+  duration,
   travelers,
-  onCostCalculated 
+  onCostCalculated,
 }: TripCostBreakdownProps) {
   const { preferences } = useUserPreferences();
+  const colors = useColors();
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [showHiddenCosts, setShowHiddenCosts] = useState(true);
   const progressAnim = React.useRef(new Animated.Value(0)).current;
@@ -56,9 +64,9 @@ export default function TripCostBreakdown({
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#7C3AED" />
-        <Text style={styles.loadingText}>Calculating trip costs...</Text>
-        <Text style={styles.loadingSubtext}>Including hidden fees and taxes</Text>
+        <ActivityIndicator size="large" color={colors.accent} />
+        <Text style={[styles.loadingText, { color: colors.textPrimary }]}>Calculating trip costs...</Text>
+        <Text style={[styles.loadingSubtext, { color: colors.textSecondary }]}>Including hidden fees and taxes</Text>
       </View>
     );
   }
@@ -66,17 +74,17 @@ export default function TripCostBreakdown({
   if (error || !data) {
     return (
       <View style={styles.errorContainer}>
-        <AlertCircle size={32} color="#EF4444" />
-        <Text style={styles.errorText}>Unable to calculate costs</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
-          <Text style={styles.retryButtonText}>Try Again</Text>
+        <AlertCircle size={32} color={colors.danger} />
+        <Text style={[styles.errorText, { color: colors.textSecondary }]}>Unable to calculate costs</Text>
+        <TouchableOpacity style={[styles.retryButton, { backgroundColor: colors.accent }]} onPress={() => refetch()}>
+          <Text style={[styles.retryButtonText, { color: colors.textPrimary }]}>Try Again</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
   const budgetColor = getBudgetFitColor(data.budgetFit.status);
-  const budgetIcon = getBudgetFitIcon(data.budgetFit.status);
+  const budgetIconName = BUDGET_STATUS_ICONS[data.budgetFit.status] ?? 'alert-circle-outline';
 
   const progressWidth = progressAnim.interpolate({
     inputRange: [0, 1, 1.2],
@@ -84,96 +92,95 @@ export default function TripCostBreakdown({
   });
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
-      <View style={styles.header}>
-        <Text style={styles.title}>Trip Cost Breakdown</Text>
-        <Text style={styles.subtitle}>
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]} showsVerticalScrollIndicator={false}>
+      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>Trip Cost Breakdown</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
           {duration} days • {travelers} traveler{travelers > 1 ? 's' : ''}
         </Text>
       </View>
 
-      <View style={styles.totalCard}>
+      <View style={[styles.totalCard, { backgroundColor: colors.surface }]}>
         <View style={styles.totalHeader}>
-          <Text style={styles.totalLabel}>Estimated Total Cost</Text>
-          <TouchableOpacity 
+          <Text style={[styles.totalLabel, { color: colors.textSecondary }]}>Estimated Total Cost</Text>
+          <TouchableOpacity
             style={styles.hiddenCostsToggle}
             onPress={() => setShowHiddenCosts(!showHiddenCosts)}
           >
-            {showHiddenCosts ? <Eye size={16} color="#6B7280" /> : <EyeOff size={16} color="#6B7280" />}
-            <Text style={styles.hiddenCostsToggleText}>
+            {showHiddenCosts
+              ? <Eye size={16} color={colors.textMuted} />
+              : <EyeOff size={16} color={colors.textMuted} />}
+            <Text style={[styles.hiddenCostsToggleText, { color: colors.textMuted }]}>
               {showHiddenCosts ? 'Showing hidden costs' : 'Hidden costs off'}
             </Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.totalAmountRow}>
-          <Text style={styles.totalAmount}>{formatCurrency(data.totalCost)}</Text>
+          <Text style={[styles.totalAmount, { color: colors.textPrimary }]}>{formatCurrency(data.totalCost)}</Text>
           {data.hiddenCostsTotal > 0 && showHiddenCosts && (
-            <View style={styles.hiddenCostsBadge}>
-              <Text style={styles.hiddenCostsBadgeText}>
+            <View style={[styles.hiddenCostsBadge, { backgroundColor: colors.warning + '22' }]}>
+              <Text style={[styles.hiddenCostsBadgeText, { color: colors.warning }]}>
                 +{formatCurrency(data.hiddenCostsTotal)} hidden
               </Text>
             </View>
           )}
         </View>
 
-        <View style={styles.perStats}>
+        <View style={[styles.perStats, { borderTopColor: colors.border }]}>
           <View style={styles.perStat}>
-            <Text style={styles.perStatLabel}>Per person</Text>
-            <Text style={styles.perStatValue}>{formatCurrency(data.costPerPerson)}</Text>
+            <Text style={[styles.perStatLabel, { color: colors.textSecondary }]}>Per person</Text>
+            <Text style={[styles.perStatValue, { color: colors.textPrimary }]}>{formatCurrency(data.costPerPerson)}</Text>
           </View>
-          <View style={styles.perStatDivider} />
+          <View style={[styles.perStatDivider, { backgroundColor: colors.border }]} />
           <View style={styles.perStat}>
-            <Text style={styles.perStatLabel}>Per day</Text>
-            <Text style={styles.perStatValue}>{formatCurrency(data.costPerDay)}</Text>
+            <Text style={[styles.perStatLabel, { color: colors.textSecondary }]}>Per day</Text>
+            <Text style={[styles.perStatValue, { color: colors.textPrimary }]}>{formatCurrency(data.costPerDay)}</Text>
           </View>
         </View>
       </View>
 
-      <View style={[styles.budgetFitCard, { borderColor: budgetColor }]}>
+      <View style={[styles.budgetFitCard, { backgroundColor: colors.surface, borderColor: budgetColor }]}>
         <View style={styles.budgetFitHeader}>
-          <Text style={styles.budgetFitIcon}>{budgetIcon}</Text>
+          <Ionicons name={budgetIconName as any} size={28} color={budgetColor} />
           <View style={styles.budgetFitInfo}>
             <Text style={[styles.budgetFitStatus, { color: budgetColor }]}>
-              {data.budgetFit.status === 'under' ? 'Under Budget!' : 
+              {data.budgetFit.status === 'under' ? 'Under Budget!' :
                data.budgetFit.status === 'within' ? 'Within Budget' :
                data.budgetFit.status === 'over' ? 'Slightly Over Budget' : 'Over Budget'}
             </Text>
-            <Text style={styles.budgetFitMessage}>{data.budgetFit.message}</Text>
+            <Text style={[styles.budgetFitMessage, { color: colors.textSecondary }]}>{data.budgetFit.message}</Text>
           </View>
         </View>
 
         <View style={styles.budgetProgressContainer}>
-          <View style={styles.budgetProgressTrack}>
-            <Animated.View 
+          <View style={[styles.budgetProgressTrack, { backgroundColor: colors.border }]}>
+            <Animated.View
               style={[
-                styles.budgetProgressFill, 
-                { 
-                  width: progressWidth,
-                  backgroundColor: budgetColor,
-                }
-              ]} 
+                styles.budgetProgressFill,
+                { width: progressWidth, backgroundColor: budgetColor },
+              ]}
             />
-            <View style={styles.budgetMarker} />
+            <View style={[styles.budgetMarker, { backgroundColor: colors.textPrimary }]} />
           </View>
           <View style={styles.budgetLabels}>
-            <Text style={styles.budgetLabelText}>{formatCurrency(0)}</Text>
-            <Text style={styles.budgetLabelText}>Budget: {formatCurrency(data.budgetFit.userBudget)}</Text>
+            <Text style={[styles.budgetLabelText, { color: colors.textMuted }]}>{formatCurrency(0)}</Text>
+            <Text style={[styles.budgetLabelText, { color: colors.textMuted }]}>Budget: {formatCurrency(data.budgetFit.userBudget)}</Text>
           </View>
         </View>
 
         <View style={styles.budgetDifference}>
           {data.budgetFit.difference >= 0 ? (
-            <View style={styles.budgetDiffPositive}>
-              <TrendingDown size={14} color="#10B981" />
-              <Text style={styles.budgetDiffPositiveText}>
+            <View style={[styles.budgetDiffPositive, { backgroundColor: colors.success + '22' }]}>
+              <TrendingDown size={14} color={colors.success} />
+              <Text style={[styles.budgetDiffPositiveText, { color: colors.success }]}>
                 {formatCurrency(data.budgetFit.difference)} under budget
               </Text>
             </View>
           ) : (
-            <View style={styles.budgetDiffNegative}>
-              <TrendingUp size={14} color="#EF4444" />
-              <Text style={styles.budgetDiffNegativeText}>
+            <View style={[styles.budgetDiffNegative, { backgroundColor: colors.danger + '22' }]}>
+              <TrendingUp size={14} color={colors.danger} />
+              <Text style={[styles.budgetDiffNegativeText, { color: colors.danger }]}>
                 {formatCurrency(Math.abs(data.budgetFit.difference))} over budget
               </Text>
             </View>
@@ -181,12 +188,12 @@ export default function TripCostBreakdown({
         </View>
 
         {data.budgetFit.suggestions.length > 0 && (
-          <View style={styles.suggestionsContainer}>
-            <Text style={styles.suggestionsTitle}>Suggestions:</Text>
+          <View style={[styles.suggestionsContainer, { backgroundColor: colors.surfaceRaised }]}>
+            <Text style={[styles.suggestionsTitle, { color: colors.textPrimary }]}>Suggestions:</Text>
             {data.budgetFit.suggestions.slice(0, 3).map((suggestion, index) => (
               <View key={index} style={styles.suggestionItem}>
-                <Text style={styles.suggestionBullet}>•</Text>
-                <Text style={styles.suggestionText}>{suggestion}</Text>
+                <Text style={[styles.suggestionBullet, { color: colors.textMuted }]}>•</Text>
+                <Text style={[styles.suggestionText, { color: colors.textSecondary }]}>{suggestion}</Text>
               </View>
             ))}
           </View>
@@ -194,11 +201,11 @@ export default function TripCostBreakdown({
       </View>
 
       <View style={styles.categoriesSection}>
-        <Text style={styles.sectionTitle}>Cost Categories</Text>
-        
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Cost Categories</Text>
+
         {data.categories.map((category) => (
-          <View key={category.id} style={styles.categoryCard}>
-            <TouchableOpacity 
+          <View key={category.id} style={[styles.categoryCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <TouchableOpacity
               style={styles.categoryHeader}
               onPress={() => toggleCategory(category.id)}
               activeOpacity={0.7}
@@ -206,52 +213,52 @@ export default function TripCostBreakdown({
               <View style={styles.categoryLeft}>
                 <Text style={styles.categoryIcon}>{category.icon}</Text>
                 <View style={styles.categoryInfo}>
-                  <Text style={styles.categoryName}>{category.name}</Text>
-                  <View style={styles.categoryBarContainer}>
-                    <View 
+                  <Text style={[styles.categoryName, { color: colors.textPrimary }]}>{category.name}</Text>
+                  <View style={[styles.categoryBarContainer, { backgroundColor: colors.surfaceRaised }]}>
+                    <View
                       style={[
-                        styles.categoryBar, 
-                        { width: `${category.percentage}%`, backgroundColor: category.color }
-                      ]} 
+                        styles.categoryBar,
+                        { width: `${category.percentage}%`, backgroundColor: category.color },
+                      ]}
                     />
                   </View>
                 </View>
               </View>
               <View style={styles.categoryRight}>
-                <Text style={styles.categoryAmount}>{formatCurrency(category.totalAmount)}</Text>
-                <Text style={styles.categoryPercentage}>{category.percentage}%</Text>
+                <Text style={[styles.categoryAmount, { color: colors.textPrimary }]}>{formatCurrency(category.totalAmount)}</Text>
+                <Text style={[styles.categoryPercentage, { color: colors.textMuted }]}>{category.percentage}%</Text>
                 {expandedCategory === category.id ? (
-                  <ChevronUp size={16} color="#9CA3AF" />
+                  <ChevronUp size={16} color={colors.textMuted} />
                 ) : (
-                  <ChevronDown size={16} color="#9CA3AF" />
+                  <ChevronDown size={16} color={colors.textMuted} />
                 )}
               </View>
             </TouchableOpacity>
 
             {expandedCategory === category.id && (
-              <View style={styles.categoryExpanded}>
+              <View style={[styles.categoryExpanded, { borderTopColor: colors.border, backgroundColor: colors.surfaceRaised }]}>
                 <View style={styles.categoryBreakdown}>
                   <View style={styles.breakdownRow}>
-                    <Text style={styles.breakdownLabel}>Base cost</Text>
-                    <Text style={styles.breakdownValue}>{formatCurrency(category.baseAmount)}</Text>
+                    <Text style={[styles.breakdownLabel, { color: colors.textSecondary }]}>Base cost</Text>
+                    <Text style={[styles.breakdownValue, { color: colors.textPrimary }]}>{formatCurrency(category.baseAmount)}</Text>
                   </View>
-                  
+
                   {category.hiddenCosts.length > 0 && (
                     <>
                       <View style={styles.hiddenCostsHeader}>
-                        <Info size={12} color="#F59E0B" />
-                        <Text style={styles.hiddenCostsTitle}>Hidden costs included:</Text>
+                        <Info size={12} color={colors.warning} />
+                        <Text style={[styles.hiddenCostsTitle, { color: colors.warning }]}>Hidden costs included:</Text>
                       </View>
                       {category.hiddenCosts.map((hc) => (
-                        <View key={hc.id} style={styles.hiddenCostRow}>
+                        <View key={hc.id} style={[styles.hiddenCostRow, { borderLeftColor: colors.warning + '44' }]}>
                           <View style={styles.hiddenCostInfo}>
-                            <Text style={styles.hiddenCostName}>{hc.name}</Text>
-                            <Text style={styles.hiddenCostDesc}>{hc.description}</Text>
+                            <Text style={[styles.hiddenCostName, { color: colors.textPrimary }]}>{hc.name}</Text>
+                            <Text style={[styles.hiddenCostDesc, { color: colors.textMuted }]}>{hc.description}</Text>
                           </View>
                           <View style={styles.hiddenCostRight}>
-                            <Text style={styles.hiddenCostAmount}>{formatCurrency(hc.amount)}</Text>
+                            <Text style={[styles.hiddenCostAmount, { color: colors.textPrimary }]}>{formatCurrency(hc.amount)}</Text>
                             {hc.isOptional && (
-                              <Text style={styles.optionalBadge}>Optional</Text>
+                              <Text style={[styles.optionalBadge, { color: colors.textMuted, backgroundColor: colors.surfaceRaised }]}>Optional</Text>
                             )}
                           </View>
                         </View>
@@ -266,27 +273,27 @@ export default function TripCostBreakdown({
       </View>
 
       {data.tips.length > 0 && (
-        <View style={styles.tipsSection}>
+        <View style={[styles.tipsSection, { backgroundColor: colors.warning + '15' }]}>
           <View style={styles.tipsHeader}>
-            <Lightbulb size={18} color="#F59E0B" />
-            <Text style={styles.tipsTitle}>Money-Saving Tips</Text>
+            <Lightbulb size={18} color={colors.warning} />
+            <Text style={[styles.tipsTitle, { color: colors.warning }]}>Money-Saving Tips</Text>
           </View>
           {data.tips.map((tip, index) => (
             <View key={index} style={styles.tipItem}>
-              <Text style={styles.tipText}>{tip}</Text>
+              <Text style={[styles.tipText, { color: colors.textSecondary }]}>{tip}</Text>
             </View>
           ))}
         </View>
       )}
 
-      <View style={styles.disclaimer}>
-        <Info size={14} color="#9CA3AF" />
-        <Text style={styles.disclaimerText}>
+      <View style={[styles.disclaimer, { backgroundColor: colors.surfaceRaised }]}>
+        <Info size={14} color={colors.textMuted} />
+        <Text style={[styles.disclaimerText, { color: colors.textMuted }]}>
           Estimates based on average prices. Actual costs may vary by season, availability, and booking time.
         </Text>
       </View>
 
-      <View style={{ height: 32 }} />
+      <View style={{ height: SPACING.xxxl }} />
     </ScrollView>
   );
 }
@@ -294,29 +301,23 @@ export default function TripCostBreakdown({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
   },
   header: {
-    padding: 16,
-    backgroundColor: '#fff',
+    padding: SPACING.lg,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
   },
   title: {
     fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#111827',
+    fontWeight: '700',
   },
   subtitle: {
     fontSize: 13,
-    color: '#6B7280',
     marginTop: 4,
   },
   totalCard: {
-    backgroundColor: '#fff',
-    margin: 16,
-    borderRadius: 16,
-    padding: 20,
+    margin: SPACING.lg,
+    borderRadius: RADIUS.large,
+    padding: SPACING.xl,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -327,12 +328,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   totalLabel: {
     fontSize: 13,
-    color: '#6B7280',
-    fontWeight: '500' as const,
+    fontWeight: '500',
   },
   hiddenCostsToggle: {
     flexDirection: 'row',
@@ -341,36 +341,31 @@ const styles = StyleSheet.create({
   },
   hiddenCostsToggleText: {
     fontSize: 11,
-    color: '#6B7280',
   },
   totalAmountRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginBottom: 16,
+    gap: SPACING.md,
+    marginBottom: SPACING.lg,
   },
   totalAmount: {
     fontSize: 36,
-    fontWeight: '700' as const,
-    color: '#111827',
+    fontWeight: '700',
   },
   hiddenCostsBadge: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 8,
+    paddingHorizontal: SPACING.sm,
     paddingVertical: 4,
     borderRadius: 6,
   },
   hiddenCostsBadgeText: {
     fontSize: 11,
-    fontWeight: '500' as const,
-    color: '#92400E',
+    fontWeight: '500',
   },
   perStats: {
     flexDirection: 'row',
     alignItems: 'center',
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
-    paddingTop: 16,
+    paddingTop: SPACING.lg,
   },
   perStat: {
     flex: 1,
@@ -378,55 +373,46 @@ const styles = StyleSheet.create({
   },
   perStatLabel: {
     fontSize: 12,
-    color: '#6B7280',
     marginBottom: 4,
   },
   perStatValue: {
     fontSize: 18,
-    fontWeight: '600' as const,
-    color: '#374151',
+    fontWeight: '600',
   },
   perStatDivider: {
     width: 1,
     height: 32,
-    backgroundColor: '#E5E7EB',
   },
   budgetFitCard: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    borderRadius: 16,
-    padding: 16,
+    marginHorizontal: SPACING.lg,
+    borderRadius: RADIUS.large,
+    padding: SPACING.lg,
     borderWidth: 2,
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   budgetFitHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
-    marginBottom: 16,
-  },
-  budgetFitIcon: {
-    fontSize: 28,
+    gap: SPACING.md,
+    marginBottom: SPACING.lg,
   },
   budgetFitInfo: {
     flex: 1,
   },
   budgetFitStatus: {
     fontSize: 16,
-    fontWeight: '700' as const,
+    fontWeight: '700',
     marginBottom: 4,
   },
   budgetFitMessage: {
     fontSize: 13,
-    color: '#6B7280',
     lineHeight: 18,
   },
   budgetProgressContainer: {
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   budgetProgressTrack: {
     height: 8,
-    backgroundColor: '#E5E7EB',
     borderRadius: 4,
     position: 'relative',
     overflow: 'hidden',
@@ -441,7 +427,6 @@ const styles = StyleSheet.create({
     top: -2,
     bottom: -2,
     width: 3,
-    backgroundColor: '#374151',
     borderRadius: 1,
   },
   budgetLabels: {
@@ -451,84 +436,72 @@ const styles = StyleSheet.create({
   },
   budgetLabelText: {
     fontSize: 11,
-    color: '#9CA3AF',
   },
   budgetDifference: {
-    marginBottom: 12,
+    marginBottom: SPACING.md,
   },
   budgetDiffPositive: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#D1FAE5',
-    paddingHorizontal: 10,
+    paddingHorizontal: SPACING.sm + 2,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: SPACING.sm,
     alignSelf: 'flex-start',
   },
   budgetDiffPositiveText: {
     fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#059669',
+    fontWeight: '600',
   },
   budgetDiffNegative: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#FEE2E2',
-    paddingHorizontal: 10,
+    paddingHorizontal: SPACING.sm + 2,
     paddingVertical: 6,
-    borderRadius: 8,
+    borderRadius: SPACING.sm,
     alignSelf: 'flex-start',
   },
   budgetDiffNegativeText: {
     fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#DC2626',
+    fontWeight: '600',
   },
   suggestionsContainer: {
-    backgroundColor: '#F9FAFB',
-    borderRadius: 8,
-    padding: 12,
+    borderRadius: SPACING.sm,
+    padding: SPACING.md,
   },
   suggestionsTitle: {
     fontSize: 12,
-    fontWeight: '600' as const,
-    color: '#374151',
-    marginBottom: 8,
+    fontWeight: '600',
+    marginBottom: SPACING.sm,
   },
   suggestionItem: {
     flexDirection: 'row',
-    gap: 8,
+    gap: SPACING.sm,
     marginBottom: 4,
   },
   suggestionBullet: {
     fontSize: 12,
-    color: '#6B7280',
   },
   suggestionText: {
     fontSize: 12,
-    color: '#6B7280',
     flex: 1,
     lineHeight: 16,
   },
   categoriesSection: {
-    paddingHorizontal: 16,
-    marginBottom: 16,
+    paddingHorizontal: SPACING.lg,
+    marginBottom: SPACING.lg,
   },
   sectionTitle: {
     fontSize: 16,
-    fontWeight: '600' as const,
-    color: '#111827',
-    marginBottom: 12,
+    fontWeight: '600',
+    marginBottom: SPACING.md,
   },
   categoryCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    marginBottom: 8,
+    borderRadius: RADIUS.medium,
+    marginBottom: SPACING.sm,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
   },
   categoryHeader: {
     flexDirection: 'row',
@@ -540,7 +513,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    gap: 12,
+    gap: SPACING.md,
   },
   categoryIcon: {
     fontSize: 24,
@@ -550,13 +523,11 @@ const styles = StyleSheet.create({
   },
   categoryName: {
     fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#374151',
+    fontWeight: '600',
     marginBottom: 6,
   },
   categoryBarContainer: {
     height: 4,
-    backgroundColor: '#F3F4F6',
     borderRadius: 2,
     overflow: 'hidden',
   },
@@ -570,21 +541,17 @@ const styles = StyleSheet.create({
   },
   categoryAmount: {
     fontSize: 15,
-    fontWeight: '700' as const,
-    color: '#111827',
+    fontWeight: '700',
   },
   categoryPercentage: {
     fontSize: 11,
-    color: '#9CA3AF',
   },
   categoryExpanded: {
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
     padding: 14,
-    backgroundColor: '#FAFAFA',
   },
   categoryBreakdown: {
-    gap: 8,
+    gap: SPACING.sm,
   },
   breakdownRow: {
     flexDirection: 'row',
@@ -593,24 +560,21 @@ const styles = StyleSheet.create({
   },
   breakdownLabel: {
     fontSize: 13,
-    color: '#6B7280',
   },
   breakdownValue: {
     fontSize: 13,
-    fontWeight: '500' as const,
-    color: '#374151',
+    fontWeight: '500',
   },
   hiddenCostsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 8,
+    marginTop: SPACING.sm,
     marginBottom: 4,
   },
   hiddenCostsTitle: {
     fontSize: 12,
-    fontWeight: '600' as const,
-    color: '#F59E0B',
+    fontWeight: '600',
   },
   hiddenCostRow: {
     flexDirection: 'row',
@@ -619,7 +583,6 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingLeft: 18,
     borderLeftWidth: 2,
-    borderLeftColor: '#FEF3C7',
     marginLeft: 6,
   },
   hiddenCostInfo: {
@@ -627,12 +590,10 @@ const styles = StyleSheet.create({
   },
   hiddenCostName: {
     fontSize: 12,
-    fontWeight: '500' as const,
-    color: '#374151',
+    fontWeight: '500',
   },
   hiddenCostDesc: {
     fontSize: 10,
-    color: '#9CA3AF',
     marginTop: 1,
   },
   hiddenCostRight: {
@@ -641,96 +602,83 @@ const styles = StyleSheet.create({
   },
   hiddenCostAmount: {
     fontSize: 12,
-    fontWeight: '600' as const,
-    color: '#374151',
+    fontWeight: '600',
   },
   optionalBadge: {
     fontSize: 9,
-    color: '#6B7280',
-    backgroundColor: '#F3F4F6',
     paddingHorizontal: 4,
     paddingVertical: 1,
     borderRadius: 3,
   },
   tipsSection: {
-    backgroundColor: '#FFFBEB',
-    marginHorizontal: 16,
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    marginHorizontal: SPACING.lg,
+    borderRadius: RADIUS.medium,
+    padding: SPACING.lg,
+    marginBottom: SPACING.lg,
   },
   tipsHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 12,
+    gap: SPACING.sm,
+    marginBottom: SPACING.md,
   },
   tipsTitle: {
     fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#92400E',
+    fontWeight: '600',
   },
   tipItem: {
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
   },
   tipText: {
     fontSize: 13,
-    color: '#78350F',
     lineHeight: 18,
   },
   disclaimer: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 8,
-    marginHorizontal: 16,
-    padding: 12,
-    backgroundColor: '#F3F4F6',
-    borderRadius: 8,
+    gap: SPACING.sm,
+    marginHorizontal: SPACING.lg,
+    padding: SPACING.md,
+    borderRadius: SPACING.sm,
   },
   disclaimerText: {
     flex: 1,
     fontSize: 11,
-    color: '#6B7280',
     lineHeight: 16,
   },
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    padding: SPACING.xxxl,
   },
   loadingText: {
     fontSize: 16,
-    fontWeight: '600' as const,
-    color: '#111827',
-    marginTop: 16,
+    fontWeight: '600',
+    marginTop: SPACING.lg,
   },
   loadingSubtext: {
     fontSize: 13,
-    color: '#6B7280',
     marginTop: 4,
   },
   errorContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    padding: SPACING.xxxl,
   },
   errorText: {
     fontSize: 14,
-    color: '#6B7280',
-    marginTop: 12,
-    marginBottom: 16,
+    marginTop: SPACING.md,
+    marginBottom: SPACING.lg,
   },
   retryButton: {
-    backgroundColor: '#7C3AED',
-    paddingHorizontal: 20,
+    paddingHorizontal: SPACING.xl,
     paddingVertical: 10,
-    borderRadius: 8,
+    borderRadius: SPACING.sm,
   },
   retryButtonText: {
     fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#fff',
+    fontWeight: '600',
   },
 });

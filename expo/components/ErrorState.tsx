@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { AlertCircle, RefreshCw } from 'lucide-react-native';
+import { useColors, BUTTON, RADIUS, SPACING } from '@/constants/design';
 
 interface ErrorStateProps {
   title?: string;
@@ -9,27 +10,29 @@ interface ErrorStateProps {
   retryText?: string;
 }
 
-export default function ErrorState({ 
+export default function ErrorState({
   title = 'Something went wrong',
   message = 'Unable to load content. Please try again.',
   onRetry,
-  retryText = 'Retry'
+  retryText = 'Retry',
 }: ErrorStateProps) {
+  const colors = useColors();
+
   return (
     <View style={styles.container}>
       <View style={styles.iconContainer}>
-        <AlertCircle size={64} color="#FF3B30" />
+        <AlertCircle size={64} color={colors.danger} />
       </View>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.message}>{message}</Text>
+      <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+      <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text>
       {onRetry && (
-        <TouchableOpacity 
-          style={styles.retryButton} 
+        <TouchableOpacity
+          style={[styles.retryButton, { backgroundColor: colors.accent }]}
           onPress={onRetry}
           activeOpacity={0.7}
         >
-          <RefreshCw size={18} color="#FFF" style={styles.retryIcon} />
-          <Text style={styles.retryText}>{retryText}</Text>
+          <RefreshCw size={18} color={colors.textPrimary} style={styles.retryIcon} />
+          <Text style={[styles.retryText, { color: colors.textPrimary }]}>{retryText}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -41,38 +44,35 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    padding: SPACING.xxxl,
   },
   iconContainer: {
-    marginBottom: 16,
+    marginBottom: SPACING.lg,
   },
   title: {
     fontSize: 20,
     fontWeight: '600',
-    color: '#333',
-    marginBottom: 8,
+    marginBottom: SPACING.sm,
     textAlign: 'center',
   },
   message: {
     fontSize: 15,
-    color: '#666',
     textAlign: 'center',
     lineHeight: 22,
-    marginBottom: 24,
+    marginBottom: SPACING.xxl,
   },
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#007AFF',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 12,
+    height: BUTTON.height,
+    paddingHorizontal: SPACING.xxl,
+    borderRadius: BUTTON.radius,
+    gap: SPACING.sm,
   },
   retryIcon: {
-    marginRight: 8,
+    marginRight: 0,
   },
   retryText: {
-    color: '#FFF',
     fontSize: 16,
     fontWeight: '600',
   },

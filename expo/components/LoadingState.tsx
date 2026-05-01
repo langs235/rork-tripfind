@@ -1,11 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { View, ActivityIndicator, StyleSheet, Text, Animated } from 'react-native';
+import { useColors, RADIUS, SPACING } from '@/constants/design';
 
 interface LoadingStateProps {
   message?: string;
   size?: 'small' | 'large';
   variant?: 'spinner' | 'skeleton';
-  color?: string;
 }
 
 function Pulse({ style }: { style: object }) {
@@ -25,19 +25,20 @@ export default function LoadingState({
   message = 'Loading...',
   size = 'large',
   variant = 'spinner',
-  color = '#6B4EFF',
 }: LoadingStateProps) {
+  const colors = useColors();
+
   if (variant === 'skeleton') {
     return (
       <View style={styles.container}>
         <View style={styles.skeletonContainer}>
-          <Pulse style={styles.skeletonHeader} />
-          <Pulse style={styles.skeletonCardLarge} />
-          <Pulse style={styles.skeletonCardMedium} />
-          <Pulse style={styles.skeletonCardSmall} />
+          <Pulse style={[styles.skeletonHeader, { backgroundColor: colors.surfaceRaised }]} />
+          <Pulse style={[styles.skeletonCardLarge, { backgroundColor: colors.surfaceRaised }]} />
+          <Pulse style={[styles.skeletonCardMedium, { backgroundColor: colors.surfaceRaised }]} />
+          <Pulse style={[styles.skeletonCardSmall, { backgroundColor: colors.surfaceRaised }]} />
           <View style={styles.skeletonRow}>
-            <Pulse style={styles.skeletonPill} />
-            <Pulse style={[styles.skeletonPill, { width: '40%' }]} />
+            <Pulse style={[styles.skeletonPill, { backgroundColor: colors.surfaceRaised }]} />
+            <Pulse style={[styles.skeletonPill, { width: '40%', backgroundColor: colors.surfaceRaised }]} />
           </View>
         </View>
       </View>
@@ -46,8 +47,8 @@ export default function LoadingState({
 
   return (
     <View style={styles.container}>
-      <ActivityIndicator size={size} color={color} />
-      {message ? <Text style={styles.message}>{message}</Text> : null}
+      <ActivityIndicator size={size} color={colors.accent} />
+      {message ? <Text style={[styles.message, { color: colors.textSecondary }]}>{message}</Text> : null}
     </View>
   );
 }
@@ -57,51 +58,45 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: SPACING.xl,
   },
   message: {
-    marginTop: 14,
+    marginTop: SPACING.lg,
     fontSize: 15,
-    color: '#888',
     fontWeight: '500',
   },
   skeletonContainer: {
     width: '100%',
-    paddingHorizontal: 20,
-    gap: 14,
+    paddingHorizontal: SPACING.xl,
+    gap: SPACING.lg,
   },
   skeletonHeader: {
     width: '55%',
     height: 22,
-    borderRadius: 8,
-    backgroundColor: '#E0E0E0',
+    borderRadius: RADIUS.small,
   },
   skeletonCardLarge: {
     width: '100%',
     height: 180,
-    borderRadius: 16,
-    backgroundColor: '#E0E0E0',
+    borderRadius: RADIUS.large,
   },
   skeletonCardMedium: {
     width: '100%',
     height: 120,
-    borderRadius: 16,
-    backgroundColor: '#E0E0E0',
+    borderRadius: RADIUS.large,
   },
   skeletonCardSmall: {
     width: '100%',
     height: 80,
-    borderRadius: 16,
-    backgroundColor: '#E0E0E0',
+    borderRadius: RADIUS.large,
   },
   skeletonRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: SPACING.sm,
   },
   skeletonPill: {
     width: '55%',
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#E0E0E0',
   },
 });
