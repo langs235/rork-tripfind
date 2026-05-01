@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Compass, PlusCircle, User, Bookmark } from "lucide-react-native";
+import { Layers, Zap, Users } from "lucide-react-native";
 import React from "react";
 import { Platform, View, StyleSheet } from "react-native";
 import { useAppSettings } from "@/contexts/AppSettingsContext";
@@ -15,7 +15,7 @@ export default function TabLayout() {
 
   return (
     <Tabs
-      initialRouteName="create"
+      initialRouteName="find"
       screenOptions={{
         tabBarActiveTintColor: colors.tabIconActive,
         tabBarInactiveTintColor: colors.tabIconInactive,
@@ -38,49 +38,42 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="discover"
+        name="trips"
         options={{
-          title: "Discover",
+          title: "Trips",
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? iconActiveStyle : undefined}>
-              <Compass size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
+              <Layers size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}
       />
       <Tabs.Screen
-        name="create"
+        name="find"
         options={{
-          title: "Create",
+          title: "Find",
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? iconActiveStyle : undefined}>
-              <PlusCircle size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
+              <Zap size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}
       />
       <Tabs.Screen
-        name="saved"
+        name="hub"
         options={{
-          title: "Saved",
+          title: "Hub",
           tabBarIcon: ({ color, focused }) => (
             <View style={focused ? iconActiveStyle : undefined}>
-              <Bookmark size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
+              <Users size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
             </View>
           ),
         }}
       />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: "Profile",
-          tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? iconActiveStyle : undefined}>
-              <User size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
-            </View>
-          ),
-        }}
-      />
+      <Tabs.Screen name="discover" options={{ href: null }} />
+      <Tabs.Screen name="create" options={{ href: null }} />
+      <Tabs.Screen name="saved" options={{ href: null }} />
+      <Tabs.Screen name="profile" options={{ href: null }} />
       <Tabs.Screen name="(trips)" options={{ href: null }} />
       <Tabs.Screen name="reels" options={{ href: null }} />
       <Tabs.Screen name="map" options={{ href: null }} />
