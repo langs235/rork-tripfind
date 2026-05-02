@@ -2,10 +2,15 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useColors, SPACING, RADIUS, SHADOWS } from '@/constants/design';
-import type { SavedItem } from '@/lib/savedItemsDb';
+export interface DreamEntry {
+  id: string;
+  destination_name: string;
+  destination_country: string;
+  destination_emoji: string | null;
+}
 
 interface Props {
-  item: SavedItem;
+  item: DreamEntry;
   onCheck: () => void;
 }
 

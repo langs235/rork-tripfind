@@ -14,8 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useColors, SPACING, RADIUS } from '@/constants/design';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
-import type { SavedItem } from '@/lib/savedItemsDb';
-import TripCard from '@/components/TripCard';
+import TripCard, { type DreamEntry } from '@/components/TripCard';
 
 type Category = 'dreams' | 'ideas' | 'almost' | 'doable';
 
@@ -44,7 +43,7 @@ export default function TripsScreen() {
   const { user, isLoading: authLoading } = useAuth();
 
   const [activeCategory, setActiveCategory] = useState<Category>('dreams');
-  const [dreams, setDreams] = useState<SavedItem[]>([]);
+  const [dreams, setDreams] = useState<DreamEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -52,17 +51,17 @@ export default function TripsScreen() {
     if (!user?.id) return;
 
     const { data, error } = await supabase
-      .from('saved_items')
-      .select('*')
+      .from('clusters')
+      .select('id, destination_name, destination_country, destination_emoji')
       .eq('user_id', user.id)
-      .order('saved_at', { ascending: false });
+      .order('updated_at', { ascending: false });
 
     if (error) {
       console.error('Dreams fetch error:', error);
       return;
     }
 
-    console.log('[Trips] Dreams fetched:', data?.length, 'items');
+    console.log('Dreams fetched:', data?.length, 'items');
     setDreams(data || []);
   }, [user?.id]);
 
