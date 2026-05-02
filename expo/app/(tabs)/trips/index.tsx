@@ -140,6 +140,7 @@ export default function TripsScreen() {
 
     return (
       <ScrollView
+        style={styles.listScroll}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -277,6 +278,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   badgeText: { fontSize: 11, fontWeight: '700' },
+  listScroll: { flex: 1 },
   centerWrap: {
     flex: 1,
     alignItems: 'center',
