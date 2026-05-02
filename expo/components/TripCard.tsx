@@ -38,8 +38,8 @@ export default function TripCard({ item, onCheck }: Props) {
         activeOpacity={0.8}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
-        <Text style={styles.checkBtnText}>Check</Text>
-        <ChevronRight size={13} color="#fff" strokeWidth={2.5} />
+        <Text style={[styles.checkBtnText, { color: colors.textPrimary }]}>Check</Text>
+        <ChevronRight size={13} color={colors.textPrimary} strokeWidth={2.5} />
       </TouchableOpacity>
     </TouchableOpacity>
   );
@@ -74,5 +74,5 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.sm,
     borderRadius: RADIUS.full,
   },
-  checkBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  checkBtnText: { fontSize: 13, fontWeight: '600' },
 });

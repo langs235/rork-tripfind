@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   View,
   Text,
@@ -13,18 +13,14 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useColors, SPACING, RADIUS } from '@/constants/design';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchSavedItems } from '@/lib/savedItemsDb';
+import { supabase } from '@/lib/supabase';
 import type { SavedItem } from '@/lib/savedItemsDb';
 import TripCard from '@/components/TripCard';
 
 type Category = 'dreams' | 'ideas' | 'almost' | 'doable';
 
 const CATEGORIES: { id: Category; label: string; lockedSub: string }[] = [
-  {
-    id: 'dreams',
-    label: 'Dreams',
-    lockedSub: '',
-  },
+  { id: 'dreams', label: 'Dreams', lockedSub: '' },
   {
     id: 'ideas',
     label: 'Ideas',
@@ -45,39 +41,78 @@ const CATEGORIES: { id: Category; label: string; lockedSub: string }[] = [
 export default function TripsScreen() {
   const colors = useColors();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
 
   const [activeCategory, setActiveCategory] = useState<Category>('dreams');
-  const [savedItems, setSavedItems] = useState<SavedItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [dreams, setDreams] = useState<SavedItem[]>([]);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (!user) { setLoading(false); setSavedItems([]); return; }
-    if (isRefresh) setRefreshing(true); else setLoading(true);
-    try {
-      const items = await fetchSavedItems(user.id);
-      setSavedItems(items);
-    } catch (err) {
-      console.error('[Trips] load error:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [user]);
+  const fetchDreams = useCallback(async () => {
+    if (!user?.id) return;
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+    const { data, error } = await supabase
+      .from('saved_items')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('saved_at', { ascending: false });
+
+    if (error) {
+      console.error('Dreams fetch error:', error);
+      return;
+    }
+
+    console.log('[Trips] Dreams fetched:', data?.length, 'items');
+    setDreams(data || []);
+  }, [user?.id]);
+
+  // Fires on mount and whenever auth resolves (user?.id changes)
+  useEffect(() => {
+    if (authLoading) return;
+    setLoading(true);
+    fetchDreams().finally(() => setLoading(false));
+  }, [fetchDreams, authLoading]);
+
+  // Re-fetches silently each time the Trips tab gains focus
+  useFocusEffect(
+    useCallback(() => {
+      if (authLoading || !user?.id) return;
+      void fetchDreams();
+    }, [fetchDreams, authLoading, user?.id]),
+  );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchDreams();
+    setRefreshing(false);
+  }, [fetchDreams]);
 
   const goFind = useCallback(() => router.push('/(tabs)/find'), [router]);
 
-  const dreamsCount = savedItems.length;
+  const dreamsCount = dreams.length;
   const activeCat = CATEGORIES.find(c => c.id === activeCategory)!;
 
   const renderDreams = () => {
-    if (loading) {
+    if (authLoading || loading) {
       return (
-        <View style={styles.loadingWrap}>
+        <View style={styles.centerWrap}>
           <ActivityIndicator color={colors.accent} />
+        </View>
+      );
+    }
+
+    if (!user) {
+      return (
+        <View style={styles.emptyWrap}>
+          <View style={[styles.emptyIconWrap, { backgroundColor: colors.surfaceRaised }]}>
+            <Ionicons name="person-outline" size={32} color={colors.textMuted} />
+          </View>
+          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+            Sign in to see your trips
+          </Text>
+          <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+            Create an account to save and track your dream destinations.
+          </Text>
         </View>
       );
     }
@@ -86,20 +121,18 @@ export default function TripsScreen() {
       return (
         <View style={styles.emptyWrap}>
           <View style={[styles.emptyIconWrap, { backgroundColor: colors.accent + '1A' }]}>
-            <Ionicons name="bookmark-outline" size={32} color={colors.accent} />
+            <Ionicons name="compass-outline" size={32} color={colors.accent} />
           </View>
-          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-            Save a trip to see it here
-          </Text>
+          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No saved trips yet</Text>
           <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-            Upload a photo or link on Find, then save the destinations you like.
+            Save a trip to see it here
           </Text>
           <TouchableOpacity
             style={[styles.emptyBtn, { backgroundColor: colors.accent }]}
             onPress={goFind}
             activeOpacity={0.8}
           >
-            <Text style={styles.emptyBtnText}>Drop a trip</Text>
+            <Text style={[styles.emptyBtnText, { color: colors.textPrimary }]}>Find a trip</Text>
           </TouchableOpacity>
         </View>
       );
@@ -112,12 +145,12 @@ export default function TripsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void load(true)}
+            onRefresh={onRefresh}
             tintColor={colors.accent}
           />
         }
       >
-        {savedItems.map(item => (
+        {dreams.map(item => (
           <TripCard key={item.id} item={item} onCheck={goFind} />
         ))}
       </ScrollView>
@@ -138,7 +171,7 @@ export default function TripsScreen() {
         onPress={goFind}
         activeOpacity={0.8}
       >
-        <Text style={styles.emptyBtnText}>Check a trip</Text>
+        <Text style={[styles.emptyBtnText, { color: colors.textPrimary }]}>Check a trip</Text>
       </TouchableOpacity>
     </View>
   );
@@ -160,7 +193,7 @@ export default function TripsScreen() {
         >
           {CATEGORIES.map(cat => {
             const isActive = cat.id === activeCategory;
-            const showBadge = cat.id === 'dreams' && dreamsCount > 0 && !loading;
+            const showBadge = cat.id === 'dreams' && dreamsCount > 0 && !loading && !authLoading;
             return (
               <TouchableOpacity
                 key={cat.id}
@@ -177,7 +210,7 @@ export default function TripsScreen() {
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isActive ? '#fff' : colors.textSecondary },
+                    { color: isActive ? colors.textPrimary : colors.textSecondary },
                   ]}
                 >
                   {cat.label}
@@ -186,10 +219,16 @@ export default function TripsScreen() {
                   <View
                     style={[
                       styles.badge,
-                      { backgroundColor: isActive ? 'rgba(255,255,255,0.3)' : colors.accent },
+                      {
+                        backgroundColor: isActive
+                          ? colors.textPrimary + '44'
+                          : colors.accent,
+                      },
                     ]}
                   >
-                    <Text style={styles.badgeText}>{dreamsCount}</Text>
+                    <Text style={[styles.badgeText, { color: colors.textPrimary }]}>
+                      {dreamsCount}
+                    </Text>
                   </View>
                 )}
               </TouchableOpacity>
@@ -198,9 +237,7 @@ export default function TripsScreen() {
         </ScrollView>
 
         {/* Content */}
-        {activeCategory === 'dreams'
-          ? renderDreams()
-          : renderLocked(activeCat.lockedSub)}
+        {activeCategory === 'dreams' ? renderDreams() : renderLocked(activeCat.lockedSub)}
       </SafeAreaView>
     </View>
   );
@@ -239,8 +276,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
-  badgeText: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  loadingWrap: {
+  badgeText: { fontSize: 11, fontWeight: '700' },
+  centerWrap: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -274,5 +311,5 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderRadius: RADIUS.full,
   },
-  emptyBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  emptyBtnText: { fontSize: 15, fontWeight: '600' },
 });
