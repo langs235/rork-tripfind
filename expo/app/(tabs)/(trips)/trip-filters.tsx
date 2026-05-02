@@ -308,7 +308,7 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerate, generationLimit, incrementGenerations, passengerCount, additionalContext, maxTravelHours, flightPreference, avoidEarlyFlights, isMultiCity, destinations]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerateTrip, generationLimit, incrementGenerations, passengerCount, additionalContext, maxTravelHours, flightPreference, avoidEarlyFlights, isMultiCity, destinations]);
 
   const nextResetDate = (() => {
     const d = new Date();
