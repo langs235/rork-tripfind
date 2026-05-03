@@ -8,27 +8,16 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { cachedFetch, cacheKey } from '../../_shared/cache.ts';
-import type { TripContext, StayOption } from '../types.ts';
+import type { TripContext, StayOption, HotelOption } from '../types.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
 );
 
-// ── Internal types ─────────────────────────────────────────────────────────────
-
-export interface HotelOption extends StayOption {
-  rating_count: number;
-  image_url: string | null;
-  address: string | null;
-  distance_from_center_km: number;
-  checkin_date: string | null;
-  checkout_date: string | null;
-  room_type: string;
-  is_free_cancellation: boolean;
-  breakfast_included: boolean;
-  property_id: string | null;
-}
+// ── Booking-specific types ─────────────────────────────────────────────────────
+// HotelOption lives in types.ts so ScoredBundle.stay can reference it without
+// a circular import.
 
 export interface HotelSearchParams {
   destinationName: string;

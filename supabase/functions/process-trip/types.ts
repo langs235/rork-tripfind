@@ -45,6 +45,19 @@ export interface StayOption {
   property_id?: string | null;
 }
 
+export interface HotelOption extends StayOption {
+  rating_count: number;
+  image_url: string | null;
+  address: string | null;
+  distance_from_center_km: number;
+  checkin_date: string | null;
+  checkout_date: string | null;
+  room_type: string;
+  is_free_cancellation: boolean;
+  breakfast_included: boolean;
+  property_id: string | null;
+}
+
 export interface ActivityOption {
   provider: string;
   title: string;
@@ -114,7 +127,7 @@ export interface ScoreBreakdown {
 export interface ScoredBundle {
   bundleType: 'cheapest' | 'best-fit' | 'best-value';
   transport: TransportOption;
-  stay: StayOption;
+  stay: HotelOption;
   activity: ActivityOption | null;
   totalPriceEur: number;
   perPersonEur: number;
