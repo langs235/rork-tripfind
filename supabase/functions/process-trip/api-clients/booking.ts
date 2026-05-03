@@ -113,7 +113,7 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
     {
       provider: 'booking',
       title: `${dest} Boutique Hotel`,
-      rating: 4.7,
+      rating: 8.7,
       stars: 4,
       price_eur: Math.round(basePerNight * nights * 0.95),
       price_per_night_eur: Math.round(basePerNight * 0.95),
@@ -134,7 +134,7 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
     {
       provider: 'booking',
       title: `${dest} City Hotel`,
-      rating: 4.2,
+      rating: 8.2,
       stars: 3,
       price_eur: Math.round(basePerNight * nights * 0.6),
       price_per_night_eur: Math.round(basePerNight * 0.6),
@@ -155,7 +155,7 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
     {
       provider: 'booking',
       title: `${dest} Luxury Resort`,
-      rating: 4.9,
+      rating: 9.1,
       stars: 5,
       price_eur: Math.round(basePerNight * nights * 1.3),
       price_per_night_eur: Math.round(basePerNight * 1.3),
@@ -208,7 +208,7 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
 //   return hotels.map((h) => ({
 //     provider: 'booking',
 //     title: h.name as string,
-//     rating: parseFloat(String(h.review_score ?? 0)) / 2, // Booking scores are /10
+//     rating: parseFloat(String(h.review_score ?? 0)), // already on 10-point scale
 //     stars: parseInt(String(h.hotel_class ?? 0)),
 //     price_eur: parseFloat(String(h.min_total_price ?? 0)),
 //     price_per_night_eur: parseFloat(String(h.min_total_price ?? 0)) / Math.max(params.nights, 1),
