@@ -146,7 +146,7 @@ function translateFilters(fromIata: string, toIata: string, ctx: TripContext): S
     queryLegs: legs,
     adults: getAdultsCount(ctx),
     cabinClass: 'CABIN_CLASS_ECONOMY',
-    nearbyAirports: true,
+    nearbyAirports: !ctx.isMultiCity,
     includeSustainabilityData: false,
   };
 }
@@ -230,10 +230,12 @@ async function getAirportCandidates(
 // ── Affiliate links ────────────────────────────────────────────────────────────
 
 function buildAffiliateLink(p: AffiliateLinkParams): string {
-  if (!p.affiliateId || !p.fromIata || !p.toIata) return 'https://www.skyscanner.net';
+  if (!p.fromIata || !p.toIata) return 'https://www.skyscanner.net';
 
-  const fmt = (d: string) => {
+  const fmt = (d: string | null | undefined): string => {
+    if (!d) return '';
     const dt = new Date(d);
+    if (isNaN(dt.getTime())) return '';
     const yy = dt.getFullYear().toString().slice(2);
     const mm = String(dt.getMonth() + 1).padStart(2, '0');
     const dd = String(dt.getDate()).padStart(2, '0');
@@ -243,14 +245,22 @@ function buildAffiliateLink(p: AffiliateLinkParams): string {
   const from = p.fromIata.toLowerCase();
   const to = p.toIata.toLowerCase();
   const out = fmt(p.date);
+  if (!out) return 'https://www.skyscanner.net';
+
   const cabin = 'economy';
   const n = p.adults;
-  const ref = p.affiliateId;
 
+  let base: string;
   if (p.returnDate) {
-    return `https://www.skyscanner.net/transport/flights/${from}/${to}/${out}/${fmt(p.returnDate)}/?adults=${n}&cabinclass=${cabin}&ref=${ref}`;
+    const ret = fmt(p.returnDate);
+    base = ret
+      ? `https://www.skyscanner.net/transport/flights/${from}/${to}/${out}/${ret}/?adults=${n}&cabinclass=${cabin}`
+      : `https://www.skyscanner.net/transport/flights/${from}/${to}/${out}/?adults=${n}&cabinclass=${cabin}&rtn=0`;
+  } else {
+    base = `https://www.skyscanner.net/transport/flights/${from}/${to}/${out}/?adults=${n}&cabinclass=${cabin}&rtn=0`;
   }
-  return `https://www.skyscanner.net/transport/flights/${from}/${to}/${out}/?adults=${n}&cabinclass=${cabin}&rtn=0&ref=${ref}`;
+
+  return p.affiliateId ? `${base}&ref=${p.affiliateId}` : base;
 }
 
 export async function getSkyscannerAffiliateId(): Promise<string | null> {
@@ -277,6 +287,11 @@ function getMockFlights(
     affiliateId, returnDate: ctx.endDate ?? undefined,
   });
 
+  const flightBudget = ctx.budgetEur * 0.55;
+  const basePrice    = Math.max(Math.round(flightBudget * 0.7), 50);
+  const midPrice     = Math.max(Math.round(flightBudget * 0.9), 50);
+  const premiumPrice = Math.max(Math.round(flightBudget * 1.1), 50);
+
   return [
     {
       provider: 'skyscanner', flight_number: 'SK101', operator: 'Mock Airlines',
@@ -284,7 +299,7 @@ function getMockFlights(
       departure_time: '09:30', arrival_time: '12:15',
       departure_datetime: `${date}T09:30:00`, arrival_datetime: `${date}T12:15:00`,
       duration_minutes: 165, stops_count: 0, is_direct: true, layover_airports: [],
-      price_eur: 220, cabin_class: 'economy', booking_url: link(), is_estimated: true,
+      price_eur: basePrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
     },
     {
       provider: 'skyscanner', flight_number: 'SK202', operator: 'Mock Airlines',
@@ -292,7 +307,7 @@ function getMockFlights(
       departure_time: '14:00', arrival_time: '18:30',
       departure_datetime: `${date}T14:00:00`, arrival_datetime: `${date}T18:30:00`,
       duration_minutes: 270, stops_count: 1, is_direct: false, layover_airports: ['VIE'],
-      price_eur: 160, cabin_class: 'economy', booking_url: link(), is_estimated: true,
+      price_eur: midPrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
     },
     {
       provider: 'skyscanner', flight_number: 'SK303', operator: 'Mock Airlines',
@@ -300,7 +315,7 @@ function getMockFlights(
       departure_time: '06:15', arrival_time: '09:00',
       departure_datetime: `${date}T06:15:00`, arrival_datetime: `${date}T09:00:00`,
       duration_minutes: 165, stops_count: 0, is_direct: true, layover_airports: [],
-      price_eur: 310, cabin_class: 'economy', booking_url: link(), is_estimated: true,
+      price_eur: premiumPrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
     },
   ];
 }
@@ -465,10 +480,12 @@ async function searchFromAirport(
   affiliateId: string | null,
 ): Promise<NormalizedFlight[]> {
   const apiKey = Deno.env.get('SKYSCANNER_API_KEY');
-  if (!apiKey) return getMockFlights(fromIata, toIata, ctx, affiliateId);
+  if (!apiKey) return applyPostFetchFilters(getMockFlights(fromIata, toIata, ctx, affiliateId), ctx);
 
   const key = buildFlightCacheKey(fromIata, toIata, ctx);
-  return cachedFetch<NormalizedFlight[]>('skyscanner', key, 15 * 60, async () => {
+  // Cache raw (unfiltered) results — filters depend on per-user ctx fields
+  // (budgetEur, avoidEarlyFlights, mobility) that are not in the cache key.
+  const raw = await cachedFetch<NormalizedFlight[]>('skyscanner', key, 15 * 60, async () => {
     const query = ctx.isMultiCity && ctx.destinations?.length
       ? buildMultiCityQuery(fromIata, ctx.destinations, ctx)
       : translateFilters(fromIata, toIata, ctx);
@@ -494,9 +511,9 @@ async function searchFromAirport(
     const pollData = await pollSession(sessionToken, apiKey);
     if (!pollData) return getMockFlights(fromIata, toIata, ctx, affiliateId);
 
-    const normalized = normalizeResponse(pollData, ctx, affiliateId);
-    return applyPostFetchFilters(normalized, ctx);
+    return normalizeResponse(pollData, ctx, affiliateId);
   });
+  return applyPostFetchFilters(raw, ctx);
 }
 
 // ── Parallel multi-airport search (public) ────────────────────────────────────
@@ -584,5 +601,14 @@ export function normalizedFlightToTransport(f: NormalizedFlight): TransportOptio
     is_direct: f.is_direct,
     departs_after: f.departure_time,
     booking_url: f.booking_url,
+    flight_number: f.flight_number,
+    operator: f.operator,
+    from_iata: f.from_iata,
+    to_iata: f.to_iata,
+    departure_datetime: f.departure_datetime,
+    arrival_datetime: f.arrival_datetime,
+    stops_count: f.stops_count,
+    layover_airports: f.layover_airports,
+    is_estimated: f.is_estimated,
   };
 }

@@ -9,7 +9,10 @@ import {
 export async function fetchFlights(ctx: TripContext): Promise<TransportOption[]> {
   const [destinationIata, affiliateId] = await Promise.all([
     resolveDestinationIata(ctx.destinationName, ctx.destinationCountry),
-    getSkyscannerAffiliateId(),
+    getSkyscannerAffiliateId().catch((err) => {
+      console.warn('[flights] affiliate ID fetch failed, proceeding without:', err);
+      return null;
+    }),
   ]);
 
   const flights = await searchFlightsAllAirports(ctx, destinationIata, affiliateId);

@@ -190,6 +190,16 @@ export interface TripBundle {
   transport_title: string | null;
   transport_price_eur: number | null;
   transport_booking_url: string | null;
+  transport_flight_number: string | null;
+  transport_operator: string | null;
+  transport_from_iata: string | null;
+  transport_to_iata: string | null;
+  transport_departure_datetime: string | null;
+  transport_arrival_datetime: string | null;
+  transport_stops_count: number | null;
+  transport_is_direct: boolean | null;
+  transport_layover_airports: string[] | null;
+  transport_is_estimated: boolean | null;
   stay_provider: string | null;
   stay_title: string | null;
   stay_price_eur: number | null;

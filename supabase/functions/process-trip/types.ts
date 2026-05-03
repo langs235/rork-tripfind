@@ -20,6 +20,16 @@ export interface TransportOption {
   is_direct: boolean;
   departs_after: string | null; // 'HH:MM' local
   booking_url: string;
+  // Flight enrichment — populated by Skyscanner, undefined for ground transport
+  flight_number?: string;
+  operator?: string;
+  from_iata?: string;
+  to_iata?: string;
+  departure_datetime?: string;
+  arrival_datetime?: string;
+  stops_count?: number;
+  layover_airports?: string[];
+  is_estimated?: boolean;
 }
 
 export interface StayOption {
