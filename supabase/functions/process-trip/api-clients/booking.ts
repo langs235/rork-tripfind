@@ -65,7 +65,7 @@ export function buildBookingAffiliateUrl(params: {
   const { destinationName, destinationCountry, checkinDate, checkoutDate, adults, affiliateId, propertyId } = params;
 
   if (propertyId && affiliateId) {
-    let url = `https://www.booking.com/hotel/${propertyId}.html?aid=${affiliateId}&no_rooms=1&group_adults=${adults}`;
+    let url = `https://www.booking.com/hotel/${encodeURIComponent(propertyId)}.html?aid=${affiliateId}&no_rooms=1&group_adults=${adults}`;
     if (checkinDate) url += `&checkin=${checkinDate.slice(0, 10)}`;
     if (checkoutDate) url += `&checkout=${checkoutDate.slice(0, 10)}`;
     return url;
@@ -247,15 +247,18 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
 
 export async function searchHotels(ctx: TripContext): Promise<HotelOption[]> {
   const apiKey = Deno.env.get('BOOKING_API_KEY');
-  const affiliateId = await getBookingAffiliateId();
 
+  // In mock mode: no DB call needed — affiliate ID only matters for live links.
   if (!apiKey) {
-    return getMockHotels(ctx, affiliateId);
+    return applyPostFetchFilters(getMockHotels(ctx, null), ctx);
   }
+
+  const affiliateId = await getBookingAffiliateId();
 
   const key = cacheKey({
     provider: 'booking',
     dest: ctx.destinationName,
+    country: ctx.destinationCountry,
     nights: ctx.nights,
     checkin: ctx.startDate ?? '',
     adults: String(ctx.travelerCount),
@@ -282,6 +285,6 @@ export async function searchHotels(ctx: TripContext): Promise<HotelOption[]> {
     });
   } catch (err) {
     console.error('[booking] search failed, falling back to mock:', err);
-    return getMockHotels(ctx, affiliateId);
+    return applyPostFetchFilters(getMockHotels(ctx, affiliateId), ctx);
   }
 }

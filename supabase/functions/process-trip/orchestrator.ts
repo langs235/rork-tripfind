@@ -214,7 +214,7 @@ export async function runOrchestrator(
       score_components: bundle.scoreBreakdown,
       data_sources: {
         flights: Deno.env.get('SKYSCANNER_API_KEY') ? 'live' : 'mock',
-        stays: Deno.env.get('BOOKING_API_KEY') ? 'live' : 'mock',
+        stays: 'mock', // real API block in booking.ts is commented out; update to 'live' when uncommented
         activities: 'mock',
       },
       raw_stay_response: bundle.stay,
@@ -243,10 +243,10 @@ export async function runOrchestrator(
     }
   }
 
-  // 10. Mark trip as completed
+  // 10. Mark trip as completed or failed
   await supabase
     .from('trip_requests')
-    .update({ status: 'completed' })
+    .update({ status: bundleCount > 0 ? 'completed' : 'failed' })
     .eq('id', tripRequestId);
 
   // Record usage counter (skip for rebundles — already counted on original generation)
