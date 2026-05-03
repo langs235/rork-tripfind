@@ -63,16 +63,17 @@ export function buildBookingAffiliateUrl(params: {
   propertyId?: string | null;
 }): string {
   const { destinationName, destinationCountry, checkinDate, checkoutDate, adults, affiliateId, propertyId } = params;
+  const rooms = adults >= 3 ? 2 : 1;
 
   if (propertyId && affiliateId) {
-    let url = `https://www.booking.com/hotel/${encodeURIComponent(propertyId)}.html?aid=${affiliateId}&no_rooms=1&group_adults=${adults}`;
+    let url = `https://www.booking.com/hotel/${encodeURIComponent(propertyId)}.html?aid=${affiliateId}&no_rooms=${rooms}&group_adults=${adults}`;
     if (checkinDate) url += `&checkin=${checkinDate.slice(0, 10)}`;
     if (checkoutDate) url += `&checkout=${checkoutDate.slice(0, 10)}`;
     return url;
   }
 
   const ss = encodeURIComponent(`${destinationName}, ${destinationCountry}`);
-  let url = `https://www.booking.com/searchresults.html?ss=${ss}&no_rooms=1&group_adults=${adults}`;
+  let url = `https://www.booking.com/searchresults.html?ss=${ss}&no_rooms=${rooms}&group_adults=${adults}`;
   if (affiliateId) url += `&aid=${affiliateId}`;
   if (checkinDate) url += `&checkin=${checkinDate.slice(0, 10)}`;
   if (checkoutDate) url += `&checkout=${checkoutDate.slice(0, 10)}`;
@@ -287,7 +288,9 @@ export async function searchHotels(ctx: TripContext): Promise<HotelOption[]> {
   });
 
   try {
-    return await cachedFetch<HotelOption[]>('booking', key, 60 * 60, async () => {
+    // Cache raw (unfiltered) results — filters depend on per-user ctx fields
+    // (budgetEur, mobility) that are not in the cache key.
+    const raw = await cachedFetch<HotelOption[]>('booking', key, 60 * 60, async () => {
       // When real API arrives: replace this block with fetchFromBookingApi call
       // const params: HotelSearchParams = {
       //   destinationName: ctx.destinationName,
@@ -300,11 +303,11 @@ export async function searchHotels(ctx: TripContext): Promise<HotelOption[]> {
       //   vibe: ctx.vibe,
       //   accommodations: ctx.accommodations,
       // };
-      // const hotels = await fetchFromBookingApi(params, affiliateId, apiKey);
-      // return applyPostFetchFilters(hotels, ctx);
+      // return fetchFromBookingApi(params, affiliateId, apiKey);
 
-      return applyPostFetchFilters(getMockHotels(ctx, affiliateId), ctx);
+      return getMockHotels(ctx, affiliateId);
     });
+    return applyPostFetchFilters(raw, ctx);
   } catch (err) {
     console.error('[booking] search failed, falling back to mock:', err);
     return applyPostFetchFilters(getMockHotels(ctx, affiliateId), ctx);

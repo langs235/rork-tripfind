@@ -1,11 +1,7 @@
 import type { TripContext, StayOption } from '../types.ts';
-import { searchHotels, getMockHotels, applyPostFetchFilters } from '../api-clients/booking.ts';
+import { searchHotels } from '../api-clients/booking.ts';
 
+// searchHotels handles all errors internally and never throws.
 export async function fetchStays(ctx: TripContext): Promise<StayOption[]> {
-  try {
-    return await searchHotels(ctx);
-  } catch (err) {
-    console.error('[stays] fetchStays failed, falling back to mock:', err);
-    return applyPostFetchFilters(getMockHotels(ctx, null), ctx);
-  }
+  return searchHotels(ctx);
 }
