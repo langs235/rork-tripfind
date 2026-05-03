@@ -82,12 +82,17 @@ export function buildBookingAffiliateUrl(params: {
 // ── Post-fetch filters ─────────────────────────────────────────────────────────
 
 export function applyPostFetchFilters(hotels: HotelOption[], ctx: TripContext): HotelOption[] {
-  return hotels.filter((h) => {
+  const filtered = hotels.filter((h) => {
+    if (ctx.budgetEur <= 0) return true;
     const stayBudget = ctx.budgetEur * 0.45;
     if (h.price_eur > stayBudget * 1.5) return false;
-    if (ctx.mobility === 'limited' && h.walking_minutes_to_centre > 15) return false;
+    if (ctx.mobility === 'limited' && h.walking_minutes_to_centre >= 15) return false;
     return true;
   });
+  if (filtered.length === 0) {
+    console.warn('[booking] applyPostFetchFilters: all hotels filtered out for', ctx.destinationName);
+  }
+  return filtered;
 }
 
 // ── Mock data ──────────────────────────────────────────────────────────────────
@@ -109,14 +114,18 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
     affiliateId,
   };
 
+  const boutiquePrice = Math.round(basePerNight * nights * 0.95);
+  const cityPrice     = Math.round(basePerNight * nights * 0.6);
+  const luxuryPrice   = Math.round(basePerNight * nights * 1.3);
+
   return [
     {
       provider: 'booking',
       title: `${dest} Boutique Hotel`,
       rating: 8.7,
       stars: 4,
-      price_eur: Math.round(basePerNight * nights * 0.95),
-      price_per_night_eur: Math.round(basePerNight * 0.95),
+      price_eur: boutiquePrice,
+      price_per_night_eur: Math.round(boutiquePrice / nights),
       category: 'midrange',
       walking_minutes_to_centre: 8,
       booking_url: buildBookingAffiliateUrl({ ...urlBase, propertyId: null }),
@@ -136,10 +145,10 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
       title: `${dest} City Hotel`,
       rating: 8.2,
       stars: 3,
-      price_eur: Math.round(basePerNight * nights * 0.6),
-      price_per_night_eur: Math.round(basePerNight * 0.6),
+      price_eur: cityPrice,
+      price_per_night_eur: Math.round(cityPrice / nights),
       category: 'budget',
-      walking_minutes_to_centre: 15,
+      walking_minutes_to_centre: 14,
       booking_url: buildBookingAffiliateUrl({ ...urlBase, propertyId: null }),
       rating_count: 876,
       image_url: null,
@@ -157,8 +166,8 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
       title: `${dest} Luxury Resort`,
       rating: 9.1,
       stars: 5,
-      price_eur: Math.round(basePerNight * nights * 1.3),
-      price_per_night_eur: Math.round(basePerNight * 1.3),
+      price_eur: luxuryPrice,
+      price_per_night_eur: Math.round(luxuryPrice / nights),
       category: 'luxury',
       walking_minutes_to_centre: 20,
       booking_url: buildBookingAffiliateUrl({ ...urlBase, propertyId: null }),
@@ -229,7 +238,7 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
 //       checkoutDate: params.checkoutDate,
 //       adults: params.adults,
 //       affiliateId,
-//       propertyId: String(h.hotel_id ?? ''),
+//       propertyId: h.hotel_id ? String(h.hotel_id) : null,
 //     }),
 //     rating_count: parseInt(String(h.review_nr ?? 0)),
 //     image_url: (h.main_photo_url as string) ?? null,
@@ -237,10 +246,10 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
 //     distance_from_center_km: parseFloat(String(h.distance ?? '0')),
 //     checkin_date: params.checkinDate,
 //     checkout_date: params.checkoutDate,
-//     room_type: 'Standard Room',
+//     room_type: (h.room_description as string) ?? 'Standard Room',
 //     is_free_cancellation: (h.is_free_cancellable as boolean) ?? false,
 //     breakfast_included: (h.breakfast_included as boolean) ?? false,
-//     property_id: String(h.hotel_id ?? ''),
+//     property_id: h.hotel_id ? String(h.hotel_id) : null,
 //   }));
 // }
 //
@@ -261,7 +270,12 @@ export async function searchHotels(ctx: TripContext): Promise<HotelOption[]> {
     return applyPostFetchFilters(getMockHotels(ctx, null), ctx);
   }
 
-  const affiliateId = await getBookingAffiliateId();
+  let affiliateId: string | null = null;
+  try {
+    affiliateId = await getBookingAffiliateId();
+  } catch (err) {
+    console.warn('[booking] could not read affiliate ID, proceeding without:', err);
+  }
 
   const key = cacheKey({
     provider: 'booking',
