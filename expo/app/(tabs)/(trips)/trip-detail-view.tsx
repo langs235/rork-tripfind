@@ -869,13 +869,13 @@ export default function TripDetailViewScreen() {
                     {/* Stars row */}
                     {bundle.stay_stars ? (
                       <Text style={[styles.accordionContentSub, { color: '#F59E0B', letterSpacing: 1 }]}>
-                        {'★'.repeat(bundle.stay_stars)}{'☆'.repeat(Math.max(0, 5 - bundle.stay_stars))}
+                        {'★'.repeat(bundle.stay_stars || 0)}{'☆'.repeat(Math.max(0, 5 - (bundle.stay_stars || 0)))}
                       </Text>
                     ) : null}
                     {/* Rating + review count */}
                     {bundle.stay_rating != null ? (
                       <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
-                        {bundle.stay_rating.toFixed(1)} / 5.0
+                        {bundle.stay_rating.toFixed(1)} / 10
                         {bundle.stay_rating_count ? ` · ${bundle.stay_rating_count.toLocaleString()} reviews` : ''}
                       </Text>
                     ) : null}

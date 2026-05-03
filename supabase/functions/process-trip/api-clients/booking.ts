@@ -92,7 +92,7 @@ export function applyPostFetchFilters(hotels: HotelOption[], ctx: TripContext): 
 
 // ── Mock data ──────────────────────────────────────────────────────────────────
 
-function getMockHotels(ctx: TripContext, affiliateId: string | null): HotelOption[] {
+export function getMockHotels(ctx: TripContext, affiliateId: string | null): HotelOption[] {
   const dest = ctx.destinationName;
   const nights = Math.max(ctx.nights, 1);
   const basePerNight = (ctx.budgetEur * 0.45) / nights;
@@ -157,8 +157,8 @@ function getMockHotels(ctx: TripContext, affiliateId: string | null): HotelOptio
       title: `${dest} Luxury Resort`,
       rating: 4.9,
       stars: 5,
-      price_eur: Math.round(basePerNight * nights * 1.6),
-      price_per_night_eur: Math.round(basePerNight * 1.6),
+      price_eur: Math.round(basePerNight * nights * 1.3),
+      price_per_night_eur: Math.round(basePerNight * 1.3),
       category: 'luxury',
       walking_minutes_to_centre: 20,
       booking_url: buildBookingAffiliateUrl({ ...urlBase, propertyId: null }),
