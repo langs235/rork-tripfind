@@ -178,7 +178,7 @@ export async function runOrchestrator(
         transport_departure_datetime: bundle.transport.departure_datetime ?? null,
         transport_arrival_datetime: bundle.transport.arrival_datetime ?? null,
         transport_stops_count: bundle.transport.stops_count ?? null,
-        transport_is_direct: bundle.transport.is_direct,
+        transport_is_direct: bundle.transport.is_direct ?? null,
         transport_layover_airports: bundle.transport.layover_airports ?? null,
         transport_is_estimated: bundle.transport.is_estimated ?? null,
         stay_provider: bundle.stay.provider,

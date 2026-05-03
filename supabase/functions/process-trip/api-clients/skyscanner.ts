@@ -97,7 +97,7 @@ const AIRPORT_MARKET: Record<string, string> = {
 };
 
 function deriveMarket(iata: string): string {
-  return AIRPORT_MARKET[iata] ?? 'UK';
+  return AIRPORT_MARKET[iata.toUpperCase()] ?? 'UK';
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -297,7 +297,7 @@ function getMockFlights(
       provider: 'skyscanner', flight_number: 'SK101', operator: 'Mock Airlines',
       from_iata: fromIata, to_iata: toIata,
       departure_time: '09:30', arrival_time: '12:15',
-      departure_datetime: `${date}T09:30:00`, arrival_datetime: `${date}T12:15:00`,
+      departure_datetime: `${date}T09:30:00+00:00`, arrival_datetime: `${date}T12:15:00+00:00`,
       duration_minutes: 165, stops_count: 0, is_direct: true, layover_airports: [],
       price_eur: basePrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
     },
@@ -305,7 +305,7 @@ function getMockFlights(
       provider: 'skyscanner', flight_number: 'SK202', operator: 'Mock Airlines',
       from_iata: fromIata, to_iata: toIata,
       departure_time: '14:00', arrival_time: '18:30',
-      departure_datetime: `${date}T14:00:00`, arrival_datetime: `${date}T18:30:00`,
+      departure_datetime: `${date}T14:00:00+00:00`, arrival_datetime: `${date}T18:30:00+00:00`,
       duration_minutes: 270, stops_count: 1, is_direct: false, layover_airports: ['VIE'],
       price_eur: midPrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
     },
@@ -313,7 +313,7 @@ function getMockFlights(
       provider: 'skyscanner', flight_number: 'SK303', operator: 'Mock Airlines',
       from_iata: fromIata, to_iata: toIata,
       departure_time: '06:15', arrival_time: '09:00',
-      departure_datetime: `${date}T06:15:00`, arrival_datetime: `${date}T09:00:00`,
+      departure_datetime: `${date}T06:15:00+00:00`, arrival_datetime: `${date}T09:00:00+00:00`,
       duration_minutes: 165, stops_count: 0, is_direct: true, layover_airports: [],
       price_eur: premiumPrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
     },
@@ -339,7 +339,7 @@ function applyPostFetchFilters(flights: NormalizedFlight[], ctx: TripContext): N
   return flights.filter((f) => {
     if (ctx.flightPreference === 'direct_only' && !f.is_direct) return false;
     if (ctx.avoidEarlyFlights && parseInt(f.departure_time.slice(0, 2)) < 7) return false;
-    if (ctx.budgetEur && f.price_eur > ctx.budgetEur * 0.6) return false;
+    if (ctx.budgetEur && f.price_eur > ctx.budgetEur * 0.50) return false;
     if (ctx.mobility === 'limited' && f.stops_count > 1) return false;
     return true;
   });
@@ -453,18 +453,24 @@ async function pollSession(
   intervalMs = 1000,
 ): Promise<Record<string, unknown> | null> {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    await sleep(intervalMs);
     const res = await fetchWithRetry(
       `https://partners.api.skyscanner.net/apiservices/v3/flights/live/search/poll/${sessionToken}`,
       { method: 'POST', headers: { 'x-api-key': apiKey } },
     );
     if (!res.ok) {
-      if (res.status === 429) { await sleep(intervalMs * 3); continue; }
+      if (res.status === 429) {
+        await sleep(intervalMs * 3);
+        attempt--; // don't count rate-limited attempts against the cap
+        continue;
+      }
       return null;
     }
     const data = await res.json() as Record<string, unknown>;
     if (data.status === 'RESULT_STATUS_COMPLETE') return data;
-    if (data.status === 'RESULT_STATUS_INCOMPLETE') continue;
+    if (data.status === 'RESULT_STATUS_INCOMPLETE') {
+      if (attempt < maxAttempts - 1) await sleep(intervalMs);
+      continue;
+    }
     return data;
   }
   console.warn(`[skyscanner] poll timed out after ${maxAttempts} attempts`);
@@ -483,8 +489,9 @@ async function searchFromAirport(
   if (!apiKey) return applyPostFetchFilters(getMockFlights(fromIata, toIata, ctx, affiliateId), ctx);
 
   const key = buildFlightCacheKey(fromIata, toIata, ctx);
-  // Cache raw (unfiltered) results — filters depend on per-user ctx fields
-  // (budgetEur, avoidEarlyFlights, mobility) that are not in the cache key.
+  // Cache raw (unfiltered) results — filters depend on per-user ctx fields.
+  // Mock fallbacks are returned via .catch() so they are NEVER written to cache;
+  // a failed API call will retry the real API on the next request.
   const raw = await cachedFetch<NormalizedFlight[]>('skyscanner', key, 15 * 60, async () => {
     const query = ctx.isMultiCity && ctx.destinations?.length
       ? buildMultiCityQuery(fromIata, ctx.destinations, ctx)
@@ -500,18 +507,22 @@ async function searchFromAirport(
     );
 
     if (!createRes.ok) {
-      console.error(`[skyscanner] create failed: ${createRes.status} ${fromIata}→${toIata}`);
-      return getMockFlights(fromIata, toIata, ctx, affiliateId);
+      throw new Error(`[skyscanner] create failed: ${createRes.status} ${fromIata}→${toIata}`);
     }
 
     const createData = await createRes.json() as Record<string, unknown>;
     const sessionToken = createData.sessionToken as string;
-    if (!sessionToken) return getMockFlights(fromIata, toIata, ctx, affiliateId);
+    if (!sessionToken) throw new Error(`[skyscanner] no session token for ${fromIata}→${toIata}`);
 
     const pollData = await pollSession(sessionToken, apiKey);
-    if (!pollData) return getMockFlights(fromIata, toIata, ctx, affiliateId);
+    if (!pollData) throw new Error(`[skyscanner] poll returned null for ${fromIata}→${toIata}`);
 
-    return normalizeResponse(pollData, ctx, affiliateId);
+    const result = normalizeResponse(pollData, ctx, affiliateId);
+    if (result.length === 0) throw new Error(`[skyscanner] empty response for ${fromIata}→${toIata}`);
+    return result;
+  }).catch((err) => {
+    console.warn('[skyscanner] API search failed, falling back to mock:', err instanceof Error ? err.message : err);
+    return getMockFlights(fromIata, toIata, ctx, affiliateId);
   });
   return applyPostFetchFilters(raw, ctx);
 }
@@ -535,7 +546,10 @@ export async function searchFlightsAllAirports(
   }
 
   if (!origins.length && ctx.departureAirport) origins = [ctx.departureAirport];
-  if (!origins.length) return getMockFlights('LHR', destinationIata, ctx, affiliateId);
+  if (!origins.length) {
+    console.warn('[skyscanner] no origin airport available, skipping flight search');
+    return [];
+  }
 
   const settled = await Promise.allSettled(
     origins.map((iata) => searchFromAirport(iata, destinationIata, ctx, affiliateId)),
