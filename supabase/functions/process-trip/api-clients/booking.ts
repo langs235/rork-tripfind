@@ -185,16 +185,24 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
 // ): Promise<HotelOption[]> {
 //   // Booking.com Demand API v3 — POST /accommodations/search
 //   // Step 1: resolve city ID via /locations endpoint
-//   const locRes = await fetch(
-//     `https://distribution-xml.booking.com/3.1/json/accommodations/search?city_ids=...`,
-//     {
-//       headers: {
-//         'Authorization': `Basic ${btoa(`${affiliateId}:${apiKey}`)}`,
-//         'Content-Type': 'application/json',
+//   const controller = new AbortController();
+//   const timeout = setTimeout(() => controller.abort(), 10_000); // 10-second hard cap
+//   let locRes: Response;
+//   try {
+//     locRes = await fetch(
+//       `https://distribution-xml.booking.com/3.1/json/accommodations/search?city_ids=...`,
+//       {
+//         signal: controller.signal,
+//         headers: {
+//           'Authorization': `Basic ${btoa(`${affiliateId}:${apiKey}`)}`,
+//           'Content-Type': 'application/json',
+//         },
 //       },
-//     },
-//   );
-//   if (!locRes.ok) throw new Error(`Booking locations API error: ${locRes.status}`);
+//     );
+//   } finally {
+//     clearTimeout(timeout);
+//   }
+//   if (!locRes!.ok) throw new Error(`Booking locations API error: ${locRes!.status}`);
 //   const data = await locRes.json();
 //   return normalizeBookingResponse(data, params, affiliateId);
 // }
