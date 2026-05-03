@@ -194,6 +194,18 @@ export interface TripBundle {
   stay_title: string | null;
   stay_price_eur: number | null;
   stay_booking_url: string | null;
+  stay_stars: number | null;
+  stay_rating: number | null;
+  stay_rating_count: number | null;
+  stay_image_url: string | null;
+  stay_address: string | null;
+  stay_distance_from_center_km: number | null;
+  stay_checkin_date: string | null;
+  stay_checkout_date: string | null;
+  stay_room_type: string | null;
+  stay_is_free_cancellation: boolean | null;
+  stay_breakfast_included: boolean | null;
+  stay_property_id: string | null;
   activities_enabled: boolean;
   activities: ActivityItem[] | null;
   score_breakdown: Record<string, number> | null;

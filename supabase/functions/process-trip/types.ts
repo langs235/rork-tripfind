@@ -32,6 +32,17 @@ export interface StayOption {
   category: 'budget' | 'midrange' | 'premium' | 'luxury';
   walking_minutes_to_centre: number;
   booking_url: string;
+  // Booking.com enrichment fields — populated when API key is active, null otherwise
+  rating_count?: number;
+  image_url?: string | null;
+  address?: string | null;
+  distance_from_center_km?: number;
+  checkin_date?: string | null;
+  checkout_date?: string | null;
+  room_type?: string | null;
+  is_free_cancellation?: boolean;
+  breakfast_included?: boolean;
+  property_id?: string | null;
 }
 
 export interface ActivityOption {

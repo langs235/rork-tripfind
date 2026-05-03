@@ -175,6 +175,18 @@ export async function runOrchestrator(
         stay_title: bundle.stay.title,
         stay_price_eur: bundle.stay.price_eur,
         stay_booking_url: bundle.stay.booking_url,
+        stay_stars: bundle.stay.stars ?? null,
+        stay_rating: bundle.stay.rating ?? null,
+        stay_rating_count: bundle.stay.rating_count ?? null,
+        stay_image_url: bundle.stay.image_url ?? null,
+        stay_address: bundle.stay.address ?? null,
+        stay_distance_from_center_km: bundle.stay.distance_from_center_km ?? null,
+        stay_checkin_date: bundle.stay.checkin_date ?? null,
+        stay_checkout_date: bundle.stay.checkout_date ?? null,
+        stay_room_type: bundle.stay.room_type ?? null,
+        stay_is_free_cancellation: bundle.stay.is_free_cancellation ?? null,
+        stay_breakfast_included: bundle.stay.breakfast_included ?? null,
+        stay_property_id: bundle.stay.property_id ?? null,
         activities_enabled: bundle.activity !== null,
         activities: bundle.activity ? [bundle.activity] : [],
         score_breakdown: bundle.scoreBreakdown,
@@ -200,7 +212,12 @@ export async function runOrchestrator(
     const { error: internalErr } = await supabase.from('trip_bundles_internal').insert({
       bundle_id: bundleId,
       score_components: bundle.scoreBreakdown,
-      data_sources: { flights: 'mock', stays: 'mock', activities: 'mock' },
+      data_sources: {
+        flights: Deno.env.get('SKYSCANNER_API_KEY') ? 'live' : 'mock',
+        stays: Deno.env.get('BOOKING_API_KEY') ? 'live' : 'mock',
+        activities: 'mock',
+      },
+      raw_stay_response: bundle.stay,
     });
     if (internalErr) {
       console.error('[orchestrator] internal write failed:', JSON.stringify(internalErr));

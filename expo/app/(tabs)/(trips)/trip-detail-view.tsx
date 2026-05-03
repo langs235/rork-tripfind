@@ -866,6 +866,49 @@ export default function TripDetailViewScreen() {
                     <Text style={[styles.accordionContentTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
                       {bundle.stay_title}
                     </Text>
+                    {/* Stars row */}
+                    {bundle.stay_stars ? (
+                      <Text style={[styles.accordionContentSub, { color: '#F59E0B', letterSpacing: 1 }]}>
+                        {'★'.repeat(bundle.stay_stars)}{'☆'.repeat(Math.max(0, 5 - bundle.stay_stars))}
+                      </Text>
+                    ) : null}
+                    {/* Rating + review count */}
+                    {bundle.stay_rating != null ? (
+                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
+                        {bundle.stay_rating.toFixed(1)} / 5.0
+                        {bundle.stay_rating_count ? ` · ${bundle.stay_rating_count.toLocaleString()} reviews` : ''}
+                      </Text>
+                    ) : null}
+                    {/* Room type */}
+                    {bundle.stay_room_type ? (
+                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
+                        🛏  {bundle.stay_room_type}
+                      </Text>
+                    ) : null}
+                    {/* Address */}
+                    {bundle.stay_address ? (
+                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
+                        📍  {bundle.stay_address}
+                        {bundle.stay_distance_from_center_km != null
+                          ? ` · ${bundle.stay_distance_from_center_km.toFixed(1)} km from centre`
+                          : ''}
+                      </Text>
+                    ) : null}
+                    {/* Badges row */}
+                    {(bundle.stay_is_free_cancellation || bundle.stay_breakfast_included) ? (
+                      <View style={styles.hotelBadgeRow}>
+                        {bundle.stay_is_free_cancellation ? (
+                          <View style={[styles.hotelBadge, { backgroundColor: isDarkMode ? 'rgba(16,185,129,0.15)' : '#ECFDF5' }]}>
+                            <Text style={[styles.hotelBadgeText, { color: '#10B981' }]}>✓ Free cancellation</Text>
+                          </View>
+                        ) : null}
+                        {bundle.stay_breakfast_included ? (
+                          <View style={[styles.hotelBadge, { backgroundColor: isDarkMode ? 'rgba(245,158,11,0.15)' : '#FFFBEB' }]}>
+                            <Text style={[styles.hotelBadgeText, { color: '#D97706' }]}>🍳 Breakfast included</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    ) : null}
                     {bundle.stay_provider ? (
                       <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
                         via {bundle.stay_provider}
@@ -1120,6 +1163,9 @@ const styles = StyleSheet.create({
   accordionContent: { paddingBottom: 16, paddingTop: 2, gap: 6 },
   accordionContentTitle: { fontSize: 15, fontWeight: '600' as const },
   accordionContentSub: { fontSize: 13 },
+  hotelBadgeRow: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 6, marginTop: 2 },
+  hotelBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  hotelBadgeText: { fontSize: 11, fontWeight: '600' as const },
   chevronRight: {},
   chevronDown: { transform: [{ rotate: '90deg' }] },
 
