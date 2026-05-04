@@ -110,7 +110,7 @@ function getAdultsCount(ctx: TripContext): number {
 
 function formatTime(dt: string | undefined): string {
   if (!dt) return '00:00';
-  try { return new Date(dt).toTimeString().slice(0, 5); } catch { return '00:00'; }
+  try { return new Date(dt).toISOString().slice(11, 16); } catch { return '00:00'; }
 }
 
 function dateToYMD(iso: string): { year: number; month: number; day: number } {
@@ -155,7 +155,7 @@ function translateFilters(fromIata: string, toIata: string, ctx: TripContext): S
 
 function buildMultiCityQuery(
   originIata: string,
-  destinations: Array<{ city: string; nights: number }>,
+  destinations: Array<{ city: string; iata?: string; nights: number }>,
   ctx: TripContext,
 ): SkyscannerQuery {
   if (destinations.length > 6) throw new Error('Skyscanner supports max 6 legs');
@@ -165,7 +165,7 @@ function buildMultiCityQuery(
   let cursor = new Date(ctx.startDate ?? new Date().toISOString());
 
   for (const dest of destinations) {
-    const destIata = dest.city.substring(0, 3).toUpperCase();
+    const destIata = dest.iata ?? dest.city.substring(0, 3).toUpperCase();
     legs.push({
       originPlaceId: { iata: prevIata },
       destinationPlaceId: { iata: destIata },
@@ -208,7 +208,9 @@ async function getAirportCandidates(
 ): Promise<AirportCandidate[]> {
   const key = cacheKey({ provider: 'airports', lat: userLat.toFixed(2), lng: userLng.toFixed(2) });
 
-  return cachedFetch<AirportCandidate[]>('airports', key, 86_400, async () => {
+  // Cache raw nearest airports unfiltered so different maxHours/maxKm values at
+  // the same location don't corrupt each other's cache entries.
+  const raw = await cachedFetch<AirportCandidate[]>('airports', key, 86_400, async () => {
     const { data: airports } = await supabase
       .from('airports')
       .select('iata, name, city, country, lat, lng')
@@ -221,10 +223,13 @@ async function getAirportCandidates(
         const distance_km = haversineKm(userLat, userLng, a.lat, a.lng);
         return { ...a, distance_km, estimated_travel_hours: distance_km / 80 };
       })
-      .filter((a) => a.estimated_travel_hours <= maxHours && a.distance_km <= maxKm)
       .sort((a, b) => a.distance_km - b.distance_km)
-      .slice(0, maxCandidates);
+      .slice(0, 20);
   });
+
+  return raw
+    .filter((a) => a.estimated_travel_hours <= maxHours && a.distance_km <= maxKm)
+    .slice(0, maxCandidates);
 }
 
 // ── Affiliate links ────────────────────────────────────────────────────────────
@@ -260,16 +265,21 @@ function buildAffiliateLink(p: AffiliateLinkParams): string {
     base = `https://www.skyscanner.net/transport/flights/${from}/${to}/${out}/?adults=${n}&cabinclass=${cabin}&rtn=0`;
   }
 
-  return p.affiliateId ? `${base}&ref=${p.affiliateId}` : base;
+  return p.affiliateId ? `${base}&ref=${encodeURIComponent(p.affiliateId)}` : base;
 }
 
+let _affiliateCache: { value: string | null; expiresAt: number } | null = null;
+
 export async function getSkyscannerAffiliateId(): Promise<string | null> {
+  if (_affiliateCache && Date.now() < _affiliateCache.expiresAt) return _affiliateCache.value;
   const { data } = await supabase
     .from('affiliate_config')
     .select('affiliate_id, is_active')
     .eq('provider', 'skyscanner')
     .maybeSingle();
-  return data?.is_active && data?.affiliate_id ? (data.affiliate_id as string) : null;
+  const value = data?.is_active && data?.affiliate_id ? (data.affiliate_id as string) : null;
+  _affiliateCache = { value, expiresAt: Date.now() + 60_000 };
+  return value;
 }
 
 // ── Mock data ──────────────────────────────────────────────────────────────────
@@ -348,10 +358,18 @@ function applyPostFetchFilters(flights: NormalizedFlight[], ctx: TripContext): N
 
 // ── Response normalizer ────────────────────────────────────────────────────────
 
+const CABIN_CLASS_LABEL: Record<CabinClass, string> = {
+  CABIN_CLASS_ECONOMY: 'economy',
+  CABIN_CLASS_PREMIUM_ECONOMY: 'premium_economy',
+  CABIN_CLASS_BUSINESS: 'business',
+  CABIN_CLASS_FIRST: 'first',
+};
+
 function normalizeResponse(
   data: Record<string, unknown>,
   ctx: TripContext,
   affiliateId: string | null,
+  cabinClass: CabinClass = 'CABIN_CLASS_ECONOMY',
 ): NormalizedFlight[] {
   const itineraries = (data.itineraries as unknown[]) ?? [];
   const legs = (data.legs as Record<string, unknown>) ?? {};
@@ -370,7 +388,8 @@ function normalizeResponse(
       const leg = legs[legIds?.[0]] as Record<string, unknown>;
       if (!leg) continue;
 
-      const firstSegment = segments[(leg.segmentIds as string[])?.[0]] as Record<string, unknown>;
+      const segmentIds = (leg.segmentIds as string[]) ?? [];
+      const firstSegment = segments[segmentIds[0]] as Record<string, unknown>;
       if (!firstSegment) continue;
 
       const carrier = carriers[firstSegment.marketingCarrierId as string] as Record<string, unknown>;
@@ -383,19 +402,19 @@ function normalizeResponse(
         .filter((n) => !isNaN(n) && n > 0);
       if (!prices.length) continue;
       const price_eur = Math.round(Math.min(...prices));
-      if (!price_eur) continue;
+      if (price_eur <= 0) continue;
 
-      const layovers = (leg.segmentIds as string[])
-        ?.slice(0, -1)
-        ?.map((sid) => {
+      const layovers = segmentIds
+        .slice(0, -1)
+        .map((sid) => {
           const seg = segments[sid] as Record<string, unknown>;
           return (places[seg?.destinationPlaceId as string] as Record<string, unknown>)?.iata as string;
         })
-        ?.filter(Boolean) ?? [];
+        .filter((iata): iata is string => Boolean(iata));
 
       const fromIata = (originPlace?.iata as string) ?? '';
       const toIata = (destPlace?.iata as string) ?? '';
-      const stopCount = (leg.stopCount as number) ?? 0;
+      const stopCount = (leg.stopCount as number) ?? Math.max(0, segmentIds.length - 1);
 
       result.push({
         provider: 'skyscanner',
@@ -412,7 +431,7 @@ function normalizeResponse(
         is_direct: stopCount === 0,
         layover_airports: layovers,
         price_eur,
-        cabin_class: 'economy',
+        cabin_class: CABIN_CLASS_LABEL[cabinClass],
         booking_url: buildAffiliateLink({
           fromIata, toIata, date, adults,
           cabinClass: 'CABIN_CLASS_ECONOMY',
@@ -439,7 +458,7 @@ async function fetchWithRetry(
   for (let i = 0; i < maxRetries; i++) {
     try {
       const res = await fetch(url, options);
-      if (res.status !== 503) return res;
+      if (![502, 503, 504].includes(res.status)) return res;
       await sleep(1000 * (i + 1));
     } catch (err) {
       if (i === maxRetries - 1) throw err;
@@ -528,7 +547,7 @@ async function searchFromAirport(
     const pollData = await pollSession(sessionToken, apiKey);
     if (!pollData) throw new Error(`[skyscanner] poll returned null for ${fromIata}→${toIata}`);
 
-    const result = normalizeResponse(pollData, ctx, affiliateId);
+    const result = normalizeResponse(pollData, ctx, affiliateId, query.cabinClass);
     if (result.length === 0) throw new Error(`[skyscanner] empty response for ${fromIata}→${toIata}`);
     return result;
   }).catch((err) => {
@@ -613,7 +632,9 @@ export async function resolveDestinationIata(
     if (/^[A-Z]{3}$/.test(iata)) return iata;
   } catch { /* fall through */ }
 
-  return destinationName.substring(0, 3).toUpperCase();
+  const fallback = destinationName.substring(0, 3).toUpperCase();
+  console.warn(`[skyscanner] IATA resolution failed for "${destinationName}", using fallback "${fallback}"`);
+  return fallback;
 }
 
 // ── NormalizedFlight → TransportOption (public) ───────────────────────────────

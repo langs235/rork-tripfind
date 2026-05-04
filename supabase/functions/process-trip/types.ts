@@ -108,7 +108,7 @@ export interface TripContext {
   maxTravelHours: number | null;
   avoidEarlyFlights: boolean;
   isMultiCity: boolean;
-  destinations: Array<{ city: string; nights: number }> | null;
+  destinations: Array<{ city: string; iata?: string; nights: number }> | null;
   // From user_profiles
   mobility: 'walker' | 'standard' | 'limited';
   overnightOk: boolean;

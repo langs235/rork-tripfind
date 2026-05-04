@@ -45,6 +45,7 @@ export interface MediaInput {
 export interface Destination {
   city: string;
   country?: string;
+  iata?: string;
   nights: number;
   arrival_date?: string;
 }
