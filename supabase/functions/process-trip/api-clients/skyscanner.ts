@@ -221,7 +221,7 @@ async function getAirportCandidates(
         const distance_km = haversineKm(userLat, userLng, a.lat, a.lng);
         return { ...a, distance_km, estimated_travel_hours: distance_km / 80 };
       })
-      .filter((a) => a.estimated_travel_hours <= maxHours || a.distance_km <= maxKm)
+      .filter((a) => a.estimated_travel_hours <= maxHours && a.distance_km <= maxKm)
       .sort((a, b) => a.distance_km - b.distance_km)
       .slice(0, maxCandidates);
   });
@@ -282,7 +282,7 @@ function getMockFlights(
 ): NormalizedFlight[] {
   const adults = getAdultsCount(ctx);
   const date = ctx.startDate ?? new Date().toISOString().slice(0, 10);
-  const link = () => buildAffiliateLink({
+  const bookingUrl = buildAffiliateLink({
     fromIata, toIata, date, adults, cabinClass: 'CABIN_CLASS_ECONOMY',
     affiliateId, returnDate: ctx.endDate ?? undefined,
   });
@@ -299,7 +299,7 @@ function getMockFlights(
       departure_time: '09:30', arrival_time: '12:15',
       departure_datetime: `${date}T09:30:00+00:00`, arrival_datetime: `${date}T12:15:00+00:00`,
       duration_minutes: 165, stops_count: 0, is_direct: true, layover_airports: [],
-      price_eur: basePrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
+      price_eur: basePrice, cabin_class: 'economy', booking_url: bookingUrl, is_estimated: true,
     },
     {
       provider: 'skyscanner', flight_number: 'SK202', operator: 'Mock Airlines',
@@ -307,7 +307,7 @@ function getMockFlights(
       departure_time: '14:00', arrival_time: '18:30',
       departure_datetime: `${date}T14:00:00+00:00`, arrival_datetime: `${date}T18:30:00+00:00`,
       duration_minutes: 270, stops_count: 1, is_direct: false, layover_airports: ['VIE'],
-      price_eur: midPrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
+      price_eur: midPrice, cabin_class: 'economy', booking_url: bookingUrl, is_estimated: true,
     },
     {
       provider: 'skyscanner', flight_number: 'SK303', operator: 'Mock Airlines',
@@ -315,21 +315,21 @@ function getMockFlights(
       departure_time: '06:15', arrival_time: '09:00',
       departure_datetime: `${date}T06:15:00+00:00`, arrival_datetime: `${date}T09:00:00+00:00`,
       duration_minutes: 165, stops_count: 0, is_direct: true, layover_airports: [],
-      price_eur: premiumPrice, cabin_class: 'economy', booking_url: link(), is_estimated: true,
+      price_eur: premiumPrice, cabin_class: 'economy', booking_url: bookingUrl, is_estimated: true,
     },
   ];
 }
 
 // ── Cache key ──────────────────────────────────────────────────────────────────
 
-function buildFlightCacheKey(fromIata: string, toIata: string, ctx: TripContext): string {
+function buildFlightCacheKey(fromIata: string, toIata: string, ctx: TripContext, affiliateId: string | null): string {
   return cacheKey({
     provider: 'flights',
     from: fromIata,
     to: toIata,
     date: ctx.startDate ?? '',
     adults: String(getAdultsCount(ctx)),
-    pref: ctx.flightPreference ?? 'any',
+    affiliate: affiliateId ?? 'none',
   });
 }
 
@@ -338,8 +338,9 @@ function buildFlightCacheKey(fromIata: string, toIata: string, ctx: TripContext)
 function applyPostFetchFilters(flights: NormalizedFlight[], ctx: TripContext): NormalizedFlight[] {
   return flights.filter((f) => {
     if (ctx.flightPreference === 'direct_only' && !f.is_direct) return false;
-    if (ctx.avoidEarlyFlights && parseInt(f.departure_time.slice(0, 2)) < 7) return false;
+    if (ctx.avoidEarlyFlights && parseInt(f.departure_time.slice(0, 2), 10) < 7) return false;
     if (ctx.budgetEur > 0 && f.price_eur > ctx.budgetEur * 0.50) return false;
+    if (ctx.maxTravelHours && f.duration_minutes > ctx.maxTravelHours * 60) return false;
     if (ctx.mobility === 'limited' && f.stops_count > 1) return false;
     return true;
   });
@@ -377,9 +378,11 @@ function normalizeResponse(
       const destPlace = places[leg.destinationPlaceId as string] as Record<string, unknown>;
 
       const pricingOptions = it.pricingOptions as Array<Record<string, unknown>>;
-      const bestPrice = (pricingOptions?.[0]?.price as Record<string, string>)?.amount;
-      if (!bestPrice) continue;
-      const price_eur = Math.round(parseFloat(bestPrice));
+      const prices = (pricingOptions ?? [])
+        .map((o) => parseFloat((o.price as Record<string, string>)?.amount ?? ''))
+        .filter((n) => !isNaN(n) && n > 0);
+      if (!prices.length) continue;
+      const price_eur = Math.round(Math.min(...prices));
       if (!price_eur) continue;
 
       const layovers = (leg.segmentIds as string[])
@@ -452,8 +455,9 @@ async function pollSession(
   maxAttempts = 10,
   intervalMs = 1000,
 ): Promise<Record<string, unknown> | null> {
+  let attempts = 0;
   let rateLimitRetries = 0;
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+  while (attempts < maxAttempts) {
     const res = await fetchWithRetry(
       `https://partners.api.skyscanner.net/apiservices/v3/flights/live/search/poll/${sessionToken}`,
       { method: 'POST', headers: { 'x-api-key': apiKey } },
@@ -466,15 +470,16 @@ async function pollSession(
         }
         rateLimitRetries++;
         await sleep(intervalMs * 3);
-        attempt--;
         continue;
       }
+      console.warn('[skyscanner] poll failed with status:', res.status);
       return null;
     }
+    attempts++;
     const data = await res.json() as Record<string, unknown>;
     if (data.status === 'RESULT_STATUS_COMPLETE') return data;
     if (data.status === 'RESULT_STATUS_INCOMPLETE') {
-      if (attempt < maxAttempts - 1) await sleep(intervalMs);
+      if (attempts < maxAttempts) await sleep(intervalMs);
       continue;
     }
     return data;
@@ -490,11 +495,11 @@ async function searchFromAirport(
   toIata: string,
   ctx: TripContext,
   affiliateId: string | null,
+  apiKey: string | undefined,
 ): Promise<NormalizedFlight[]> {
-  const apiKey = Deno.env.get('SKYSCANNER_API_KEY');
   if (!apiKey) return applyPostFetchFilters(getMockFlights(fromIata, toIata, ctx, affiliateId), ctx);
 
-  const key = buildFlightCacheKey(fromIata, toIata, ctx);
+  const key = buildFlightCacheKey(fromIata, toIata, ctx, affiliateId);
   // Cache raw (unfiltered) results — filters depend on per-user ctx fields.
   // Mock fallbacks are returned via .catch() so they are NEVER written to cache;
   // a failed API call will retry the real API on the next request.
@@ -561,7 +566,7 @@ export async function searchFlightsAllAirports(
   const searchOrigins = apiKey ? origins : origins.slice(0, 1);
 
   const settled = await Promise.allSettled(
-    searchOrigins.map((iata) => searchFromAirport(iata, destinationIata, ctx, affiliateId)),
+    searchOrigins.map((iata) => searchFromAirport(iata, destinationIata, ctx, affiliateId, apiKey)),
   );
 
   return settled

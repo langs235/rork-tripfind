@@ -25,7 +25,7 @@ export async function cachedFetch<T>(
     .select('response, expires_at')
     .eq('cache_key', key)
     .gt('expires_at', new Date().toISOString())
-    .single();
+    .maybeSingle();
 
   if (hit) {
     console.log(`[cache] HIT  provider=${provider} key=${key}`);
