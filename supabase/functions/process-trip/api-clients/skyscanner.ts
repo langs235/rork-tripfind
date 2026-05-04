@@ -49,8 +49,8 @@ export interface NormalizedFlight {
   to_iata: string;
   departure_time: string;      // "HH:MM"
   arrival_time: string;        // "HH:MM"
-  departure_datetime: string;  // ISO
-  arrival_datetime: string;    // ISO
+  departure_datetime: string | null;  // ISO; null when no trip date set (Reality Check trips)
+  arrival_datetime: string | null;    // ISO; null when no trip date set (Reality Check trips)
   duration_minutes: number;
   stops_count: number;
   is_direct: boolean;
@@ -284,6 +284,13 @@ export async function getSkyscannerAffiliateId(): Promise<string | null> {
 
 // ── Mock data ──────────────────────────────────────────────────────────────────
 
+const MOCK_CARRIERS: Record<string, string> = {
+  AT: 'Austrian Airlines', GB: 'British Airways', DE: 'Lufthansa',
+  FR: 'Air France',        IT: 'ITA Airways',     ES: 'Iberia',
+  NL: 'KLM',              HR: 'Croatia Airlines', GR: 'Aegean Airlines',
+  NO: 'Norwegian',         PT: 'TAP Air Portugal', CH: 'Swiss',
+};
+
 function getMockFlights(
   fromIata: string,
   toIata: string,
@@ -291,12 +298,15 @@ function getMockFlights(
   affiliateId: string | null,
 ): NormalizedFlight[] {
   const adults = getAdultsCount(ctx);
-  const date = ctx.startDate ?? new Date().toISOString().slice(0, 10);
+  // Use null when no start date — avoids storing today's date permanently in trip_bundles
+  // for Reality Check trips that have no fixed departure date.
+  const date = ctx.startDate ?? null;
   const bookingUrl = buildAffiliateLink({
-    fromIata, toIata, date, adults, cabinClass: 'CABIN_CLASS_ECONOMY',
+    fromIata, toIata, date: date ?? '', adults, cabinClass: 'CABIN_CLASS_ECONOMY',
     affiliateId, returnDate: ctx.endDate ?? undefined,
   });
 
+  const operator = MOCK_CARRIERS[ctx.destinationCountry ?? ''] ?? 'EasyJet';
   const flightBudget = ctx.budgetEur * 0.45;
   const basePrice    = Math.max(Math.round(flightBudget * 0.7), 50);
   const midPrice     = Math.max(Math.round(flightBudget * 0.9), 50);
@@ -304,26 +314,29 @@ function getMockFlights(
 
   return [
     {
-      provider: 'skyscanner', flight_number: 'SK101', operator: 'Mock Airlines',
+      provider: 'skyscanner', flight_number: 'SK101', operator,
       from_iata: fromIata, to_iata: toIata,
       departure_time: '09:30', arrival_time: '12:15',
-      departure_datetime: `${date}T09:30:00+00:00`, arrival_datetime: `${date}T12:15:00+00:00`,
+      departure_datetime: date ? `${date}T09:30:00+00:00` : null,
+      arrival_datetime:   date ? `${date}T12:15:00+00:00` : null,
       duration_minutes: 165, stops_count: 0, is_direct: true, layover_airports: [],
       price_eur: basePrice, cabin_class: 'economy', booking_url: bookingUrl, is_estimated: true,
     },
     {
-      provider: 'skyscanner', flight_number: 'SK202', operator: 'Mock Airlines',
+      provider: 'skyscanner', flight_number: 'SK202', operator,
       from_iata: fromIata, to_iata: toIata,
       departure_time: '14:00', arrival_time: '18:30',
-      departure_datetime: `${date}T14:00:00+00:00`, arrival_datetime: `${date}T18:30:00+00:00`,
+      departure_datetime: date ? `${date}T14:00:00+00:00` : null,
+      arrival_datetime:   date ? `${date}T18:30:00+00:00` : null,
       duration_minutes: 270, stops_count: 1, is_direct: false, layover_airports: ['VIE'],
       price_eur: midPrice, cabin_class: 'economy', booking_url: bookingUrl, is_estimated: true,
     },
     {
-      provider: 'skyscanner', flight_number: 'SK303', operator: 'Mock Airlines',
+      provider: 'skyscanner', flight_number: 'SK303', operator,
       from_iata: fromIata, to_iata: toIata,
       departure_time: '06:15', arrival_time: '09:00',
-      departure_datetime: `${date}T06:15:00+00:00`, arrival_datetime: `${date}T09:00:00+00:00`,
+      departure_datetime: date ? `${date}T06:15:00+00:00` : null,
+      arrival_datetime:   date ? `${date}T09:00:00+00:00` : null,
       duration_minutes: 165, stops_count: 0, is_direct: true, layover_airports: [],
       price_eur: premiumPrice, cabin_class: 'economy', booking_url: bookingUrl, is_estimated: true,
     },
@@ -584,13 +597,11 @@ export async function searchFlightsAllAirports(
   const apiKey = Deno.env.get('SKYSCANNER_API_KEY');
   const searchOrigins = apiKey ? origins : origins.slice(0, 1);
 
-  const settled = await Promise.allSettled(
+  const results = await Promise.all(
     searchOrigins.map((iata) => searchFromAirport(iata, destinationIata, ctx, affiliateId, apiKey)),
   );
 
-  return settled
-    .filter((r): r is PromiseFulfilledResult<NormalizedFlight[]> => r.status === 'fulfilled')
-    .flatMap((r) => r.value);
+  return results.flatMap((r) => r);
 }
 
 // ── Destination IATA resolver (public) ────────────────────────────────────────
@@ -654,8 +665,8 @@ export function normalizedFlightToTransport(f: NormalizedFlight): TransportOptio
     operator: f.operator,
     from_iata: f.from_iata,
     to_iata: f.to_iata,
-    departure_datetime: f.departure_datetime,
-    arrival_datetime: f.arrival_datetime,
+    departure_datetime: f.departure_datetime ?? undefined,
+    arrival_datetime: f.arrival_datetime ?? undefined,
     stops_count: f.stops_count,
     layover_airports: f.layover_airports,
     is_estimated: f.is_estimated,

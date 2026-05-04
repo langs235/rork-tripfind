@@ -36,14 +36,17 @@ export async function cachedFetch<T>(
   console.log(`[cache] MISS provider=${provider} key=${key}`);
   const result = await fetchFn();
 
-  // 3. Upsert result (fire-and-forget; don't block on cache write failures)
+  // 3. Await the upsert so Edge Function shutdown doesn't discard the write.
+  //    Errors are swallowed — a failed cache write degrades to a cache miss, not a crash.
   const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString();
-  supabase
-    .from('api_cache')
-    .upsert({ cache_key: key, provider, response: result as object, expires_at: expiresAt })
-    .then(({ error }) => {
-      if (error) console.warn('[cache] write failed:', error.message);
-    });
+  try {
+    const { error } = await supabase
+      .from('api_cache')
+      .upsert({ cache_key: key, provider, response: result as object, expires_at: expiresAt });
+    if (error) console.warn('[cache] write failed:', error.message);
+  } catch (err) {
+    console.warn('[cache] write failed:', err);
+  }
 
   return result;
 }
