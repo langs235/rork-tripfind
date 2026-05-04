@@ -287,7 +287,7 @@ function getMockFlights(
     affiliateId, returnDate: ctx.endDate ?? undefined,
   });
 
-  const flightBudget = ctx.budgetEur * 0.55;
+  const flightBudget = ctx.budgetEur * 0.45;
   const basePrice    = Math.max(Math.round(flightBudget * 0.7), 50);
   const midPrice     = Math.max(Math.round(flightBudget * 0.9), 50);
   const premiumPrice = Math.max(Math.round(flightBudget * 1.1), 50);
@@ -339,7 +339,7 @@ function applyPostFetchFilters(flights: NormalizedFlight[], ctx: TripContext): N
   return flights.filter((f) => {
     if (ctx.flightPreference === 'direct_only' && !f.is_direct) return false;
     if (ctx.avoidEarlyFlights && parseInt(f.departure_time.slice(0, 2)) < 7) return false;
-    if (ctx.budgetEur && f.price_eur > ctx.budgetEur * 0.50) return false;
+    if (ctx.budgetEur > 0 && f.price_eur > ctx.budgetEur * 0.50) return false;
     if (ctx.mobility === 'limited' && f.stops_count > 1) return false;
     return true;
   });
@@ -452,6 +452,7 @@ async function pollSession(
   maxAttempts = 10,
   intervalMs = 1000,
 ): Promise<Record<string, unknown> | null> {
+  let rateLimitRetries = 0;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const res = await fetchWithRetry(
       `https://partners.api.skyscanner.net/apiservices/v3/flights/live/search/poll/${sessionToken}`,
@@ -459,8 +460,13 @@ async function pollSession(
     );
     if (!res.ok) {
       if (res.status === 429) {
+        if (rateLimitRetries >= 3) {
+          console.warn('[skyscanner] rate limit retries exceeded, aborting poll');
+          return null;
+        }
+        rateLimitRetries++;
         await sleep(intervalMs * 3);
-        attempt--; // don't count rate-limited attempts against the cap
+        attempt--;
         continue;
       }
       return null;
@@ -551,8 +557,11 @@ export async function searchFlightsAllAirports(
     return [];
   }
 
+  const apiKey = Deno.env.get('SKYSCANNER_API_KEY');
+  const searchOrigins = apiKey ? origins : origins.slice(0, 1);
+
   const settled = await Promise.allSettled(
-    origins.map((iata) => searchFromAirport(iata, destinationIata, ctx, affiliateId)),
+    searchOrigins.map((iata) => searchFromAirport(iata, destinationIata, ctx, affiliateId)),
   );
 
   return settled
