@@ -7,6 +7,8 @@ import {
   ScrollView,
   ActivityIndicator,
   RefreshControl,
+  Alert,
+  Share,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -14,26 +16,38 @@ import { Ionicons } from '@expo/vector-icons';
 import { useColors, SPACING, RADIUS } from '@/constants/design';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
-import TripCard, { type DreamEntry } from '@/components/TripCard';
+import TripCard, {
+  type TripEntry,
+  type TripCategory,
+  toCategoryFromScore,
+} from '@/components/TripCard';
 
 type Category = 'dreams' | 'ideas' | 'almost' | 'doable';
 
-const CATEGORIES: { id: Category; label: string; lockedSub: string }[] = [
-  { id: 'dreams', label: 'Dreams', lockedSub: '' },
+const CATEGORIES: { id: Category; label: string; emptyTitle: string; emptySub: string }[] = [
+  {
+    id: 'dreams',
+    label: 'Dreams',
+    emptyTitle: 'No dreams yet',
+    emptySub: 'Save trips from Inspire or upload a photo to start.',
+  },
   {
     id: 'ideas',
     label: 'Ideas',
-    lockedSub: "Trips you've checked that need more time or budget will appear here.",
+    emptyTitle: 'No Ideas yet',
+    emptySub: 'Checked trips with Reality Score under 50 will appear here.',
   },
   {
     id: 'almost',
     label: 'Almost',
-    lockedSub: 'Checked trips that are close — possible soon if timing works.',
+    emptyTitle: 'Nothing Almost yet',
+    emptySub: 'Checked trips scoring 50–74 — close but not quite — will appear here.',
   },
   {
     id: 'doable',
     label: 'Doable',
-    lockedSub: 'Trips with Reality Score 75+ that you could do right now.',
+    emptyTitle: 'No Doable trips yet',
+    emptySub: 'Trips with Reality Score 75+ that you could book right now.',
   },
 ];
 
@@ -43,55 +57,148 @@ export default function TripsScreen() {
   const { user, isLoading: authLoading } = useAuth();
 
   const [activeCategory, setActiveCategory] = useState<Category>('dreams');
-  const [dreams, setDreams] = useState<DreamEntry[]>([]);
+  const [dreams, setDreams] = useState<TripEntry[]>([]);
+  const [checkedTrips, setCheckedTrips] = useState<TripEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchDreams = useCallback(async () => {
+  // Counts for badges
+  const counts: Record<Category, number> = {
+    dreams: dreams.length,
+    ideas: checkedTrips.filter(t => t.category === 'idea').length,
+    almost: checkedTrips.filter(t => t.category === 'almost').length,
+    doable: checkedTrips.filter(t => t.category === 'doable').length,
+  };
+
+  const fetchAll = useCallback(async () => {
     if (!user?.id) return;
 
-    const { data, error } = await supabase
+    // Dreams: from clusters table
+    const { data: clusterData, error: clusterErr } = await supabase
       .from('clusters')
       .select('id, destination_name, destination_country, destination_emoji')
       .eq('user_id', user.id)
       .order('updated_at', { ascending: false });
 
-    if (error) {
-      console.error('Dreams fetch error:', error);
-      return;
+    if (!clusterErr && clusterData) {
+      setDreams(
+        clusterData.map(c => ({
+          id: c.id,
+          destination_name: c.destination_name,
+          destination_country: c.destination_country,
+          destination_emoji: c.destination_emoji,
+          category: 'dream' as TripCategory,
+        })),
+      );
     }
 
-    console.log('Dreams fetched:', data?.length, 'items');
-    setDreams(data || []);
+    // Checked trips: from trip_requests + best bundle score
+    const { data: reqData, error: reqErr } = await supabase
+      .from('trip_requests')
+      .select(`
+        id,
+        destination_name,
+        destination_country,
+        trip_bundles (
+          bundle_type,
+          score_breakdown,
+          total_price_eur,
+          per_person_eur
+        )
+      `)
+      .eq('user_id', user.id)
+      .eq('status', 'completed')
+      .order('created_at', { ascending: false });
+
+    if (!reqErr && reqData) {
+      const entries: TripEntry[] = reqData.map(req => {
+        const bundles = (req.trip_bundles ?? []) as Array<{
+          bundle_type: string;
+          score_breakdown: Record<string, number> | null;
+          total_price_eur: number | null;
+          per_person_eur: number | null;
+        }>;
+
+        // Prefer best-fit bundle for score
+        const bestFit = bundles.find(b => b.bundle_type === 'best-fit') ?? bundles[0];
+        const rawScore: number = bestFit?.score_breakdown?.composite ?? 0;
+        // Scores may be 0-1 or 0-100; normalise to 0-100
+        const score = rawScore <= 1 ? Math.round(rawScore * 100) : Math.round(rawScore);
+        const category = toCategoryFromScore(score);
+
+        const prices = bundles
+          .map(b => b.per_person_eur)
+          .filter((p): p is number => p !== null && p > 0);
+
+        return {
+          id: req.id,
+          destination_name: req.destination_name,
+          destination_country: req.destination_country,
+          destination_emoji: null,
+          category,
+          reality_score: score,
+          estimated_min_price: prices.length ? Math.min(...prices) : undefined,
+          estimated_max_price: prices.length ? Math.max(...prices) : undefined,
+          trip_request_id: req.id,
+        };
+      });
+      setCheckedTrips(entries);
+    }
   }, [user?.id]);
 
-  // Fires on mount and whenever auth resolves (user?.id changes)
   useEffect(() => {
     if (authLoading) return;
     setLoading(true);
-    fetchDreams().finally(() => setLoading(false));
-  }, [fetchDreams, authLoading]);
+    fetchAll().finally(() => setLoading(false));
+  }, [fetchAll, authLoading]);
 
-  // Re-fetches silently each time the Trips tab gains focus
   useFocusEffect(
     useCallback(() => {
       if (authLoading || !user?.id) return;
-      void fetchDreams();
-    }, [fetchDreams, authLoading, user?.id]),
+      void fetchAll();
+    }, [fetchAll, authLoading, user?.id]),
   );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await fetchDreams();
+    await fetchAll();
     setRefreshing(false);
-  }, [fetchDreams]);
+  }, [fetchAll]);
 
   const goFind = useCallback(() => router.push('/(tabs)/find'), [router]);
 
-  const dreamsCount = dreams.length;
+  const handleShare = useCallback(async (item: TripEntry) => {
+    try {
+      await Share.share({
+        message: `Check out ${item.destination_name}, ${item.destination_country} on TripFind! Reality Score: ${item.reality_score ?? 'unknown'}.`,
+      });
+    } catch {
+      // User dismissed
+    }
+  }, []);
+
+  const handleOpen = useCallback((item: TripEntry) => {
+    if (item.trip_request_id) {
+      router.push({
+        pathname: '/(tabs)/(trips)/trip-results',
+        params: { tripRequestId: item.trip_request_id },
+      });
+    }
+  }, [router]);
+
+  const displayedItems: TripEntry[] =
+    activeCategory === 'dreams'
+      ? dreams
+      : checkedTrips.filter(t => {
+          if (activeCategory === 'ideas') return t.category === 'idea';
+          if (activeCategory === 'almost') return t.category === 'almost';
+          if (activeCategory === 'doable') return t.category === 'doable';
+          return false;
+        });
+
   const activeCat = CATEGORIES.find(c => c.id === activeCategory)!;
 
-  const renderDreams = () => {
+  const renderContent = () => {
     if (authLoading || loading) {
       return (
         <View style={styles.centerWrap}>
@@ -116,22 +223,26 @@ export default function TripsScreen() {
       );
     }
 
-    if (dreamsCount === 0) {
+    if (displayedItems.length === 0) {
       return (
         <View style={styles.emptyWrap}>
           <View style={[styles.emptyIconWrap, { backgroundColor: colors.accent + '1A' }]}>
             <Ionicons name="compass-outline" size={32} color={colors.accent} />
           </View>
-          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No saved trips yet</Text>
+          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+            {activeCat.emptyTitle}
+          </Text>
           <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-            Save a trip to see it here
+            {activeCat.emptySub}
           </Text>
           <TouchableOpacity
             style={[styles.emptyBtn, { backgroundColor: colors.accent }]}
             onPress={goFind}
             activeOpacity={0.8}
           >
-            <Text style={[styles.emptyBtnText, { color: colors.textPrimary }]}>Find a trip</Text>
+            <Text style={styles.emptyBtnText}>
+              {activeCategory === 'dreams' ? 'Find a trip' : 'Check a trip'}
+            </Text>
           </TouchableOpacity>
         </View>
       );
@@ -143,43 +254,26 @@ export default function TripsScreen() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={colors.accent}
-          />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />
         }
       >
-        {dreams.map(item => (
-          <TripCard key={item.id} item={item} onCheck={goFind} />
+        {displayedItems.map(item => (
+          <TripCard
+            key={item.id}
+            item={item}
+            onCheck={goFind}
+            onPlan={() => handleOpen(item)}
+            onGo={() => handleOpen(item)}
+            onShare={() => handleShare(item)}
+          />
         ))}
       </ScrollView>
     );
   };
 
-  const renderLocked = (sub: string) => (
-    <View style={styles.emptyWrap}>
-      <View style={[styles.emptyIconWrap, { backgroundColor: colors.surfaceRaised }]}>
-        <Ionicons name="lock-closed" size={32} color={colors.textMuted} />
-      </View>
-      <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
-        Check a trip to see it here
-      </Text>
-      <Text style={[styles.emptySub, { color: colors.textSecondary }]}>{sub}</Text>
-      <TouchableOpacity
-        style={[styles.emptyBtn, { backgroundColor: colors.accent }]}
-        onPress={goFind}
-        activeOpacity={0.8}
-      >
-        <Text style={[styles.emptyBtnText, { color: colors.textPrimary }]}>Check a trip</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.safe} edges={['top']}>
-        {/* Header */}
         <View style={styles.header}>
           <Text style={[styles.title, { color: colors.textPrimary }]}>Trips</Text>
         </View>
@@ -193,7 +287,7 @@ export default function TripsScreen() {
         >
           {CATEGORIES.map(cat => {
             const isActive = cat.id === activeCategory;
-            const showBadge = cat.id === 'dreams' && dreamsCount > 0 && !loading && !authLoading;
+            const count = counts[cat.id];
             return (
               <TouchableOpacity
                 key={cat.id}
@@ -210,25 +304,23 @@ export default function TripsScreen() {
                 <Text
                   style={[
                     styles.chipText,
-                    { color: isActive ? colors.textPrimary : colors.textSecondary },
+                    { color: isActive ? '#fff' : colors.textSecondary },
                   ]}
                 >
                   {cat.label}
                 </Text>
-                {showBadge && (
+                {count > 0 && (
                   <View
                     style={[
                       styles.badge,
                       {
                         backgroundColor: isActive
-                          ? colors.textPrimary + '44'
+                          ? 'rgba(255,255,255,0.3)'
                           : colors.accent,
                       },
                     ]}
                   >
-                    <Text style={[styles.badgeText, { color: colors.textPrimary }]}>
-                      {dreamsCount}
-                    </Text>
+                    <Text style={styles.badgeText}>{count}</Text>
                   </View>
                 )}
               </TouchableOpacity>
@@ -236,8 +328,7 @@ export default function TripsScreen() {
           })}
         </ScrollView>
 
-        {/* Content */}
-        {activeCategory === 'dreams' ? renderDreams() : renderLocked(activeCat.lockedSub)}
+        {renderContent()}
       </SafeAreaView>
     </View>
   );
@@ -276,18 +367,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
-  badgeText: { fontSize: 11, fontWeight: '700' },
+  badgeText: { fontSize: 11, fontWeight: '700', color: '#fff' },
   listScroll: { flex: 1 },
-  centerWrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   listContent: {
     paddingHorizontal: SPACING.xxl,
     paddingBottom: SPACING.huge,
     gap: SPACING.md,
   },
+  centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   emptyWrap: {
     flex: 1,
     alignItems: 'center',
@@ -312,5 +399,5 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     borderRadius: RADIUS.full,
   },
-  emptyBtnText: { fontSize: 15, fontWeight: '600' },
+  emptyBtnText: { fontSize: 15, fontWeight: '600', color: '#fff' },
 });

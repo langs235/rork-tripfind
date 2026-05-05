@@ -26,7 +26,7 @@ import { supabase } from '@/lib/supabase';
 import { getRecentConfirmedExamples } from '@/lib/imagelearning';
 import { useUsage } from '@/hooks/useUsage';
 import { useColors, SPACING, RADIUS } from '@/constants/design';
-import PaywallModal from '@/components/PaywallModal';
+import CreditPaywallModal from '@/components/CreditPaywallModal';
 
 const SUPABASE_URL = 'https://tbxbmdlndvemiswbhygk.supabase.co';
 const SUPABASE_ANON_KEY =
@@ -368,13 +368,10 @@ export default function FindScreen() {
         </KeyboardAvoidingView>
       </Modal>
 
-      <PaywallModal
+      <CreditPaywallModal
         visible={paywallVisible}
         onClose={() => setPaywallVisible(false)}
-        limitType="detection"
-        currentTier={usage.tier}
-        used={usage.detections_used}
-        limit={usage.detections_limit ?? 3}
+        checksLeft={usage.is_whitelisted ? 999 : Math.max(0, (usage.detections_limit ?? 3) - usage.detections_used)}
       />
     </View>
   );
