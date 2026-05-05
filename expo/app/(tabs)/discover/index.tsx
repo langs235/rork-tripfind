@@ -7,7 +7,6 @@ import {
   ScrollView,
   Alert,
   Platform,
-  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -16,7 +15,7 @@ import * as Haptics from 'expo-haptics';
 import { useColors, SPACING, RADIUS } from '@/constants/design';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
-import InspireCard, { CARD_WIDTH } from '@/components/InspireCard';
+import InspireCard from '@/components/InspireCard';
 import { INSPIRE_CONTENT, type InspireItem } from '@/data/inspireContent';
 
 const VIBES = ['All', 'Beach', 'City', 'Nature', 'Romantic', 'Food', 'Adventure', 'Budget'];
@@ -28,7 +27,7 @@ export default function InspireScreen() {
 
   const [selectedVibe, setSelectedVibe] = useState('All');
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const savingRef = React.useRef<string | null>(null);
 
   const filtered = selectedVibe === 'All'
     ? INSPIRE_CONTENT
@@ -38,32 +37,36 @@ export default function InspireScreen() {
 
   const handleCheck = useCallback((item: InspireItem) => {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    // Navigate to Find tab with the inspire item pre-selected
-    // The router navigates back to find with context; for now open find tab
-    router.push('/(tabs)/find');
-  }, [router]);
+    if (!user) {
+      router.push('/(tabs)/(trips)/auth-wall');
+      return;
+    }
+    router.push({
+      pathname: '/(tabs)/(trips)/location-confirm',
+      params: {
+        mediaId: '',
+        detectedPlace: `${item.destination_name}, ${item.country}`,
+        detectionStatus: 'confirmed',
+        alternatives: '[]',
+        reasoning: '',
+      },
+    });
+  }, [user, router]);
 
   const handleSave = useCallback(async (item: InspireItem) => {
-    if (savingId) return;
-    if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (savingRef.current) return;
+    if (savedIds.has(item.id)) return;
 
     if (!user) {
       Alert.alert('Sign in to save', 'Create an account to save trips to your Dreams.');
       return;
     }
 
-    setSavingId(item.id);
+    savingRef.current = item.id;
     try {
-      // Check if already saved
-      if (savedIds.has(item.id)) {
-        setSavingId(null);
-        return;
-      }
-
-      // Save as a cluster (Dream)
       const { error } = await supabase.from('clusters').insert({
         user_id: user.id,
-        destination_name: item.city,
+        destination_name: item.destination_name,
         destination_country: item.country,
         destination_emoji: null,
       });
@@ -71,13 +74,14 @@ export default function InspireScreen() {
       if (error) {
         console.warn('[Inspire] save error:', error.message);
       } else {
+        if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setSavedIds(prev => new Set([...prev, item.id]));
         Alert.alert('Saved to Dreams', `${item.destination_name} added to your Trips.`);
       }
     } finally {
-      setSavingId(null);
+      savingRef.current = null;
     }
-  }, [user, savedIds, savingId]);
+  }, [user, savedIds]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>

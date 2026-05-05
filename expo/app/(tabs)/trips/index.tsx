@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -61,6 +61,7 @@ export default function TripsScreen() {
   const [checkedTrips, setCheckedTrips] = useState<TripEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
   // Counts for badges
   const counts: Record<Category, number> = {
@@ -72,6 +73,7 @@ export default function TripsScreen() {
 
   const fetchAll = useCallback(async () => {
     if (!user?.id) return;
+    setFetchError(null);
 
     // Dreams: from clusters table
     const { data: clusterData, error: clusterErr } = await supabase
@@ -80,9 +82,13 @@ export default function TripsScreen() {
       .eq('user_id', user.id)
       .order('updated_at', { ascending: false });
 
-    if (!clusterErr && clusterData) {
+    if (clusterErr) {
+      console.warn('[Trips] clusters fetch error:', clusterErr.message);
+      setDreams([]);
+      setFetchError('Could not load your trips. Pull to refresh.');
+    } else {
       setDreams(
-        clusterData.map(c => ({
+        (clusterData ?? []).map(c => ({
           id: c.id,
           destination_name: c.destination_name,
           destination_country: c.destination_country,
@@ -102,7 +108,6 @@ export default function TripsScreen() {
         trip_bundles (
           bundle_type,
           score_breakdown,
-          total_price_eur,
           per_person_eur
         )
       `)
@@ -110,20 +115,31 @@ export default function TripsScreen() {
       .eq('status', 'completed')
       .order('created_at', { ascending: false });
 
-    if (!reqErr && reqData) {
-      const entries: TripEntry[] = reqData.map(req => {
+    if (reqErr) {
+      console.warn('[Trips] trip_requests fetch error:', reqErr.message);
+      setCheckedTrips([]);
+      setFetchError('Could not load your trips. Pull to refresh.');
+      return;
+    }
+
+    const entries: TripEntry[] = (reqData ?? [])
+      .map(req => {
         const bundles = (req.trip_bundles ?? []) as Array<{
           bundle_type: string;
           score_breakdown: Record<string, number> | null;
-          total_price_eur: number | null;
           per_person_eur: number | null;
         }>;
 
-        // Prefer best-fit bundle for score
+        // Skip trips with no bundle data — they have no meaningful score
+        if (bundles.length === 0) return null;
+
         const bestFit = bundles.find(b => b.bundle_type === 'best-fit') ?? bundles[0];
         const rawScore: number = bestFit?.score_breakdown?.composite ?? 0;
-        // Scores may be 0-1 or 0-100; normalise to 0-100
-        const score = rawScore <= 1 ? Math.round(rawScore * 100) : Math.round(rawScore);
+        // Detect scale: if any bundle score exceeds 1, the scale is 0-100
+        const isHundredScale = bundles.some(
+          b => (b.score_breakdown?.composite ?? 0) > 1,
+        );
+        const score = isHundredScale ? Math.round(rawScore) : Math.round(rawScore * 100);
         const category = toCategoryFromScore(score);
 
         const prices = bundles
@@ -141,21 +157,22 @@ export default function TripsScreen() {
           estimated_max_price: prices.length ? Math.max(...prices) : undefined,
           trip_request_id: req.id,
         };
-      });
-      setCheckedTrips(entries);
-    }
-  }, [user?.id]);
+      })
+      .filter((e): e is TripEntry => e !== null);
 
-  useEffect(() => {
-    if (authLoading) return;
-    setLoading(true);
-    fetchAll().finally(() => setLoading(false));
-  }, [fetchAll, authLoading]);
+    setCheckedTrips(entries);
+  }, [user?.id]);
 
   useFocusEffect(
     useCallback(() => {
-      if (authLoading || !user?.id) return;
-      void fetchAll();
+      if (authLoading) return;
+      if (!user?.id) {
+        setDreams([]);
+        setCheckedTrips([]);
+        return;
+      }
+      setLoading(true);
+      void fetchAll().finally(() => setLoading(false));
     }, [fetchAll, authLoading, user?.id]),
   );
 
@@ -203,6 +220,16 @@ export default function TripsScreen() {
       return (
         <View style={styles.centerWrap}>
           <ActivityIndicator color={colors.accent} />
+        </View>
+      );
+    }
+
+    if (fetchError) {
+      return (
+        <View style={styles.emptyWrap}>
+          <Ionicons name="cloud-offline-outline" size={32} color={colors.textMuted} />
+          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Something went wrong</Text>
+          <Text style={[styles.emptySub, { color: colors.textSecondary }]}>{fetchError}</Text>
         </View>
       );
     }

@@ -21,8 +21,8 @@ interface CreditPack {
 
 const PACKS: CreditPack[] = [
   { id: 'pack5', checks: 5, price: '€2.99', label: '5 checks', popular: false },
-  { id: 'pack15', checks: 15, price: '€6.99', label: '15 checks', popular: true },
-  { id: 'pack40', checks: 40, price: '€14.99', label: '40 checks', popular: false },
+  { id: 'pack15', checks: 15, price: '€6.99', label: '15 checks', popular: false },
+  { id: 'pack40', checks: 40, price: '€14.99', label: '40 checks', popular: true },
 ];
 
 interface Props {

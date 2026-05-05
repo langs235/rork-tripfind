@@ -10,11 +10,12 @@ import {
   Platform,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, Send, UserPlus, ThumbsUp, ThumbsDown, Minus, Zap } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useColors, SPACING, RADIUS, SHADOWS } from '@/constants/design';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface ChatMessage {
   id: string;
@@ -39,15 +40,17 @@ const CATEGORY_COLOR: Record<string, string> = {
   doable: '#00D4A0',
 };
 
-const SEED_MESSAGES: ChatMessage[] = [
-  {
-    id: 'm0',
-    type: 'system',
-    sender: 'system',
-    text: 'Group created. Share a checked trip to get started.',
-    timestamp: new Date().toISOString(),
-  },
-];
+function makeSeedMessages(): ChatMessage[] {
+  return [
+    {
+      id: 'm0',
+      type: 'system',
+      sender: 'system',
+      text: 'Group created. Share a checked trip to get started.',
+      timestamp: new Date().toISOString(),
+    },
+  ];
+}
 
 function TripVoteCard({
   message,
@@ -131,9 +134,12 @@ function TripVoteCard({
 export default function GroupChatScreen() {
   const colors = useColors();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const { id, name } = useLocalSearchParams<{ id: string; name: string }>();
+  const senderName = user?.email?.split('@')[0] ?? user?.id?.slice(0, 8) ?? 'Me';
 
-  const [messages, setMessages] = useState<ChatMessage[]>(SEED_MESSAGES);
+  const [messages, setMessages] = useState<ChatMessage[]>(makeSeedMessages);
   const [input, setInput] = useState('');
   const scrollRef = useRef<ScrollView>(null);
 
@@ -145,14 +151,14 @@ export default function GroupChatScreen() {
     const msg: ChatMessage = {
       id: `m_${Date.now()}`,
       type: 'text',
-      sender: 'You',
+      sender: senderName,
       text,
       timestamp: new Date().toISOString(),
     };
     setMessages(prev => [...prev, msg]);
     setInput('');
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
-  }, [input]);
+  }, [input, senderName]);
 
   const handleShareTrip = useCallback(() => {
     // Demo: add a mock trip card
@@ -161,7 +167,7 @@ export default function GroupChatScreen() {
     const tripMsg: ChatMessage = {
       id: `m_${Date.now()}`,
       type: 'trip_card',
-      sender: 'You',
+      sender: senderName,
       trip: {
         destination: 'Kotor',
         country: 'Montenegro',
@@ -175,7 +181,7 @@ export default function GroupChatScreen() {
     };
     setMessages(prev => [...prev, tripMsg]);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
-  }, []);
+  }, [senderName]);
 
   const handleVote = useCallback((msgId: string, vote: 'yes' | 'no' | 'maybe') => {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -229,7 +235,7 @@ export default function GroupChatScreen() {
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={0}
+          keyboardVerticalOffset={insets.top + 56}
         >
           <ScrollView
             ref={scrollRef}

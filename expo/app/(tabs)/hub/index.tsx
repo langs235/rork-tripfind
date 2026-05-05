@@ -11,6 +11,7 @@ import {
   Platform,
   KeyboardAvoidingView,
   RefreshControl,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -128,7 +129,7 @@ export default function HubScreen() {
     setCreating(true);
 
     const newGroup: Group = {
-      id: `g_${Date.now()}`,
+      id: `g_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       name,
       memberCount: 1,
       pendingVotes: 0,
@@ -136,16 +137,27 @@ export default function HubScreen() {
       createdAt: new Date().toISOString(),
     };
 
-    const updated = [newGroup, ...groups];
-    await saveGroups(user.id, updated);
-    setGroups(updated);
+    // Functional update avoids stale closure — updater runs synchronously so
+    // updatedGroups is ready for the persistence call below
+    let updatedGroups: Group[] = [];
+    setGroups(prev => {
+      updatedGroups = [newGroup, ...prev];
+      return updatedGroups;
+    });
+
+    try {
+      await saveGroups(user.id, updatedGroups);
+    } catch (err) {
+      console.warn('[Hub] Failed to persist group:', err);
+      Alert.alert('Save failed', 'Group created but could not be saved — it may disappear on restart.');
+    }
+
     setGroupName('');
     setShowCreate(false);
     setCreating(false);
 
-    // Navigate to group chat
     router.push({ pathname: '/(tabs)/hub/[id]', params: { id: newGroup.id, name: newGroup.name } });
-  }, [groupName, user?.id, groups, router]);
+  }, [groupName, user?.id, router]);
 
   const handleOpenGroup = useCallback((group: Group) => {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -223,7 +235,11 @@ export default function HubScreen() {
               </TouchableOpacity>
             </View>
 
-            {groups.length === 0 ? (
+            {loading ? (
+              <View style={styles.centerWrap}>
+                <ActivityIndicator color={colors.accent} />
+              </View>
+            ) : groups.length === 0 ? (
               /* Empty groups state */
               <View style={styles.noGroupsWrap}>
                 <View style={[styles.noGroupsIcon, { backgroundColor: colors.surfaceRaised }]}>
@@ -425,6 +441,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.full,
   },
   voteBadgeText: { fontSize: 11, fontWeight: '800', color: '#fff' },
+  centerWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: SPACING.xxxl },
   noGroupsWrap: {
     alignItems: 'center',
     paddingVertical: SPACING.xxxl,

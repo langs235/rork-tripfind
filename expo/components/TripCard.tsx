@@ -24,14 +24,6 @@ export interface TripEntry {
   trip_request_id?: string;
 }
 
-// Kept for backwards-compat with existing Dreams-only usage
-export interface DreamEntry {
-  id: string;
-  destination_name: string;
-  destination_country: string;
-  destination_emoji: string | null;
-}
-
 interface Props {
   item: TripEntry;
   onCheck?: () => void;
@@ -120,7 +112,7 @@ export default function TripCard({ item, onCheck, onPlan, onGo, onShare }: Props
           {showScore && (
             <View style={[styles.scoreBadge, { backgroundColor: cfg.color + '22' }]}>
               <Text style={[styles.scoreText, { color: cfg.color }]}>
-                {item.reality_score}
+                {item.reality_score}/100
               </Text>
             </View>
           )}
