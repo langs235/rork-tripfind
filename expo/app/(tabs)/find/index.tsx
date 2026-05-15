@@ -74,12 +74,22 @@ export default function FindScreen() {
       const manipulated = await ImageManipulator.manipulateAsync(
         uri, [], { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG }
       );
-      const base64 = await FileSystem.readAsStringAsync(manipulated.uri, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      const binaryString = atob(base64);
-      const bytes = new Uint8Array(binaryString.length);
-      for (let i = 0; i < binaryString.length; i++) bytes[i] = binaryString.charCodeAt(i);
+
+      let bytes: Uint8Array;
+      if (Platform.OS === 'web') {
+        // On web ImageManipulator returns a blob/data URL — fetch handles both.
+        // FileSystem.readAsStringAsync is not available on web.
+        const response = await fetch(manipulated.uri);
+        const arrayBuffer = await response.arrayBuffer();
+        bytes = new Uint8Array(arrayBuffer);
+      } else {
+        const base64 = await FileSystem.readAsStringAsync(manipulated.uri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const binaryString = atob(base64);
+        bytes = new Uint8Array(binaryString.length);
+        for (let i = 0; i < binaryString.length; i++) bytes[i] = binaryString.charCodeAt(i);
+      }
 
       const fileName = `${user!.id}/${Date.now()}.jpg`;
       const { error: uploadError } = await supabase.storage
