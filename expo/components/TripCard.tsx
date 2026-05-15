@@ -22,6 +22,7 @@ export interface TripEntry {
   estimated_max_price?: number;
   media_url?: string | null;
   trip_request_id?: string;
+  reality_check_id?: string;
 }
 
 interface Props {

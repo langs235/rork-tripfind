@@ -19,7 +19,6 @@ import { supabase } from '@/lib/supabase';
 import TripCard, {
   type TripEntry,
   type TripCategory,
-  toCategoryFromScore,
 } from '@/components/TripCard';
 
 type Category = 'dreams' | 'ideas' | 'almost' | 'doable';
@@ -98,67 +97,34 @@ export default function TripsScreen() {
       );
     }
 
-    // Checked trips: from trip_requests + best bundle score
-    const { data: reqData, error: reqErr } = await supabase
-      .from('trip_requests')
-      .select(`
-        id,
-        destination_name,
-        destination_country,
-        trip_bundles (
-          bundle_type,
-          score_breakdown,
-          per_person_eur
-        )
-      `)
+    // Checked trips: from reality_checks table
+    const { data: rcData, error: rcErr } = await supabase
+      .from('reality_checks')
+      .select(
+        'id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id',
+      )
       .eq('user_id', user.id)
-      .eq('status', 'completed')
       .order('created_at', { ascending: false });
 
-    if (reqErr) {
-      console.warn('[Trips] trip_requests fetch error:', reqErr.message);
+    if (rcErr) {
+      console.warn('[Trips] reality_checks fetch error:', rcErr.message);
       setCheckedTrips([]);
       setFetchError('Could not load your trips. Pull to refresh.');
       return;
     }
 
-    const entries: TripEntry[] = (reqData ?? [])
-      .map(req => {
-        const bundles = (req.trip_bundles ?? []) as Array<{
-          bundle_type: string;
-          score_breakdown: Record<string, number> | null;
-          per_person_eur: number | null;
-        }>;
-
-        // Skip trips with no bundle data — they have no meaningful score
-        if (bundles.length === 0) return null;
-
-        const bestFit = bundles.find(b => b.bundle_type === 'best-fit') ?? bundles[0];
-        const rawScore: number = bestFit?.score_breakdown?.composite ?? 0;
-        // Detect scale: if any bundle score exceeds 1, the scale is 0-100
-        const isHundredScale = bundles.some(
-          b => (b.score_breakdown?.composite ?? 0) > 1,
-        );
-        const score = isHundredScale ? Math.round(rawScore) : Math.round(rawScore * 100);
-        const category = toCategoryFromScore(score);
-
-        const prices = bundles
-          .map(b => b.per_person_eur)
-          .filter((p): p is number => p !== null && p > 0);
-
-        return {
-          id: req.id,
-          destination_name: req.destination_name,
-          destination_country: req.destination_country,
-          destination_emoji: null,
-          category,
-          reality_score: score,
-          estimated_min_price: prices.length ? Math.min(...prices) : undefined,
-          estimated_max_price: prices.length ? Math.max(...prices) : undefined,
-          trip_request_id: req.id,
-        };
-      })
-      .filter((e): e is TripEntry => e !== null);
+    const entries: TripEntry[] = (rcData ?? []).map(rc => ({
+      id: rc.id,
+      reality_check_id: rc.id,
+      destination_name: rc.destination_name,
+      destination_country: rc.destination_country,
+      destination_emoji: null,
+      category: rc.category as TripCategory,
+      reality_score: rc.reality_score,
+      estimated_min_price: rc.estimated_min_price ?? undefined,
+      estimated_max_price: rc.estimated_max_price ?? undefined,
+      trip_request_id: rc.trip_request_id ?? undefined,
+    }));
 
     setCheckedTrips(entries);
   }, [user?.id]);
@@ -199,6 +165,17 @@ export default function TripsScreen() {
       router.push({
         pathname: '/(tabs)/(trips)/trip-results',
         params: { tripRequestId: item.trip_request_id },
+      });
+    } else if (item.reality_check_id) {
+      router.push({
+        pathname: '/(tabs)/(trips)/trip-filters',
+        params: {
+          destinationName: item.destination_name,
+          destinationCountry: item.destination_country,
+          mediaId: '',
+          source: 'reality_check',
+          realityCheckId: item.reality_check_id,
+        },
       });
     }
   }, [router]);

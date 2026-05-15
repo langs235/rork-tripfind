@@ -122,12 +122,15 @@ export default function LocationConfirmScreen() {
     await new Promise<void>((resolve) => setTimeout(resolve, 700));
 
     router.push({
-      pathname: '/(tabs)/(trips)/trip-filters',
+      pathname: '/(tabs)/(trips)/reality-check',
       params: {
-        destinationName: chosen.city,
-        destinationCountry: chosen.country,
-        mediaId: mediaId ?? '',
-        source: 'image',
+        destination_name: chosen.label,
+        destination_city: chosen.city,
+        destination_country: chosen.country,
+        destination_lat: '',
+        destination_lng: '',
+        location_confidence: String(mediaRow?.confidence ?? ''),
+        media_input_id: mediaId ?? '',
       },
     });
   };

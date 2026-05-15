@@ -3,7 +3,8 @@ export type Tier = 'free' | 'basic' | 'premium';
 export interface TierLimits {
   detections_per_month: number;
   trips_per_month: number;
-  cluster_trips_per_month: number | null; // null = unlimited
+  reality_checks_per_month: number | null; // null = unlimited
+  cluster_trips_per_month: number | null;  // null = unlimited
   priority_processing: boolean;
 }
 
@@ -11,18 +12,21 @@ export const TIER_LIMITS: Record<Tier, TierLimits> = {
   free: {
     detections_per_month: 5,
     trips_per_month: 2,
+    reality_checks_per_month: 2,
     cluster_trips_per_month: 1,
     priority_processing: false,
   },
   basic: {
     detections_per_month: 30,
     trips_per_month: 15,
+    reality_checks_per_month: 20,
     cluster_trips_per_month: 5,
     priority_processing: true,
   },
   premium: {
     detections_per_month: 100,
     trips_per_month: 50,
+    reality_checks_per_month: null,
     cluster_trips_per_month: null,
     priority_processing: true,
   },

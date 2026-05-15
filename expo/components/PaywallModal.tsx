@@ -3,7 +3,7 @@ import { Modal, View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'rea
 import { Ionicons } from '@expo/vector-icons';
 import { useColors, SPACING, RADIUS } from '@/constants/design';
 
-export type PaywallLimitType = 'detection' | 'trip' | 'cluster_trip';
+export type PaywallLimitType = 'detection' | 'trip' | 'cluster_trip' | 'reality_check';
 
 interface Props {
   visible: boolean;
@@ -26,6 +26,10 @@ const LIMIT_MESSAGES: Record<PaywallLimitType, { title: string; subtitle: string
   cluster_trip: {
     title: "You've reached your cluster trip limit",
     subtitle: 'Upgrade to unlock more AI-built trips from your saves.',
+  },
+  reality_check: {
+    title: "You've used all your Reality Checks",
+    subtitle: 'Upgrade to check more trips this month.',
   },
 };
 
