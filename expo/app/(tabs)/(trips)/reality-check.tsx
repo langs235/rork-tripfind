@@ -1,20 +1,29 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ActivityIndicator, StyleSheet, Share } from 'react-native';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { View, Text, ActivityIndicator, StyleSheet, Share, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsage } from '@/hooks/useUsage';
 import { supabase } from '@/lib/supabase';
 import RealityCard, { type RealityCheckData } from '@/components/RealityCard';
 import PaywallModal from '@/components/PaywallModal';
-import { useColors, SPACING } from '@/constants/design';
+import { useColors, SPACING, RADIUS } from '@/constants/design';
 
 export default function RealityCheckScreen() {
   const colors = useColors();
   const router = useRouter();
   const { user } = useAuth();
-  const { usage, canGenerateTrip } = useUsage(user?.id);
+  const { usage, canRealityCheck, canGenerateTrip, refetch } = useUsage(user?.id);
 
-  const params = useLocalSearchParams<{
+  // C4: Destructure to stable primitive strings — avoids useCallback churn when params object ref changes
+  const {
+    destination_name: destName,
+    destination_city: destCity,
+    destination_country: destCountry,
+    destination_lat: destLat,
+    destination_lng: destLng,
+    location_confidence: confidence,
+    media_input_id: mediaId,
+  } = useLocalSearchParams<{
     destination_name: string;
     destination_city: string;
     destination_country: string;
@@ -30,8 +39,32 @@ export default function RealityCheckScreen() {
   const [rcPaywallVisible, setRcPaywallVisible] = useState(false);
   const [planPaywallVisible, setPlanPaywallVisible] = useState(false);
 
+  // H6: Ref lets runRealityCheck read latest canRealityCheck without being in its dep array
+  const canRealityCheckRef = useRef(canRealityCheck);
+  useEffect(() => { canRealityCheckRef.current = canRealityCheck; }, [canRealityCheck]);
+
+  // M6: In-flight guard prevents concurrent edge function calls
+  const inFlight = useRef(false);
+  // Ensures the edge function fires exactly once after usage finishes loading
+  const hasRun = useRef(false);
+
   const runRealityCheck = useCallback(async () => {
-    if (!user?.id) return;
+    // H1: Auth guard — redirect rather than silently no-op
+    if (!user?.id) {
+      router.replace('/(tabs)/(trips)/auth-wall' as any);
+      return;
+    }
+
+    // H6: Credit check before paying Claude cost
+    if (!canRealityCheckRef.current) {
+      setRcPaywallVisible(true);
+      setLoading(false);
+      return;
+    }
+
+    // M6: In-flight guard
+    if (inFlight.current) return;
+    inFlight.current = true;
     setLoading(true);
     setError(null);
 
@@ -40,16 +73,13 @@ export default function RealityCheckScreen() {
         'process-reality-check',
         {
           body: {
-            user_id: user.id,
-            destination_name: params.destination_name,
-            destination_city: params.destination_city || null,
-            destination_country: params.destination_country,
-            destination_lat: params.destination_lat ? parseFloat(params.destination_lat) : null,
-            destination_lng: params.destination_lng ? parseFloat(params.destination_lng) : null,
-            location_confidence: params.location_confidence
-              ? parseFloat(params.location_confidence)
-              : null,
-            media_input_id: params.media_input_id || null,
+            destination_name: destName,
+            destination_city: destCity || null,
+            destination_country: destCountry,
+            destination_lat: destLat ? parseFloat(destLat) : null,
+            destination_lng: destLng ? parseFloat(destLng) : null,
+            location_confidence: confidence ? parseFloat(confidence) : null,
+            media_input_id: mediaId || null,
             user_budget_eur: 1500,
             user_travel_group: 'couple',
             user_home_city: 'Central Europe',
@@ -65,17 +95,23 @@ export default function RealityCheckScreen() {
       }
 
       setRealityCheck(data.reality_check as RealityCheckData);
+      void refetch(); // M7: Sync local usage count after credit was consumed
     } catch (err) {
       console.error('[reality-check]', err);
       setError('Something went wrong. Please try again.');
     } finally {
       setLoading(false);
+      inFlight.current = false;
     }
-  }, [user?.id, params]);
+  }, [user?.id, destName, destCity, destCountry, destLat, destLng, confidence, mediaId, router, refetch]);
 
+  // Run exactly once after usage finishes loading
   useEffect(() => {
+    if (usage.loading) return;
+    if (hasRun.current) return;
+    hasRun.current = true;
     void runRealityCheck();
-  }, [runRealityCheck]);
+  }, [usage.loading, runRealityCheck]);
 
   const handlePlan = useCallback(() => {
     if (!canGenerateTrip) {
@@ -86,14 +122,14 @@ export default function RealityCheckScreen() {
     router.push({
       pathname: '/(tabs)/(trips)/trip-filters',
       params: {
-        destinationName: params.destination_name,
-        destinationCountry: params.destination_country,
-        mediaId: params.media_input_id ?? '',
+        destinationName: destName,
+        destinationCountry: destCountry,
+        mediaId: mediaId ?? '',
         source: 'reality_check',
         realityCheckId: realityCheck?.id ?? '',
       },
     });
-  }, [canGenerateTrip, router, params, realityCheck?.id]);
+  }, [canGenerateTrip, router, destName, destCountry, mediaId, realityCheck?.id]);
 
   const handleShare = useCallback(async () => {
     if (!realityCheck) return;
@@ -124,6 +160,18 @@ export default function RealityCheckScreen() {
     return (
       <View style={[styles.centered, { backgroundColor: colors.background }]}>
         <Text style={[styles.errorText, { color: colors.textPrimary }]}>{error}</Text>
+        {/* M5: Retry button on error */}
+        <TouchableOpacity
+          style={[styles.retryBtn, { backgroundColor: colors.accent }]}
+          onPress={() => {
+            inFlight.current = false;
+            hasRun.current = false;
+            void runRealityCheck();
+          }}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.retryBtnText}>Try again</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -137,6 +185,7 @@ export default function RealityCheckScreen() {
         onPlan={handlePlan}
         onShare={handleShare}
         onClose={() => router.back()}
+        planDisabled={usage.loading}
       />
 
       <PaywallModal
@@ -181,5 +230,12 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 15,
     textAlign: 'center',
+    marginBottom: SPACING.xl,
   },
+  retryBtn: {
+    paddingHorizontal: SPACING.xl,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.full,
+  },
+  retryBtnText: { fontSize: 15, fontWeight: '600', color: '#fff' },
 });

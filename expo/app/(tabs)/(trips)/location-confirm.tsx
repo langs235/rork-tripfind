@@ -124,7 +124,7 @@ export default function LocationConfirmScreen() {
     router.push({
       pathname: '/(tabs)/(trips)/reality-check',
       params: {
-        destination_name: chosen.label,
+        destination_name: chosen.city,
         destination_city: chosen.city,
         destination_country: chosen.country,
         destination_lat: '',

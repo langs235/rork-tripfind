@@ -33,9 +33,11 @@ const LIMIT_MESSAGES: Record<PaywallLimitType, { title: string; subtitle: string
   },
 };
 
+// TODO: wire handleUpgrade to RevenueCat purchase flow once SDK is integrated
 const BASIC_FEATURES = [
   '30 location detections per month',
   '15 trip generations per month',
+  '20 Reality Checks per month',
   '5 AI-built cluster trips per month',
   'Priority processing',
   'Full itinerary + booking links',
@@ -44,6 +46,7 @@ const BASIC_FEATURES = [
 const PREMIUM_FEATURES = [
   '100 location detections per month',
   '50 trip generations per month',
+  'Unlimited Reality Checks',
   'Unlimited AI-built cluster trips',
   'Instant processing',
   'Advanced personalization',

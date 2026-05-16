@@ -3,21 +3,46 @@ import Anthropic from 'https://esm.sh/@anthropic-ai/sdk'
 
 const sb = createClient(
   Deno.env.get('SUPABASE_URL')!,
-  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
 )
 
 const anthropic = new Anthropic({
   apiKey: Deno.env.get('ANTHROPIC_API_KEY')!,
 })
 
+// L1: Keep in sync with expo/lib/tierLimits.ts WHITELISTED_USER_IDS
 const WHITELISTED_USER_IDS = [
   'bed9f095-9e1c-4be2-b96a-29684a9795c9',
 ]
 
+// L1: Keep in sync with expo/lib/tierLimits.ts TIER_LIMITS.reality_checks_per_month
+const TIER_LIMITS: Record<string, number | null> = {
+  free: 2,
+  basic: 20,
+  premium: null,
+}
+
+// L5: CORS headers — required for web build
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+
 Deno.serve(async (req) => {
+  // L5: Handle OPTIONS preflight
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: CORS_HEADERS })
+  }
+
   try {
+    // C1: Extract user from JWT — never trust user_id from request body
+    const authHeader = req.headers.get('Authorization') ?? ''
+    const token = authHeader.replace('Bearer ', '')
+    const { data: { user }, error: authError } = await sb.auth.getUser(token)
+    if (authError || !user) return response({ error: 'Unauthorized' }, 401)
+    const user_id = user.id
+
     const {
-      user_id,
       destination_name,
       destination_city,
       destination_country,
@@ -30,22 +55,43 @@ Deno.serve(async (req) => {
       user_home_city,
     } = await req.json()
 
-    if (!user_id || !destination_name || !destination_country) {
+    if (!destination_name || !destination_country) {
       return response({ error: 'Missing required fields' }, 400)
     }
 
-    // Credit check — skipped for whitelisted users
-    if (!WHITELISTED_USER_IDS.includes(user_id)) {
-      const creditCheck = await checkAndIncrementUsage(
-        user_id,
-        'reality_checks_used',
-        'reality_checks_per_month',
-      )
-      if (!creditCheck.allowed) {
-        return response({ error: 'monthly_limit_reached', tier: creditCheck.tier })
+    const isWhitelisted = WHITELISTED_USER_IDS.includes(user_id)
+
+    // Fetch tier once — reused for soft check and final atomic claim
+    let tier = 'free'
+    let monthlyLimit: number | null = TIER_LIMITS.free
+
+    if (!isWhitelisted) {
+      const { data: sub } = await sb
+        .from('user_subscriptions')
+        .select('tier')
+        .eq('user_id', user_id)
+        .maybeSingle()
+      tier = sub?.tier || 'free'
+      monthlyLimit = TIER_LIMITS[tier] ?? 2
+    }
+
+    // C3 step 1: Soft read-only check — fast rejection before paying Claude cost
+    if (!isWhitelisted && monthlyLimit !== null) {
+      const month = getCurrentMonth()
+      const { data: usageRow } = await sb
+        .from('user_monthly_usage')
+        .select('reality_checks_used')
+        .eq('user_id', user_id)
+        .eq('usage_month', month)
+        .maybeSingle()
+      const currentUsed =
+        (usageRow as { reality_checks_used: number } | null)?.reality_checks_used ?? 0
+      if (currentUsed >= monthlyLimit) {
+        return response({ error: 'monthly_limit_reached', tier })
       }
     }
 
+    // C3 step 2: Run Claude — credit NOT yet charged
     const result = await runRealityCheck({
       destination_name,
       destination_city: destination_city || null,
@@ -57,6 +103,7 @@ Deno.serve(async (req) => {
       user_home_city: user_home_city || 'Central Europe',
     })
 
+    // C3 step 3: Save to DB — credit still NOT charged
     const { data: saved, error: saveError } = await sb
       .from('reality_checks')
       .insert({
@@ -89,12 +136,61 @@ Deno.serve(async (req) => {
 
     if (saveError) throw saveError
 
+    // C3 step 4 + C2: Atomically claim credit ONLY after both Claude and DB succeeded
+    if (!isWhitelisted) {
+      let creditClaimed = true
+
+      if (monthlyLimit === null) {
+        // Unlimited tier — just record usage
+        await incrementUsage(user_id, 'reality_checks_used')
+      } else {
+        // C2: Atomic RPC prevents two concurrent requests both claiming the last slot
+        creditClaimed = await claimCreditAtomic(user_id, monthlyLimit)
+      }
+
+      if (!creditClaimed) {
+        // Extremely rare: concurrent request used the last slot while Claude was running.
+        // Undo the DB insert to keep data consistent with actual usage.
+        await sb.from('reality_checks').delete().eq('id', (saved as { id: string }).id)
+        return response({ error: 'monthly_limit_reached', tier })
+      }
+    }
+
     return response({ success: true, reality_check: saved })
   } catch (err) {
     console.error('[process-reality-check]', err)
     return response({ error: String(err) }, 500)
   }
 })
+
+// ─── Credit Helpers ────────────────────────────────────────────────────────────
+
+// C2: Atomically claim one credit — returns false if limit already reached
+async function claimCreditAtomic(userId: string, limit: number): Promise<boolean> {
+  const { data, error } = await sb.rpc('claim_reality_check_credit', {
+    p_user_id: userId,
+    p_month: getCurrentMonth(),
+    p_limit: limit,
+  })
+  // H2: Surface RPC errors instead of swallowing them
+  if (error) throw new Error(`Credit claim RPC failed: ${error.message}`)
+  return Boolean(data)
+}
+
+// H2: Check and surface the error from increment_usage RPC
+async function incrementUsage(userId: string, field: string): Promise<void> {
+  const { error } = await sb.rpc('increment_usage', {
+    p_user_id: userId,
+    p_month: getCurrentMonth(),
+    p_field: field,
+  })
+  if (error) throw new Error(`Usage increment failed: ${error.message}`)
+}
+
+function getCurrentMonth(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
 
 // ─── Reality Check Logic ───────────────────────────────────────────────────────
 
@@ -115,7 +211,7 @@ User's budget: €${params.user_budget_eur} total per person
 Travel group: ${params.user_travel_group}
 User's home city: ${params.user_home_city}
 
-Return ONLY a JSON object with this exact structure. No preamble, no explanation, just JSON:
+Return ONLY a valid JSON object. No preamble, no explanation, no markdown fences. Start with { and end with }.
 
 {
   "reality_score": <integer 0-100>,
@@ -136,7 +232,7 @@ Return ONLY a JSON object with this exact structure. No preamble, no explanation
   },
   "best_trip_format": "<short string, e.g. Best as a 3-day long weekend>",
   "logistics_summary": "<Easy|Medium|Hard>",
-  "smart_version": "<one sentence cheaper alternative, or null>",
+  "smart_version": <JSON null or "one sentence cheaper alternative">,
   "alternatives": [
     {
       "name": "<destination name>",
@@ -151,15 +247,10 @@ Score bands:
 - 50-74 = almost  (category: "almost")
 - 75-100 = doable (category: "doable")
 
-Score weights:
-- price_score: 35% (does budget cover realistic costs?)
-- logistics_score: 20% (how hard to get there?)
-- timing_score: 20% (is current timing good?)
-- season_score: 10% (is current season suitable?)
-- vibe_score: 15% (general appeal)
-
-reality_score = weighted average of all component scores.
-Provide exactly 2-3 alternatives. Keep all text fields short and direct.`
+Score weights: price_score 35%, logistics_score 20%, timing_score 20%, season_score 10%, vibe_score 15%.
+reality_score = weighted average of component scores.
+Provide exactly 2-3 alternatives.
+smart_version MUST be JSON null (not the string "null") when not applicable.`
 
   const message = await anthropic.messages.create({
     model: 'claude-sonnet-4-6',
@@ -173,71 +264,17 @@ Provide exactly 2-3 alternatives. Keep all text fields short and direct.`
 
   const result = JSON.parse(jsonMatch[0]) as RealityCheckResult
 
-  // Enforce category matches score
+  // Enforce category is consistent with score regardless of what Claude returned
   if (result.reality_score >= 75) result.category = 'doable'
   else if (result.reality_score >= 50) result.category = 'almost'
   else result.category = 'idea'
 
+  // M3: Normalise smart_version — Claude sometimes returns the string "null"
+  if (result.smart_version === 'null' || result.smart_version === '') {
+    result.smart_version = null
+  }
+
   return result
-}
-
-// ─── Credit Check ──────────────────────────────────────────────────────────────
-
-const TIER_LIMITS: Record<string, Record<string, number | null>> = {
-  free: { reality_checks_per_month: 2 },
-  basic: { reality_checks_per_month: 20 },
-  premium: { reality_checks_per_month: null },
-}
-
-async function checkAndIncrementUsage(
-  userId: string,
-  usageField: string,
-  limitField: string,
-): Promise<{ allowed: boolean; tier: string }> {
-  const { data: sub } = await sb
-    .from('user_subscriptions')
-    .select('tier')
-    .eq('user_id', userId)
-    .maybeSingle()
-
-  const tier = sub?.tier || 'free'
-  const limit = TIER_LIMITS[tier]?.[limitField]
-
-  if (limit === null) {
-    await incrementUsage(userId, usageField)
-    return { allowed: true, tier }
-  }
-
-  const month = getCurrentMonth()
-  const { data: usage } = await sb
-    .from('user_monthly_usage')
-    .select(usageField)
-    .eq('user_id', userId)
-    .eq('usage_month', month)
-    .maybeSingle()
-
-  const current = ((usage as Record<string, number> | null)?.[usageField]) ?? 0
-
-  if (current >= (limit as number)) {
-    return { allowed: false, tier }
-  }
-
-  await incrementUsage(userId, usageField)
-  return { allowed: true, tier }
-}
-
-async function incrementUsage(userId: string, field: string): Promise<void> {
-  const month = getCurrentMonth()
-  await sb.rpc('increment_usage', {
-    p_user_id: userId,
-    p_month: month,
-    p_field: field,
-  })
-}
-
-function getCurrentMonth(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -274,6 +311,7 @@ interface RealityCheckResult {
 function response(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    // L5: CORS headers on every response
+    headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
   })
 }

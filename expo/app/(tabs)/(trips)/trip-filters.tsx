@@ -79,6 +79,7 @@ export default function TripFiltersScreen() {
     startDate: startDateParam, endDate: endDateParam,
     vibe: vibeParam, pace: paceParam, budget: budgetParam,
     activitiesEnabled: activitiesEnabledParam, departureAirport: departureAirportParam,
+    realityCheckId,
   } = useLocalSearchParams<{
     destinationName: string;
     destinationCountry: string;
@@ -91,6 +92,7 @@ export default function TripFiltersScreen() {
     budget: string;
     activitiesEnabled: string;
     departureAirport: string;
+    realityCheckId: string;
   }>();
 
   const parseParamDate = (s?: string): Date | null => {
@@ -284,6 +286,14 @@ export default function TripFiltersScreen() {
 
       if (error) throw error;
 
+      // H3: Link reality_check → trip_request so the Trips screen can navigate back
+      if (realityCheckId?.trim()) {
+        void supabase
+          .from('reality_checks')
+          .update({ trip_request_id: tripRequest.id })
+          .eq('id', realityCheckId.trim());
+      }
+
       // Trigger Edge Function via direct fetch (fire-and-forget)
       fetch('https://tbxbmdlndvemiswbhygk.supabase.co/functions/v1/process-trip', {
         method: 'POST',
@@ -308,7 +318,7 @@ export default function TripFiltersScreen() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerateTrip, generationLimit, incrementGenerations, passengerCount, additionalContext, maxTravelHours, flightPreference, avoidEarlyFlights, isMultiCity, destinations]);
+  }, [user, destinationName, destinationCountry, startDate, endDate, budget, vibe, pace, activitiesEnabled, departureAirport, userOriginLat, userOriginLng, userOriginName, source, preferences, router, canGenerateTrip, generationLimit, incrementGenerations, passengerCount, additionalContext, maxTravelHours, flightPreference, avoidEarlyFlights, isMultiCity, destinations, realityCheckId]);
 
   const nextResetDate = (() => {
     const d = new Date();

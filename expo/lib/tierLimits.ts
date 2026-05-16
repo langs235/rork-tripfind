@@ -8,6 +8,7 @@ export interface TierLimits {
   priority_processing: boolean;
 }
 
+// Keep in sync with supabase/functions/process-reality-check/index.ts TIER_LIMITS + WHITELISTED_USER_IDS
 export const TIER_LIMITS: Record<Tier, TierLimits> = {
   free: {
     detections_per_month: 5,
