@@ -411,7 +411,7 @@ export default function TripsScreen() {
     // Checked trips — reality_checks
     const { data: rcData, error: rcErr } = await supabase
       .from('reality_checks')
-      .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id, best_trip_format, logistics_summary')
+      .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
 
