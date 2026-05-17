@@ -2,28 +2,45 @@ import { Tabs } from "expo-router";
 import { Layers, Zap, Users } from "lucide-react-native";
 import React from "react";
 import { Platform, View, StyleSheet } from "react-native";
-import { useAppSettings } from "@/contexts/AppSettingsContext";
+import { BlurView } from "expo-blur";
+
+const ACTIVE = '#6C63FF';
+const INACTIVE = 'rgba(255,255,255,0.38)';
+
+const iconActiveStyle: object = {
+  backgroundColor: 'rgba(108,99,255,0.18)',
+  borderRadius: 12,
+  padding: 6,
+};
+
+function TabIcon({ Icon, color, focused }: { Icon: typeof Zap; color: string; focused: boolean }) {
+  return (
+    <View style={styles.iconWrap}>
+      <View style={focused ? iconActiveStyle : undefined}>
+        <Icon size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
+      </View>
+      <View style={[styles.dot, { backgroundColor: focused ? ACTIVE : 'transparent' }]} />
+    </View>
+  );
+}
 
 export default function TabLayout() {
-  const { colors } = useAppSettings();
-
-  const iconActiveStyle = {
-    backgroundColor: colors.tabIconActive + '1A',
-    borderRadius: 12,
-    padding: 6,
-  };
-
   return (
     <Tabs
       initialRouteName="find"
       screenOptions={{
-        tabBarActiveTintColor: colors.tabIconActive,
-        tabBarInactiveTintColor: colors.tabIconInactive,
+        tabBarActiveTintColor: ACTIVE,
+        tabBarInactiveTintColor: INACTIVE,
         headerShown: false,
+        tabBarBackground: () => (
+          Platform.OS === 'ios'
+            ? <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
+            : <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0A0A14' }]} />
+        ),
         tabBarStyle: {
-          backgroundColor: colors.tabBar,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.tabBarBorder,
+          backgroundColor: 'rgba(7,7,13,0.75)',
+          borderTopWidth: 1,
+          borderTopColor: 'rgba(255,255,255,0.05)',
         },
         tabBarLabelStyle: {
           fontSize: 10,
@@ -42,9 +59,7 @@ export default function TabLayout() {
         options={{
           title: "Trips",
           tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? iconActiveStyle : undefined}>
-              <Layers size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
-            </View>
+            <TabIcon Icon={Layers} color={color} focused={focused} />
           ),
         }}
       />
@@ -53,9 +68,7 @@ export default function TabLayout() {
         options={{
           title: "Find",
           tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? iconActiveStyle : undefined}>
-              <Zap size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
-            </View>
+            <TabIcon Icon={Zap} color={color} focused={focused} />
           ),
         }}
       />
@@ -64,9 +77,7 @@ export default function TabLayout() {
         options={{
           title: "Hub",
           tabBarIcon: ({ color, focused }) => (
-            <View style={focused ? iconActiveStyle : undefined}>
-              <Users size={21} color={color} strokeWidth={focused ? 2.5 : 1.8} />
-            </View>
+            <TabIcon Icon={Users} color={color} focused={focused} />
           ),
         }}
       />
@@ -82,3 +93,7 @@ export default function TabLayout() {
   );
 }
 
+const styles = StyleSheet.create({
+  iconWrap: { alignItems: 'center', minWidth: 46 },
+  dot: { width: 4, height: 4, borderRadius: 2, marginTop: 3 },
+});

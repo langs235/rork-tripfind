@@ -199,27 +199,27 @@ export default function FindScreen() {
 
   // ─── Entrance animations replay on every focus ────────────────────────────
   useFocusEffect(useCallback(() => {
-    headerOpacity.setValue(0); headerY.setValue(30);
-    creditsOpacity.setValue(0); creditsX.setValue(40);
-    heroOpacity.setValue(0); heroY.setValue(30);
-    card1EntryOpacity.setValue(0); card1EntryY.setValue(30);
-    card2EntryOpacity.setValue(0); card2EntryY.setValue(30);
-    dividerOpacity.setValue(0); dividerY.setValue(30);
-    recentOpacity.setValue(0); recentY.setValue(30);
+    headerOpacity.setValue(0); headerY.setValue(18);
+    creditsOpacity.setValue(0); creditsX.setValue(28);
+    heroOpacity.setValue(0); heroY.setValue(18);
+    card1EntryOpacity.setValue(0); card1EntryY.setValue(18);
+    card2EntryOpacity.setValue(0); card2EntryY.setValue(18);
+    dividerOpacity.setValue(0); dividerY.setValue(12);
+    recentOpacity.setValue(0); recentY.setValue(12);
 
     const t = (val: Animated.Value, to: number, dur: number, delay = 0) =>
       Animated.timing(val, { toValue: to, duration: dur, delay, useNativeDriver: true });
     const sp = (val: Animated.Value, to: number, delay = 0) =>
-      Animated.spring(val, { toValue: to, tension: 80, friction: 8, delay, useNativeDriver: true });
+      Animated.spring(val, { toValue: to, tension: 130, friction: 7, delay, useNativeDriver: true });
 
     Animated.parallel([
-      t(headerOpacity, 1, 300, 0),   sp(headerY, 0, 0),
-      t(creditsOpacity, 1, 300, 30), sp(creditsX, 0, 30),
-      t(heroOpacity, 1, 350, 50),    sp(heroY, 0, 50),
-      t(card1EntryOpacity, 1, 350, 120), sp(card1EntryY, 0, 120),
-      t(card2EntryOpacity, 1, 350, 180), sp(card2EntryY, 0, 180),
-      t(dividerOpacity, 1, 300, 240), sp(dividerY, 0, 240),
-      t(recentOpacity, 1, 300, 280),  sp(recentY, 0, 280),
+      t(headerOpacity, 1, 200, 0),   sp(headerY, 0, 0),
+      t(creditsOpacity, 1, 200, 15), sp(creditsX, 0, 15),
+      t(heroOpacity, 1, 220, 35),    sp(heroY, 0, 35),
+      t(card1EntryOpacity, 1, 220, 80),  sp(card1EntryY, 0, 80),
+      t(card2EntryOpacity, 1, 220, 115), sp(card2EntryY, 0, 115),
+      t(dividerOpacity, 1, 200, 150), sp(dividerY, 0, 150),
+      t(recentOpacity, 1, 200, 175),  sp(recentY, 0, 175),
     ]).start();
   }, []));
 
@@ -409,16 +409,36 @@ export default function FindScreen() {
       {/* ── Background orbs ──────────────────────────────────────────────── */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }, { scale: orb1S }] }]}>
-          <View style={styles.orb1Circle} />
+          <LinearGradient
+            colors={['rgba(108,99,255,0.72)', 'rgba(108,99,255,0.28)', 'rgba(108,99,255,0.0)']}
+            start={{ x: 0.5, y: 0.2 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.orb1Circle}
+          />
         </Animated.View>
         <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }, { scale: orb2S }] }]}>
-          <View style={styles.orb2Circle} />
+          <LinearGradient
+            colors={['rgba(0,212,160,0.55)', 'rgba(0,212,160,0.18)', 'rgba(0,212,160,0.0)']}
+            start={{ x: 0.5, y: 0.2 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.orb2Circle}
+          />
         </Animated.View>
         <Animated.View style={[styles.orb3, { transform: [{ translateX: orb3X }, { translateY: orb3Y }, { scale: orb3S }] }]}>
-          <View style={styles.orb3Circle} />
+          <LinearGradient
+            colors={['rgba(255,100,150,0.45)', 'rgba(255,100,150,0.14)', 'rgba(255,100,150,0.0)']}
+            start={{ x: 0.5, y: 0.2 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.orb3Circle}
+          />
         </Animated.View>
         <Animated.View style={[styles.orb4, { transform: [{ translateX: orb4X }, { translateY: orb4Y }, { scale: orb4S }] }]}>
-          <View style={styles.orb4Circle} />
+          <LinearGradient
+            colors={['rgba(108,99,255,0.55)', 'rgba(108,99,255,0.18)', 'rgba(108,99,255,0.0)']}
+            start={{ x: 0.5, y: 0.2 }}
+            end={{ x: 0.5, y: 1 }}
+            style={styles.orb4Circle}
+          />
         </Animated.View>
       </View>
 
@@ -640,10 +660,10 @@ const styles = StyleSheet.create({
   orb2: { position: 'absolute', top: 80, right: -60 },
   orb3: { position: 'absolute', top: 260, left: 20 },
   orb4: { position: 'absolute', bottom: 120, right: 20 },
-  orb1Circle: { width: 320, height: 320, borderRadius: 160, backgroundColor: 'rgba(108,99,255,0.35)' },
-  orb2Circle: { width: 240, height: 240, borderRadius: 120, backgroundColor: 'rgba(0,212,160,0.2)' },
-  orb3Circle: { width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,100,150,0.15)' },
-  orb4Circle: { width: 150, height: 150, borderRadius: 75, backgroundColor: 'rgba(108,99,255,0.18)' },
+  orb1Circle: { width: 320, height: 320, borderRadius: 160 },
+  orb2Circle: { width: 240, height: 240, borderRadius: 120 },
+  orb3Circle: { width: 180, height: 180, borderRadius: 90 },
+  orb4Circle: { width: 150, height: 150, borderRadius: 75 },
 
   // Upload overlay
   uploadOverlay: {
@@ -715,7 +735,12 @@ const styles = StyleSheet.create({
   // Hero
   heroBlock: { paddingHorizontal: 24, paddingBottom: 22 },
   heroLine: { fontSize: 36, fontWeight: '800', letterSpacing: -1.5, color: C.textPrimary, lineHeight: 44 },
-  heroLineAccent: { color: C.accent },
+  heroLineAccent: {
+    color: C.accent,
+    textShadowColor: 'rgba(108,99,255,0.6)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 18,
+  },
   heroSub: { fontSize: 15, color: 'rgba(255,255,255,0.38)', lineHeight: 22, marginTop: 10 },
 
   // Cards
