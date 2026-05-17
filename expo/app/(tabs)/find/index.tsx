@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Defs, Pattern, Rect, Line } from 'react-native-svg';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system';
@@ -30,7 +31,6 @@ import CreditPaywallModal from '@/components/CreditPaywallModal';
 
 const { width: SW } = Dimensions.get('window');
 
-// Design tokens — fixed dark palette for this screen
 const C = {
   bg: '#07070D',
   surface: '#141420',
@@ -86,14 +86,14 @@ export default function FindScreen() {
   const { setPendingMedia } = usePendingMedia();
   const { canDetect, usage } = useUsage(user?.id);
 
-  // ─── Existing state ────────────────────────────────────────────────────────
+  // ── State ─────────────────────────────────────────────────────────────────
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkInput, setLinkInput] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [paywallVisible, setPaywallVisible] = useState(false);
   const [recentDests, setRecentDests] = useState(PLACEHOLDER_DESTINATIONS);
 
-  // ─── Orb animation refs ────────────────────────────────────────────────────
+  // ── Orb animation refs ────────────────────────────────────────────────────
   const orb1X = useRef(new Animated.Value(0)).current;
   const orb1Y = useRef(new Animated.Value(0)).current;
   const orb1S = useRef(new Animated.Value(1)).current;
@@ -107,7 +107,7 @@ export default function FindScreen() {
   const orb4Y = useRef(new Animated.Value(0)).current;
   const orb4S = useRef(new Animated.Value(1)).current;
 
-  // ─── Persistent UI animation refs ──────────────────────────────────────────
+  // ── Persistent UI refs ────────────────────────────────────────────────────
   const underlineScaleX = useRef(new Animated.Value(0.3)).current;
   const ringOpacity = useRef(new Animated.Value(0.4)).current;
   const pulseScale = useRef(new Animated.Value(1)).current;
@@ -117,7 +117,7 @@ export default function FindScreen() {
   const card1PressScale = useRef(new Animated.Value(1)).current;
   const card2PressScale = useRef(new Animated.Value(1)).current;
 
-  // ─── Entrance animation refs ───────────────────────────────────────────────
+  // ── Entrance animation refs ───────────────────────────────────────────────
   const headerOpacity = useRef(new Animated.Value(0)).current;
   const headerY = useRef(new Animated.Value(30)).current;
   const creditsOpacity = useRef(new Animated.Value(0)).current;
@@ -133,7 +133,7 @@ export default function FindScreen() {
   const recentOpacity = useRef(new Animated.Value(0)).current;
   const recentY = useRef(new Animated.Value(30)).current;
 
-  // ─── Start persistent animations once on mount ────────────────────────────
+  // ── Persistent animations — start once on mount ───────────────────────────
   useEffect(() => {
     const makeOrb = (
       x: Animated.Value, y: Animated.Value, s: Animated.Value,
@@ -161,19 +161,16 @@ export default function FindScreen() {
     makeOrb(orb3X, orb3Y, orb3S, 40, -30, 1.4, 4000).start();
     makeOrb(orb4X, orb4Y, orb4S, -20, 20, 1.3, 2800).start();
 
-    // Brand underline pulse
     Animated.loop(Animated.sequence([
       Animated.timing(underlineScaleX, { toValue: 1, duration: 750, useNativeDriver: true }),
       Animated.timing(underlineScaleX, { toValue: 0.3, duration: 750, useNativeDriver: true }),
     ])).start();
 
-    // Credits ring breath
     Animated.loop(Animated.sequence([
       Animated.timing(ringOpacity, { toValue: 0.9, duration: 600, useNativeDriver: true }),
       Animated.timing(ringOpacity, { toValue: 0.4, duration: 600, useNativeDriver: true }),
     ])).start();
 
-    // Credits pulse ring expand + fade
     Animated.loop(Animated.parallel([
       Animated.sequence([
         Animated.timing(pulseScale, { toValue: 1.4, duration: 1200, useNativeDriver: true }),
@@ -185,45 +182,43 @@ export default function FindScreen() {
       ]),
     ])).start();
 
-    // Card 1 shine sweep — instant reset at end of each pass
     Animated.loop(Animated.sequence([
       Animated.timing(shineX, { toValue: SW * 1.6, duration: 1600, useNativeDriver: true }),
       Animated.timing(shineX, { toValue: -SW * 0.6, duration: 0, useNativeDriver: true }),
     ])).start();
 
-    // Sparkles rotation
     Animated.loop(
       Animated.timing(spinAnim, { toValue: 1, duration: 2500, useNativeDriver: true }),
     ).start();
   }, []);
 
-  // ─── Entrance animations replay on every focus ────────────────────────────
+  // ── Entrance animations — replay every time tab is focused ────────────────
   useFocusEffect(useCallback(() => {
-    headerOpacity.setValue(0); headerY.setValue(18);
-    creditsOpacity.setValue(0); creditsX.setValue(28);
-    heroOpacity.setValue(0); heroY.setValue(18);
-    card1EntryOpacity.setValue(0); card1EntryY.setValue(18);
-    card2EntryOpacity.setValue(0); card2EntryY.setValue(18);
-    dividerOpacity.setValue(0); dividerY.setValue(12);
-    recentOpacity.setValue(0); recentY.setValue(12);
+    headerOpacity.setValue(0); headerY.setValue(30);
+    creditsOpacity.setValue(0); creditsX.setValue(40);
+    heroOpacity.setValue(0); heroY.setValue(30);
+    card1EntryOpacity.setValue(0); card1EntryY.setValue(30);
+    card2EntryOpacity.setValue(0); card2EntryY.setValue(30);
+    dividerOpacity.setValue(0); dividerY.setValue(30);
+    recentOpacity.setValue(0); recentY.setValue(30);
 
     const t = (val: Animated.Value, to: number, dur: number, delay = 0) =>
       Animated.timing(val, { toValue: to, duration: dur, delay, useNativeDriver: true });
     const sp = (val: Animated.Value, to: number, delay = 0) =>
-      Animated.spring(val, { toValue: to, tension: 130, friction: 7, delay, useNativeDriver: true });
+      Animated.spring(val, { toValue: to, tension: 80, friction: 8, delay, useNativeDriver: true });
 
     Animated.parallel([
-      t(headerOpacity, 1, 200, 0),   sp(headerY, 0, 0),
-      t(creditsOpacity, 1, 200, 15), sp(creditsX, 0, 15),
-      t(heroOpacity, 1, 220, 35),    sp(heroY, 0, 35),
-      t(card1EntryOpacity, 1, 220, 80),  sp(card1EntryY, 0, 80),
-      t(card2EntryOpacity, 1, 220, 115), sp(card2EntryY, 0, 115),
-      t(dividerOpacity, 1, 200, 150), sp(dividerY, 0, 150),
-      t(recentOpacity, 1, 200, 175),  sp(recentY, 0, 175),
+      t(headerOpacity, 1, 300, 0),       sp(headerY, 0, 0),
+      t(creditsOpacity, 1, 300, 30),     sp(creditsX, 0, 30),
+      t(heroOpacity, 1, 350, 50),        sp(heroY, 0, 50),
+      t(card1EntryOpacity, 1, 350, 120), sp(card1EntryY, 0, 120),
+      t(card2EntryOpacity, 1, 350, 180), sp(card2EntryY, 0, 180),
+      t(dividerOpacity, 1, 300, 240),    sp(dividerY, 0, 240),
+      t(recentOpacity, 1, 300, 280),     sp(recentY, 0, 280),
     ]).start();
   }, []));
 
-  // ─── Fetch recent destinations ────────────────────────────────────────────
+  // ── Fetch recent destinations ─────────────────────────────────────────────
   useEffect(() => {
     if (!user?.id) { setRecentDests(PLACEHOLDER_DESTINATIONS); return; }
     supabase
@@ -238,13 +233,13 @@ export default function FindScreen() {
       });
   }, [user?.id]);
 
-  // ─── Existing logic — unchanged ───────────────────────────────────────────
+  // ── Existing logic (unchanged) ────────────────────────────────────────────
   const uploadPhotoAndDetect = useCallback(async (uri: string) => {
     if (!canDetect) { setPaywallVisible(true); return; }
     setIsUploading(true);
     try {
       const manipulated = await ImageManipulator.manipulateAsync(
-        uri, [], { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG }
+        uri, [], { compress: 0.85, format: ImageManipulator.SaveFormat.JPEG },
       );
 
       let bytes: Uint8Array;
@@ -393,7 +388,7 @@ export default function FindScreen() {
     router.push('/(tabs)/discover');
   }, [router]);
 
-  // ─── Derived values ────────────────────────────────────────────────────────
+  // ── Derived values ────────────────────────────────────────────────────────
   const checksLeft = Math.max(0, (usage.detections_limit ?? 3) - usage.detections_used);
   const spinDeg = spinAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
@@ -402,15 +397,15 @@ export default function FindScreen() {
   const pressOut = (val: Animated.Value) =>
     Animated.spring(val, { toValue: 1, tension: 80, friction: 8, useNativeDriver: true }).start();
 
-  // ─── Render ────────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
     <View style={styles.root}>
 
-      {/* ── Background orbs ──────────────────────────────────────────────── */}
+      {/* ── Animated orbs ─────────────────────────────────────────────────── */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }, { scale: orb1S }] }]}>
           <LinearGradient
-            colors={['rgba(108,99,255,0.72)', 'rgba(108,99,255,0.28)', 'rgba(108,99,255,0.0)']}
+            colors={['rgba(108,99,255,0.72)', 'rgba(108,99,255,0.28)', 'rgba(108,99,255,0)']}
             start={{ x: 0.5, y: 0.2 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.orb1Circle}
@@ -418,7 +413,7 @@ export default function FindScreen() {
         </Animated.View>
         <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }, { scale: orb2S }] }]}>
           <LinearGradient
-            colors={['rgba(0,212,160,0.55)', 'rgba(0,212,160,0.18)', 'rgba(0,212,160,0.0)']}
+            colors={['rgba(0,212,160,0.55)', 'rgba(0,212,160,0.18)', 'rgba(0,212,160,0)']}
             start={{ x: 0.5, y: 0.2 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.orb2Circle}
@@ -426,7 +421,7 @@ export default function FindScreen() {
         </Animated.View>
         <Animated.View style={[styles.orb3, { transform: [{ translateX: orb3X }, { translateY: orb3Y }, { scale: orb3S }] }]}>
           <LinearGradient
-            colors={['rgba(255,100,150,0.45)', 'rgba(255,100,150,0.14)', 'rgba(255,100,150,0.0)']}
+            colors={['rgba(255,100,150,0.45)', 'rgba(255,100,150,0.14)', 'rgba(255,100,150,0)']}
             start={{ x: 0.5, y: 0.2 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.orb3Circle}
@@ -434,7 +429,7 @@ export default function FindScreen() {
         </Animated.View>
         <Animated.View style={[styles.orb4, { transform: [{ translateX: orb4X }, { translateY: orb4Y }, { scale: orb4S }] }]}>
           <LinearGradient
-            colors={['rgba(108,99,255,0.55)', 'rgba(108,99,255,0.18)', 'rgba(108,99,255,0.0)']}
+            colors={['rgba(108,99,255,0.55)', 'rgba(108,99,255,0.18)', 'rgba(108,99,255,0)']}
             start={{ x: 0.5, y: 0.2 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.orb4Circle}
@@ -442,7 +437,18 @@ export default function FindScreen() {
         </Animated.View>
       </View>
 
-      {/* ── Upload overlay ───────────────────────────────────────────────── */}
+      {/* ── Grid overlay ──────────────────────────────────────────────────── */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <Pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <Line x1="40" y1="0" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+            <Line x1="0" y1="40" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#grid)" />
+      </Svg>
+
+      {/* ── Upload overlay ────────────────────────────────────────────────── */}
       {isUploading && (
         <View style={styles.uploadOverlay}>
           <View style={styles.uploadCard}>
@@ -455,19 +461,16 @@ export default function FindScreen() {
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.inner}>
 
-          {/* ── Header ─────────────────────────────────────────────────── */}
+          {/* ── Header ──────────────────────────────────────────────────── */}
           <View style={styles.headerRow}>
-            {/* Brand mark */}
             <Animated.View style={[styles.brandWrap, { opacity: headerOpacity, transform: [{ translateY: headerY }] }]}>
               <Text style={styles.brand}>✦ TRIPFIND</Text>
               <Animated.View style={[styles.brandUnderline, { transform: [{ scaleX: underlineScaleX }] }]} />
             </Animated.View>
 
-            {/* Credits pill */}
             {!usage.loading && (
               <Animated.View style={{ opacity: creditsOpacity, transform: [{ translateX: creditsX }] }}>
                 <TouchableOpacity style={styles.creditsPill} onPress={() => setPaywallVisible(true)} activeOpacity={0.7}>
-                  {/* Animated ring indicator */}
                   <View style={styles.ringOuter}>
                     <Animated.View style={[styles.ringBorder, { opacity: ringOpacity }]} />
                     <Animated.View style={[styles.ringPulse, { transform: [{ scale: pulseScale }], opacity: pulseOpacity }]} />
@@ -482,7 +485,7 @@ export default function FindScreen() {
             )}
           </View>
 
-          {/* ── Hero ───────────────────────────────────────────────────── */}
+          {/* ── Hero ────────────────────────────────────────────────────── */}
           <Animated.View style={[styles.heroBlock, { opacity: heroOpacity, transform: [{ translateY: heroY }] }]}>
             <Text style={styles.heroLine}>Drop a trip.</Text>
             <Text style={[styles.heroLine, styles.heroLineAccent]}>We'll tell you</Text>
@@ -490,9 +493,10 @@ export default function FindScreen() {
             <Text style={styles.heroSub}>Upload, paste a link, or get inspired.</Text>
           </Animated.View>
 
-          {/* ── Action cards ────────────────────────────────────────────── */}
+          {/* ── Action cards ─────────────────────────────────────────────── */}
           <View style={styles.cardsWrap}>
-            {/* Card 1 — Primary gradient */}
+
+            {/* Card 1 — gradient primary */}
             <Animated.View style={{ opacity: card1EntryOpacity, transform: [{ translateY: card1EntryY }] }}>
               <TouchableOpacity
                 activeOpacity={1}
@@ -508,7 +512,6 @@ export default function FindScreen() {
                     end={{ x: 1, y: 1 }}
                     style={styles.card1}
                   >
-                    {/* Shine sweep overlay */}
                     <Animated.View
                       style={[styles.shineWrap, { transform: [{ translateX: shineX }] }]}
                       pointerEvents="none"
@@ -535,7 +538,7 @@ export default function FindScreen() {
               </TouchableOpacity>
             </Animated.View>
 
-            {/* Card 2 — Secondary */}
+            {/* Card 2 — glass secondary */}
             <Animated.View style={{ opacity: card2EntryOpacity, transform: [{ translateY: card2EntryY }] }}>
               <TouchableOpacity
                 activeOpacity={1}
@@ -590,7 +593,7 @@ export default function FindScreen() {
         </View>
       </SafeAreaView>
 
-      {/* ── Link modal — preserved ──────────────────────────────────────── */}
+      {/* ── Link paste modal ─────────────────────────────────────────────── */}
       <Modal
         visible={showLinkModal}
         transparent
@@ -649,11 +652,11 @@ export default function FindScreen() {
   );
 }
 
-// ─── Styles ────────────────────────────────────────────────────────────────────
+// ── Styles ────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   safe: { flex: 1 },
-  inner: { flex: 1, paddingBottom: 16 },
+  inner: { flex: 1, paddingBottom: 84 },
 
   // Orbs
   orb1: { position: 'absolute', top: -100, left: -80 },
@@ -707,12 +710,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
   },
-  ringOuter: {
-    width: 16,
-    height: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  ringOuter: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
   ringBorder: {
     ...StyleSheet.absoluteFillObject,
     borderRadius: 8,
@@ -728,9 +726,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(108,99,255,0.2)',
   },
   ringDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent },
+  creditsText: {},
   creditsNum: { fontSize: 13, fontWeight: '700', color: C.textPrimary },
   creditsLabel: { fontSize: 13, fontWeight: '500', color: C.textSecondary },
-  creditsText: {},
 
   // Hero
   heroBlock: { paddingHorizontal: 24, paddingBottom: 22 },
@@ -758,12 +756,7 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 12,
   },
-  shineWrap: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: '60%',
-  },
+  shineWrap: { position: 'absolute', top: 0, bottom: 0, width: '60%' },
   card2: {
     borderRadius: 20,
     padding: 18,
@@ -823,7 +816,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
 
-  // Recent
+  // Recent destinations
   recentSection: { paddingHorizontal: 24 },
   recentLabel: {
     fontSize: 10,
