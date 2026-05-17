@@ -28,12 +28,9 @@ interface ExtendedEntry extends TripEntry {
   logistics_summary?: string | null;
   best_trip_format?: string | null;
   photo_url?: string | null;
-  media_input_id?: string | null;
 }
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
-const SUPABASE_URL = 'https://tbxbmdlndvemiswbhygk.supabase.co';
-
 const C = {
   bg: '#07070D',
   surface: '#141420',
@@ -414,7 +411,7 @@ export default function TripsScreen() {
     // Checked trips — reality_checks
     const { data: rcData, error: rcErr } = await supabase
       .from('reality_checks')
-      .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id, best_trip_format, logistics_summary, media_input_id')
+      .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id, best_trip_format, logistics_summary')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
 
@@ -425,41 +422,21 @@ export default function TripsScreen() {
       return;
     }
 
-    // Batch-resolve photo URLs
-    const mediaIds = (rcData ?? [])
-      .map(r => r.media_input_id)
-      .filter((id): id is string => Boolean(id));
-
-    let pathMap: Record<string, string> = {};
-    if (mediaIds.length > 0) {
-      const { data: mediaData } = await supabase
-        .from('media_inputs')
-        .select('id, storage_path')
-        .in('id', mediaIds);
-      (mediaData ?? []).forEach(m => {
-        if (m.storage_path) pathMap[m.id] = m.storage_path;
-      });
-    }
-
-    const entries: ExtendedEntry[] = (rcData ?? []).map(rc => {
-      const sp = rc.media_input_id ? pathMap[rc.media_input_id] : null;
-      return {
-        id: rc.id,
-        reality_check_id: rc.id,
-        destination_name: rc.destination_name,
-        destination_country: rc.destination_country,
-        destination_emoji: null,
-        category: rc.category as TripCategory,
-        reality_score: rc.reality_score,
-        estimated_min_price: rc.estimated_min_price ?? undefined,
-        estimated_max_price: rc.estimated_max_price ?? undefined,
-        trip_request_id: rc.trip_request_id ?? undefined,
-        logistics_summary: rc.logistics_summary ?? null,
-        best_trip_format:  rc.best_trip_format  ?? null,
-        media_input_id:    rc.media_input_id    ?? null,
-        photo_url: sp ? `${SUPABASE_URL}/storage/v1/object/public/media/${sp}` : null,
-      };
-    });
+    const entries: ExtendedEntry[] = (rcData ?? []).map(rc => ({
+      id: rc.id,
+      reality_check_id: rc.id,
+      destination_name: rc.destination_name,
+      destination_country: rc.destination_country,
+      destination_emoji: null,
+      category: rc.category as TripCategory,
+      reality_score: rc.reality_score,
+      estimated_min_price: rc.estimated_min_price ?? undefined,
+      estimated_max_price: rc.estimated_max_price ?? undefined,
+      trip_request_id: rc.trip_request_id ?? undefined,
+      logistics_summary: rc.logistics_summary ?? null,
+      best_trip_format:  rc.best_trip_format  ?? null,
+      photo_url: null,
+    }));
 
     setCheckedTrips(entries);
   }, [user?.id]);
@@ -516,7 +493,7 @@ export default function TripsScreen() {
           destination_lat:     '',
           destination_lng:     '',
           location_confidence: '',
-          media_input_id:      item.media_input_id ?? '',
+          media_input_id:      '',
         },
       });
     } else if (item.trip_request_id) {
