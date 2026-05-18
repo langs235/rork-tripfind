@@ -35,6 +35,8 @@ export default function TripsLayout() {
       <Stack.Screen name="route-plan" options={{ headerShown: false, title: 'Door-to-Door Route' }} />
       <Stack.Screen name="auth-wall" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       <Stack.Screen name="reality-check" options={{ headerShown: false }} />
+      <Stack.Screen name="generating" options={{ headerShown: false }} />
+      <Stack.Screen name="trip-filters" options={{ headerShown: false }} />
     </Stack>
   );
 }
