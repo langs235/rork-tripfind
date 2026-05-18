@@ -9,7 +9,7 @@ import {
   Dimensions,
   Share,
 } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '@/contexts/AuthContext';
@@ -378,6 +378,7 @@ export default function RealityCheckScreen() {
   if (error) {
     return (
       <View style={styles.centered}>
+        <Stack.Screen options={{ headerShown: false }} />
         <Ionicons name="alert-circle-outline" size={48} color="rgba(255,255,255,0.3)" />
         <Text style={styles.errorText}>{error}</Text>
         <TouchableOpacity
@@ -399,6 +400,7 @@ export default function RealityCheckScreen() {
   if (!loading && realityCheck) {
     return (
       <>
+        <Stack.Screen options={{ headerShown: false }} />
         <RealityCard
           realityCheck={realityCheck}
           onPlan={handlePlan}
@@ -432,6 +434,7 @@ export default function RealityCheckScreen() {
   // ── LOADING STATE (Screen 1) ─────────────────────────────────────────────────
   return (
     <View style={styles.loadRoot}>
+      <Stack.Screen options={{ headerShown: false }} />
       {/* Background: photo or gradient */}
       {photoUrl ? (
         <ImageBackground source={{ uri: photoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
