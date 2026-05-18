@@ -37,6 +37,7 @@ export default function TripsLayout() {
       <Stack.Screen name="reality-check" options={{ headerShown: false }} />
       <Stack.Screen name="generating" options={{ headerShown: false }} />
       <Stack.Screen name="trip-filters" options={{ headerShown: false }} />
+      <Stack.Screen name="detecting" options={{ headerShown: false }} />
     </Stack>
   );
 }
