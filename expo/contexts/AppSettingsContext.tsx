@@ -46,7 +46,7 @@ export interface NotificationSettings {
 }
 
 const DEFAULT_APP_SETTINGS: AppSettings = {
-  theme: 'light',
+  theme: 'dark',
   useSystemTheme: false,
   automaticSchedule: false,
   lightModeStartTime: '6:00 AM',
