@@ -9,35 +9,35 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { supabase } from '@/lib/supabase';
 
 const POLL_INTERVAL_MS = 3000;
 const TIMEOUT_MS = 2 * 60 * 1000;
 
-const STEPS: { label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
-  { label: 'Uploading media...', icon: 'cloud-upload-outline' },
-  { label: 'Sending to AI...', icon: 'sparkles-outline' },
-  { label: 'Detecting location...', icon: 'location-outline' },
-  { label: 'Matching landmarks...', icon: 'map-outline' },
-  { label: 'Almost there...', icon: 'checkmark-circle-outline' },
+const STEPS = [
+  'Uploading media...',
+  'Sending to AI...',
+  'Detecting location...',
+  'Matching landmarks...',
+  'Almost there...',
 ];
 
-function Spinner() {
-  const rot = useRef(new Animated.Value(0)).current;
+function ScanRing({ delay }: { delay: number }) {
+  const anim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.loop(
-      Animated.timing(rot, { toValue: 1, duration: 800, useNativeDriver: true })
-    ).start();
+    const t = setTimeout(() => {
+      Animated.loop(
+        Animated.timing(anim, {
+          toValue: 1, duration: 2500,
+          easing: Easing.out(Easing.ease), useNativeDriver: true,
+        })
+      ).start();
+    }, delay);
+    return () => clearTimeout(t);
   }, []);
-  return (
-    <Animated.View
-      style={[
-        styles.spinner,
-        { transform: [{ rotate: rot.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] },
-      ]}
-    />
-  );
+  const scale = anim.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1.3] });
+  const opacity = anim.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 1, 0] });
+  return <Animated.View style={[styles.scanRing, { opacity, transform: [{ scale }] }]} />;
 }
 
 export default function DetectingScreen() {
@@ -50,14 +50,14 @@ export default function DetectingScreen() {
 
   const orb1Anim = useRef(new Animated.Value(1)).current;
   const orb2Anim = useRef(new Animated.Value(1)).current;
-  const scanAnim = useRef(new Animated.Value(0)).current;
   const nameAnim = useRef(new Animated.Value(0)).current;
+  const iconGlow = useRef(new Animated.Value(1)).current;
+  const progressAnim = useRef(new Animated.Value(0)).current;
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    // Orbs
     Animated.loop(
       Animated.sequence([
         Animated.timing(orb1Anim, { toValue: 1.2, duration: 4000, useNativeDriver: true }),
@@ -66,26 +66,32 @@ export default function DetectingScreen() {
     ).start();
     Animated.loop(
       Animated.sequence([
-        Animated.timing(orb2Anim, { toValue: 1.2, duration: 5000, useNativeDriver: true }),
+        Animated.timing(orb2Anim, { toValue: 1.3, duration: 5000, useNativeDriver: true }),
         Animated.timing(orb2Anim, { toValue: 1, duration: 5000, useNativeDriver: true }),
       ])
     ).start();
-
-    // Scan ring pulse
+    Animated.timing(nameAnim, { toValue: 1, duration: 600, useNativeDriver: true }).start();
     Animated.loop(
-      Animated.timing(scanAnim, { toValue: 1, duration: 2000, easing: Easing.out(Easing.ease), useNativeDriver: true })
+      Animated.sequence([
+        Animated.timing(iconGlow, { toValue: 0.4, duration: 1000, useNativeDriver: true }),
+        Animated.timing(iconGlow, { toValue: 1, duration: 1000, useNativeDriver: true }),
+      ])
     ).start();
 
-    // Entrance
-    Animated.timing(nameAnim, { toValue: 1, duration: 600, useNativeDriver: true }).start();
-
-    // Step cycling
     stepTimerRef.current = setInterval(() => {
       setStepIndex((prev) => Math.min(prev + 1, STEPS.length - 1));
     }, 6000);
 
     return () => { if (stepTimerRef.current) clearInterval(stepTimerRef.current); };
   }, []);
+
+  useEffect(() => {
+    Animated.timing(progressAnim, {
+      toValue: (stepIndex + 1) / STEPS.length,
+      duration: 600,
+      useNativeDriver: false,
+    }).start();
+  }, [stepIndex]);
 
   const stopPolling = useCallback(() => {
     if (intervalRef.current) clearInterval(intervalRef.current);
@@ -134,10 +140,6 @@ export default function DetectingScreen() {
     return () => stopPolling();
   }, [mediaId, poll, stopPolling]);
 
-  // Scan ring animation values
-  const scanScale = scanAnim.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.4] });
-  const scanOpacity = scanAnim.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 1, 0] });
-
   if (timedOut || errorMessage) {
     return (
       <View style={styles.root}>
@@ -162,69 +164,41 @@ export default function DetectingScreen() {
     <View style={styles.root}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Orbs */}
       <Animated.View style={[styles.orb1, { transform: [{ scale: orb1Anim }] }]} />
       <Animated.View style={[styles.orb2, { transform: [{ scale: orb2Anim }] }]} />
 
       <View style={styles.center}>
-        {/* Scan rings */}
+        {/* Scan rings + center icon */}
         <View style={styles.scanWrap} pointerEvents="none">
-          <Animated.View style={[styles.scanRing, { opacity: scanOpacity, transform: [{ scale: scanScale }] }]} />
-          <Animated.View style={[styles.scanRing, styles.scanRing2, { opacity: scanOpacity, transform: [{ scale: scanScale }] }]} />
-          <Animated.View style={[styles.scanRing, styles.scanRing3, { opacity: scanOpacity, transform: [{ scale: scanScale }] }]} />
-
-          {/* Center pin icon */}
-          <View style={styles.pinWrap}>
-            <Ionicons name="location-outline" size={32} color="#6C63FF" />
-          </View>
+          <ScanRing delay={0} />
+          <ScanRing delay={700} />
+          <ScanRing delay={1400} />
+          <Animated.View style={[styles.pinWrap, { opacity: iconGlow }]}>
+            <Ionicons name="location-outline" size={28} color="#6C63FF" />
+          </Animated.View>
         </View>
 
-        {/* Heading */}
         <Animated.View style={[styles.headingBlock, { opacity: nameAnim }]}>
           <Text style={styles.headline}>Detecting location</Text>
-          <Text style={styles.stepLabel}>{STEPS[stepIndex].label}</Text>
+          <Text style={styles.stepLabel}>{STEPS[stepIndex]}</Text>
         </Animated.View>
 
-        {/* Active step rows */}
-        <View style={styles.stepList}>
-          {STEPS.map((step, i) => {
-            const state: 'done' | 'active' | 'pending' =
-              i < stepIndex ? 'done' : i === stepIndex ? 'active' : 'pending';
-            const bg =
-              state === 'done' ? 'rgba(0,212,160,0.08)' :
-              state === 'active' ? 'rgba(255,255,255,0.06)' :
-              'rgba(255,255,255,0.03)';
-            const border =
-              state === 'done' ? 'rgba(0,212,160,0.2)' :
-              state === 'active' ? 'rgba(255,255,255,0.12)' :
-              'rgba(255,255,255,0.06)';
-            const iconBg =
-              state === 'done' ? 'rgba(0,212,160,0.15)' :
-              state === 'active' ? 'rgba(108,99,255,0.2)' :
-              'rgba(255,255,255,0.06)';
-            const iconColor =
-              state === 'done' ? '#00D4A0' :
-              state === 'active' ? '#6C63FF' :
-              'rgba(255,255,255,0.2)';
-            const labelColor =
-              state === 'done' ? '#00D4A0' :
-              state === 'active' ? '#fff' :
-              'rgba(255,255,255,0.25)';
-
-            return (
-              <View key={step.label} style={[styles.stepRow, { backgroundColor: bg, borderColor: border }]}>
-                <View style={[styles.stepIconWrap, { backgroundColor: iconBg }]}>
-                  <Ionicons name={step.icon} size={15} color={iconColor} />
-                </View>
-                <Text style={[styles.stepRowLabel, { color: labelColor }]}>{step.label}</Text>
-                {state === 'done' && <Ionicons name="checkmark" size={16} color="#00D4A0" />}
-                {state === 'active' && <Spinner />}
-              </View>
-            );
-          })}
+        {/* Progress bar */}
+        <View style={styles.progressTrack}>
+          <Animated.View
+            style={[
+              styles.progressFill,
+              {
+                width: progressAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: ['0%', '100%'],
+                }),
+              },
+            ]}
+          />
         </View>
 
-        <Text style={styles.hint}>Powered by AI — takes up to 1 minute</Text>
+        <Text style={styles.hint}>Takes up to 1 minute</Text>
       </View>
     </View>
   );
@@ -239,56 +213,46 @@ const styles = StyleSheet.create({
   },
   orb2: {
     position: 'absolute', width: 200, height: 200, borderRadius: 100,
-    backgroundColor: 'rgba(0,212,160,0.2)', bottom: 80, left: -60,
+    backgroundColor: 'rgba(0,212,160,0.2)', bottom: 100, left: -40,
   },
 
   center: {
     flex: 1, justifyContent: 'center', alignItems: 'center',
-    paddingHorizontal: 24, gap: 20,
+    paddingHorizontal: 32, gap: 24,
   },
 
-  // Scan rings
   scanWrap: {
-    width: 160, height: 160,
+    width: 180, height: 180,
     alignItems: 'center', justifyContent: 'center',
   },
   scanRing: {
     position: 'absolute',
-    width: 160, height: 160, borderRadius: 80,
-    borderWidth: 1, borderColor: 'rgba(108,99,255,0.35)',
-  },
-  scanRing2: { borderColor: 'rgba(108,99,255,0.2)' },
-  scanRing3: { borderColor: 'rgba(108,99,255,0.1)' },
-  pinWrap: {
-    width: 64, height: 64, borderRadius: 32,
-    backgroundColor: 'rgba(108,99,255,0.15)',
+    width: 180, height: 180, borderRadius: 90,
     borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
+  },
+  pinWrap: {
+    width: 60, height: 60, borderRadius: 18,
+    backgroundColor: 'rgba(108,99,255,0.2)',
+    borderWidth: 1, borderColor: 'rgba(108,99,255,0.4)',
     alignItems: 'center', justifyContent: 'center',
   },
 
-  headingBlock: { alignItems: 'center', gap: 6 },
-  headline: { fontSize: 26, fontWeight: '700', color: '#fff', letterSpacing: -0.5, textAlign: 'center' },
-  stepLabel: { fontSize: 14, color: 'rgba(255,255,255,0.5)', textAlign: 'center' },
+  headingBlock: { alignItems: 'center', gap: 8 },
+  headline: { fontSize: 24, fontWeight: '800', color: '#fff', letterSpacing: -0.5, textAlign: 'center' },
+  stepLabel: { fontSize: 15, color: 'rgba(255,255,255,0.5)', textAlign: 'center' },
 
-  // Steps
-  stepList: { width: '100%', gap: 8 },
-  stepRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    padding: 12, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1,
+  progressTrack: {
+    width: '100%', height: 3, borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    overflow: 'hidden',
   },
-  stepIconWrap: {
-    width: 32, height: 32, borderRadius: 10,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  stepRowLabel: { flex: 1, fontSize: 13, fontWeight: '500' },
-  spinner: {
-    width: 16, height: 16, borderRadius: 8,
-    borderWidth: 2, borderColor: 'rgba(108,99,255,0.2)', borderTopColor: '#6C63FF',
+  progressFill: {
+    height: '100%', borderRadius: 2,
+    backgroundColor: '#6C63FF',
   },
 
-  hint: { fontSize: 12, color: 'rgba(255,255,255,0.25)', textAlign: 'center' },
+  hint: { fontSize: 13, color: 'rgba(255,255,255,0.3)', textAlign: 'center' },
 
-  // Error
   errorCenter: {
     flex: 1, justifyContent: 'center', alignItems: 'center',
     paddingHorizontal: 40, gap: 16,
