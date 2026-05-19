@@ -107,6 +107,9 @@ export default function TripsScreen() {
   const [renameValue, setRenameValue] = useState('');
   const [showRenameInput, setShowRenameInput] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [userGroups, setUserGroups] = useState<Array<{ id: string; name: string }>>([]);
+  const [shareTrip, setShareTrip] = useState<Trip | null>(null);
+  const [shareGroupPickerVisible, setShareGroupPickerVisible] = useState(false);
 
   useEffect(() => {
     getTakenTripIds().then(ids => setTakenTripIds(ids));
@@ -177,6 +180,17 @@ export default function TripsScreen() {
     void fetchTrips();
   }, [fetchTrips]);
 
+  useEffect(() => {
+    if (!user?.id) return;
+    supabase
+      .from('group_members')
+      .select('groups(id, name)')
+      .eq('user_id', user.id)
+      .then(({ data }) => {
+        if (data) setUserGroups((data as any[]).map(m => m.groups).filter(Boolean));
+      });
+  }, [user?.id]);
+
   const handleOpenBreakdown = useCallback((trip: Trip) => {
     setBreakdownTrip(trip);
     if (Platform.OS !== 'web') {
@@ -234,6 +248,27 @@ export default function TripsScreen() {
     setMenuTrip(null);
     console.log('[Trips] Shared trip:', menuTrip.title);
   }, [menuTrip]);
+
+  const handleShareTripToGroup = useCallback((trip: Trip) => {
+    setShareTrip(trip);
+    setShareGroupPickerVisible(true);
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  }, []);
+
+  const handleShareToGroup = useCallback(async (groupId: string) => {
+    if (!shareTrip || !user?.id) return;
+    setShareGroupPickerVisible(false);
+    await supabase.from('group_trips').insert({
+      group_id: groupId,
+      trip_request_id: shareTrip.id,
+      shared_by: user.id,
+      destination_name: shareTrip.title,
+      destination_country: shareTrip.country,
+      photo_url: shareTrip.image,
+    });
+    if (Platform.OS !== 'web') void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setShareTrip(null);
+  }, [shareTrip, user?.id]);
 
   const handleMenuDelete = useCallback(() => {
     if (!menuTrip) return;
@@ -368,9 +403,14 @@ export default function TripsScreen() {
           <View style={styles.cardHeader}>
             <View style={styles.cardTitleRow}>
               <Text style={styles.cardTitle}>{trip.title}</Text>
-              <TouchableOpacity style={styles.moreButton} onPress={(e) => { e.stopPropagation(); handleOpenMenu(trip); }}>
-                <MoreHorizontal size={18} color={colors.textTertiary} />
-              </TouchableOpacity>
+              <View style={styles.cardActions}>
+                <TouchableOpacity style={styles.moreButton} onPress={(e) => { e.stopPropagation(); handleShareTripToGroup(trip); }}>
+                  <Share2 size={16} color={colors.textTertiary} />
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.moreButton} onPress={(e) => { e.stopPropagation(); handleOpenMenu(trip); }}>
+                  <MoreHorizontal size={18} color={colors.textTertiary} />
+                </TouchableOpacity>
+              </View>
             </View>
             <View style={styles.locationRow}>
               <MapPin size={12} color={colors.textTertiary} />
@@ -443,7 +483,7 @@ export default function TripsScreen() {
         </View>
       </TouchableOpacity>
     );
-  }, [styles, colors, getStatusConfig, getActionConfig, handleTripAction, handleOpenBreakdown, handleOpenMenu, router]);
+  }, [styles, colors, getStatusConfig, getActionConfig, handleTripAction, handleOpenBreakdown, handleOpenMenu, handleShareTripToGroup, router]);
 
   if (!isLoggedIn) {
     return (
@@ -737,6 +777,45 @@ export default function TripsScreen() {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+
+      {/* Group picker modal */}
+      <Modal
+        visible={shareGroupPickerVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShareGroupPickerVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setShareGroupPickerVisible(false)}
+        >
+          <TouchableOpacity activeOpacity={1} style={styles.menuSheet}>
+            <View style={styles.sheetHandle} />
+            <Text style={styles.menuSheetTitle}>Share to Group</Text>
+            {userGroups.length === 0 ? (
+              <Text style={{ color: colors.textTertiary, fontSize: 14, textAlign: 'center', paddingVertical: 20 }}>
+                You haven't joined any groups yet
+              </Text>
+            ) : (
+              <View style={styles.menuOptions}>
+                {userGroups.map(group => (
+                  <TouchableOpacity
+                    key={group.id}
+                    style={styles.menuOption}
+                    onPress={() => void handleShareToGroup(group.id)}
+                  >
+                    <View style={[styles.menuOptionIcon, { backgroundColor: isDarkMode ? '#3B2A6E' : '#EDE9FE' }]}>
+                      <Users size={16} color={colors.primary} />
+                    </View>
+                    <Text style={styles.menuOptionText}>{group.name}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -910,6 +989,11 @@ const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
   },
   moreButton: {
     padding: 4,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   locationRow: {
     flexDirection: 'row',

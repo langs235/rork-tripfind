@@ -5,51 +5,41 @@ import {
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Modal,
-  TextInput,
-  Alert,
-  Platform,
-  KeyboardAvoidingView,
   RefreshControl,
   ActivityIndicator,
   Animated,
   Dimensions,
+  Share,
+  Alert,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
+import CreateGroupModal from '@/components/CreateGroupModal';
 
 const BG = '#07070D';
 const ACCENT = '#6C63FF';
 const SUCCESS = '#00D4A0';
 const { width: W } = Dimensions.get('window');
 
+interface GroupTrip {
+  id: string;
+  destination_name: string;
+  created_at: string;
+}
+
 interface Group {
   id: string;
   name: string;
-  memberCount: number;
-  pendingVotes: number;
-  lastTrip: string | null;
-  createdAt: string;
-}
-
-const GROUPS_KEY = 'tripfind_groups_v1';
-
-async function loadGroups(userId: string): Promise<Group[]> {
-  try {
-    const raw = await AsyncStorage.getItem(`${GROUPS_KEY}_${userId}`);
-    return raw ? (JSON.parse(raw) as Group[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-async function saveGroups(userId: string, groups: Group[]): Promise<void> {
-  await AsyncStorage.setItem(`${GROUPS_KEY}_${userId}`, JSON.stringify(groups));
+  invite_code: string;
+  member_count: number;
+  created_at: string;
+  group_trips: GroupTrip[];
 }
 
 const HOW_IT_WORKS = [
@@ -69,6 +59,7 @@ function GroupCard({
 }) {
   const initials = group.name.slice(0, 2).toUpperCase();
   const translateY = animVal.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
+  const tripCount = group.group_trips?.length ?? 0;
 
   return (
     <Animated.View style={{ opacity: animVal, transform: [{ translateY }], marginBottom: 12 }}>
@@ -77,13 +68,13 @@ function GroupCard({
           <Text style={styles.groupName} numberOfLines={1}>{group.name}</Text>
           <View style={styles.memberChip}>
             <Text style={styles.memberChipText}>
-              {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
+              {group.member_count} {group.member_count === 1 ? 'member' : 'members'}
             </Text>
           </View>
         </View>
 
         <Text style={styles.tripCount}>
-          {group.lastTrip ? '1 trip shared' : 'No trips yet'}
+          {tripCount > 0 ? `${tripCount} trip${tripCount > 1 ? 's' : ''} shared` : 'No trips yet'}
         </Text>
 
         <View style={styles.cardBottomRow}>
@@ -110,8 +101,6 @@ export default function HubScreen() {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
-  const [groupName, setGroupName] = useState('');
-  const [creating, setCreating] = useState(false);
 
   const orb1Anim = useRef(new Animated.Value(1)).current;
   const orb2Anim = useRef(new Animated.Value(1)).current;
@@ -160,14 +149,23 @@ export default function HubScreen() {
 
   const fetchGroups = useCallback(async () => {
     if (!user?.id) return;
-    const g = await loadGroups(user.id);
-    setGroups(g);
-    g.forEach((_, i) => {
-      cardAnims[i].setValue(0);
-      setTimeout(() => {
-        Animated.timing(cardAnims[i], { toValue: 1, duration: 350, useNativeDriver: true }).start();
-      }, 200 + i * 60);
-    });
+    const { data, error } = await supabase
+      .from('group_members')
+      .select('groups(id, name, invite_code, member_count, created_at, group_trips(id, destination_name, created_at))')
+      .eq('user_id', user.id)
+      .order('joined_at', { ascending: false });
+
+    if (!error && data) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const fetched = (data as any[]).map((m) => m.groups).filter(Boolean) as Group[];
+      setGroups(fetched);
+      fetched.forEach((_, i) => {
+        cardAnims[i].setValue(0);
+        setTimeout(() => {
+          Animated.timing(cardAnims[i], { toValue: 1, duration: 350, useNativeDriver: true }).start();
+        }, 200 + i * 60);
+      });
+    }
   }, [user?.id]);
 
   useEffect(() => {
@@ -182,61 +180,37 @@ export default function HubScreen() {
     setRefreshing(false);
   }, [fetchGroups]);
 
-  const handleCreateGroup = useCallback(async () => {
-    const name = groupName.trim();
-    if (!name) {
-      Alert.alert('Name required', 'Give your group a name.');
-      return;
-    }
-    if (!user?.id) return;
-
-    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setCreating(true);
-
-    const newGroup: Group = {
-      id: `g_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      name,
-      memberCount: 1,
-      pendingVotes: 0,
-      lastTrip: null,
-      createdAt: new Date().toISOString(),
-    };
-
-    let updatedGroups: Group[] = [];
-    setGroups(prev => {
-      updatedGroups = [newGroup, ...prev];
-      return updatedGroups;
-    });
-
-    try {
-      await saveGroups(user.id, updatedGroups);
-    } catch (err) {
-      console.warn('[Hub] Failed to persist group:', err);
-      Alert.alert('Save failed', 'Group created but could not be saved — it may disappear on restart.');
-    }
-
-    setGroupName('');
+  const handleGroupCreated = useCallback(async (groupId: string, groupName: string) => {
     setShowCreate(false);
-    setCreating(false);
-
-    router.push({ pathname: '/(tabs)/hub/[id]', params: { id: newGroup.id, name: newGroup.name } });
-  }, [groupName, user?.id, router]);
+    await fetchGroups();
+    router.push({ pathname: '/(tabs)/hub/[id]', params: { id: groupId, name: groupName } });
+  }, [fetchGroups, router]);
 
   const handleOpenGroup = useCallback((group: Group) => {
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     router.push({ pathname: '/(tabs)/hub/[id]', params: { id: group.id, name: group.name } });
   }, [router]);
 
-  const handleInvite = useCallback(() => {
-    Alert.alert(
-      'Invite friends',
-      'Share your invite link. You both get 1 free check when they join.',
-      [
-        { text: 'Copy link', onPress: () => {} },
-        { text: 'Cancel', style: 'cancel' },
-      ],
+  const handleInvite = useCallback(async () => {
+    if (!user?.id) return;
+    // Use a consistent code derived from user ID
+    const code = user.id.replace(/-/g, '').substring(0, 8);
+
+    // Ensure referral record exists
+    await supabase.from('referrals').upsert(
+      { referrer_id: user.id, invite_code: code },
+      { onConflict: 'invite_code', ignoreDuplicates: true }
     );
-  }, []);
+
+    if (Platform.OS === 'web') {
+      Alert.alert('Invite link', `tripfind.app/invite/${code}`);
+      return;
+    }
+    await Share.share({
+      title: 'Join TripFind',
+      message: `Join me on TripFind — the app that tells you if a trip actually works! Use my code ${code} to get a free Reality Check.\nhttps://tripfind.app/invite/${code}`,
+    });
+  }, [user?.id]);
 
   const shineTranslate = shineAnim.interpolate({
     inputRange: [0, 1],
@@ -247,7 +221,6 @@ export default function HubScreen() {
 
   return (
     <View style={styles.root}>
-      {/* Orbs */}
       <Animated.View style={[styles.orb1, { transform: [{ scale: orb1Anim }] }]} />
       <Animated.View style={[styles.orb2, { transform: [{ scale: orb2Anim }] }]} />
 
@@ -305,7 +278,6 @@ export default function HubScreen() {
               style={styles.createBtn}
               onPress={() => {
                 if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setGroupName('');
                 setShowCreate(true);
               }}
               activeOpacity={0.8}
@@ -321,7 +293,7 @@ export default function HubScreen() {
               </LinearGradient>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.inviteBtn} onPress={handleInvite} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.inviteBtn} onPress={() => void handleInvite()} activeOpacity={0.8}>
               <Ionicons name="gift-outline" size={16} color="#a78bfa" />
               <Text style={styles.inviteBtnText}>Invite · get 1 check</Text>
             </TouchableOpacity>
@@ -337,7 +309,7 @@ export default function HubScreen() {
               },
             ]}
           >
-            <TouchableOpacity style={styles.banner} onPress={handleInvite} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.banner} onPress={() => void handleInvite()} activeOpacity={0.8}>
               <Animated.View style={[styles.bannerShine, { transform: [{ translateX: shineTranslate }] }]}>
                 <LinearGradient
                   colors={['transparent', 'rgba(0,212,160,0.06)', 'transparent']}
@@ -346,7 +318,6 @@ export default function HubScreen() {
                   style={{ flex: 1 }}
                 />
               </Animated.View>
-
               <View style={styles.bannerIconWrap}>
                 <Ionicons name="person-add-outline" size={18} color={SUCCESS} />
               </View>
@@ -372,20 +343,9 @@ export default function HubScreen() {
                 },
               ]}
             >
-              {/* Icon with animated rings */}
               <View style={styles.emptyIconOuter}>
-                <Animated.View
-                  style={[
-                    styles.ring2,
-                    { opacity: ring2Anim, transform: [{ scale: ring2Scale }] },
-                  ]}
-                />
-                <Animated.View
-                  style={[
-                    styles.ring1,
-                    { opacity: ring1Anim, transform: [{ scale: ring1Scale }] },
-                  ]}
-                />
+                <Animated.View style={[styles.ring2, { opacity: ring2Anim, transform: [{ scale: ring2Scale }] }]} />
+                <Animated.View style={[styles.ring1, { opacity: ring1Anim, transform: [{ scale: ring1Scale }] }]} />
                 <View style={styles.emptyIconInner}>
                   <Ionicons name="people-outline" size={36} color="rgba(108,99,255,0.5)" />
                 </View>
@@ -420,57 +380,11 @@ export default function HubScreen() {
         </ScrollView>
       )}
 
-      {/* Create group modal */}
-      <Modal
+      <CreateGroupModal
         visible={showCreate}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowCreate(false)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalWrap}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <TouchableOpacity
-            style={styles.modalBackdrop}
-            activeOpacity={1}
-            onPress={() => setShowCreate(false)}
-          />
-          <View style={[styles.modalSheet, { paddingBottom: insets.bottom + 20 }]}>
-            <View style={styles.modalHandle} />
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>New group</Text>
-              <TouchableOpacity style={styles.modalClose} onPress={() => setShowCreate(false)}>
-                <Ionicons name="close" size={18} color="rgba(255,255,255,0.5)" />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.modalHint}>
-              Give your group a name. You can invite friends after.
-            </Text>
-            <TextInput
-              style={styles.modalInput}
-              placeholder="e.g. Summer 2025 crew"
-              placeholderTextColor="rgba(255,255,255,0.25)"
-              value={groupName}
-              onChangeText={setGroupName}
-              autoFocus
-              maxLength={40}
-              returnKeyType="done"
-              onSubmitEditing={handleCreateGroup}
-            />
-            <TouchableOpacity
-              style={[styles.createGroupBtn, (!groupName.trim() || creating) && { opacity: 0.45 }]}
-              onPress={handleCreateGroup}
-              disabled={!groupName.trim() || creating}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.createGroupBtnText}>
-                {creating ? 'Creating…' : 'Create group'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        onClose={() => setShowCreate(false)}
+        onCreated={handleGroupCreated}
+      />
     </View>
   );
 }
@@ -488,11 +402,8 @@ const styles = StyleSheet.create({
   },
 
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingBottom: 8,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 24, paddingBottom: 8,
   },
   headerTitle: { fontSize: 26, fontWeight: '800', color: '#fff', letterSpacing: -0.5 },
   profileBtn: {
@@ -510,14 +421,9 @@ const styles = StyleSheet.create({
     flex: 1, height: 50, borderRadius: 16, overflow: 'hidden',
     shadowColor: ACCENT,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    elevation: 6,
+    shadowOpacity: 0.4, shadowRadius: 20, elevation: 6,
   },
-  createBtnGradient: {
-    flex: 1, flexDirection: 'row',
-    alignItems: 'center', justifyContent: 'center', gap: 6,
-  },
+  createBtnGradient: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   createBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
   inviteBtn: {
     flex: 1, height: 50, borderRadius: 16,
@@ -535,10 +441,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: 'rgba(0,212,160,0.18)',
     overflow: 'hidden',
   },
-  bannerShine: {
-    position: 'absolute', top: 0, bottom: 0,
-    width: W * 0.6,
-  },
+  bannerShine: { position: 'absolute', top: 0, bottom: 0, width: W * 0.6 },
   bannerIconWrap: {
     width: 36, height: 36, borderRadius: 11,
     alignItems: 'center', justifyContent: 'center',
@@ -550,14 +453,8 @@ const styles = StyleSheet.create({
 
   centerWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
 
-  emptyWrap: {
-    alignItems: 'center', paddingTop: 32, paddingHorizontal: 8,
-  },
-  emptyIconOuter: {
-    width: 120, height: 120,
-    alignItems: 'center', justifyContent: 'center',
-    marginBottom: 20,
-  },
+  emptyWrap: { alignItems: 'center', paddingTop: 32, paddingHorizontal: 8 },
+  emptyIconOuter: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
   emptyIconInner: {
     width: 80, height: 80, borderRadius: 24,
     alignItems: 'center', justifyContent: 'center',
@@ -565,13 +462,11 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: 'rgba(108,99,255,0.2)',
   },
   ring1: {
-    position: 'absolute',
-    width: 100, height: 100, borderRadius: 34,
+    position: 'absolute', width: 100, height: 100, borderRadius: 34,
     borderWidth: 1, borderColor: 'rgba(108,99,255,0.12)',
   },
   ring2: {
-    position: 'absolute',
-    width: 120, height: 120, borderRadius: 44,
+    position: 'absolute', width: 120, height: 120, borderRadius: 44,
     borderWidth: 1, borderColor: 'rgba(108,99,255,0.06)',
   },
   emptyTitle: {
@@ -637,41 +532,4 @@ const styles = StyleSheet.create({
     flex: 1, alignItems: 'center', justifyContent: 'center',
     paddingHorizontal: 28, gap: 12,
   },
-
-  modalWrap: { flex: 1, justifyContent: 'flex-end' },
-  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
-  modalSheet: {
-    backgroundColor: '#0F0F1A',
-    borderTopLeftRadius: 28, borderTopRightRadius: 28,
-    paddingTop: 12, paddingHorizontal: 20,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-  },
-  modalHandle: {
-    width: 36, height: 4, borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    alignSelf: 'center', marginBottom: 20,
-  },
-  modalHeader: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginBottom: 8,
-  },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: '#fff', letterSpacing: -0.4 },
-  modalClose: {
-    width: 36, height: 36, borderRadius: 18,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  modalHint: { fontSize: 14, color: 'rgba(255,255,255,0.5)', lineHeight: 20, marginBottom: 16 },
-  modalInput: {
-    borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,
-    fontSize: 15, color: '#fff',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    marginBottom: 16,
-  },
-  createGroupBtn: {
-    borderRadius: 14, paddingVertical: 16,
-    alignItems: 'center', backgroundColor: ACCENT,
-  },
-  createGroupBtnText: { fontSize: 16, fontWeight: '700', color: '#fff' },
 });
