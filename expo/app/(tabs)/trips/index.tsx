@@ -360,7 +360,7 @@ export default function TripsScreen() {
     ])).start();
   }, []);
 
-  // ── Entrance animations ────────────────────────────────────────────────────
+  // ── Entrance animations (run once on mount) ───────────────────────────────
   const headerOp  = useRef(new Animated.Value(0)).current;
   const headerY   = useRef(new Animated.Value(20)).current;
   const tabsOp    = useRef(new Animated.Value(0)).current;
@@ -372,6 +372,20 @@ export default function TripsScreen() {
   const c1X       = useRef(new Animated.Value(-20)).current;
   const c2Op      = useRef(new Animated.Value(0)).current;
   const c2X       = useRef(new Animated.Value(-20)).current;
+
+  useEffect(() => {
+    const t = (val: Animated.Value, to: number, dur: number, delay = 0) =>
+      Animated.timing(val, { toValue: to, duration: dur, delay, useNativeDriver: true });
+    const sp = (val: Animated.Value, to: number, delay = 0) =>
+      Animated.spring(val, { toValue: to, tension: 80, friction: 8, delay, useNativeDriver: true });
+    Animated.parallel([
+      t(headerOp, 1, 300, 0),   sp(headerY, 0, 0),
+      t(tabsOp,   1, 300, 50),  sp(tabsY, 0, 50),
+      t(heroOp,   1, 400, 100), sp(heroY, 0, 100), sp(heroSc, 1, 100),
+      t(c1Op,     1, 350, 200), sp(c1X, 0, 200),
+      t(c2Op,     1, 350, 280), sp(c2X, 0, 280),
+    ]).start();
+  }, []);
 
   // ── Counts ─────────────────────────────────────────────────────────────────
   const counts: Record<Category, number> = {
