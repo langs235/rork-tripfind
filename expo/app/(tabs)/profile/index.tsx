@@ -1,35 +1,54 @@
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Image, Dimensions } from "react-native";
-import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { MapPin, Calendar, Settings, Edit3, Share2, ChevronRight, Globe, CheckCircle, Star, Compass, Moon, Sun, Trophy } from "lucide-react-native";
-import { useMemo, useCallback, useState, useEffect } from "react";
-import { LinearGradient } from "expo-linear-gradient";
-import { useAuth } from "@/contexts/AuthContext";
-import { useAppSettings } from "@/contexts/AppSettingsContext";
-import { useSubscription } from "@/contexts/SubscriptionContext";
-import { useUsage } from "@/hooks/useUsage";
-import { supabase } from "@/lib/supabase";
-import { getTakenTripIds } from "@/lib/tripStatus";
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Animated,
+  Platform,
+  Share,
+  Dimensions,
+  StatusBar,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
+import { useAuth } from '@/contexts/AuthContext';
+import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useSubscription } from '@/contexts/SubscriptionContext';
+import { useUsage } from '@/hooks/useUsage';
+import { supabase } from '@/lib/supabase';
+import { getTakenTripIds } from '@/lib/tripStatus';
 
-const { width: _width } = Dimensions.get("window");
+const { width: W } = Dimensions.get('window');
+const HERO_H = 280;
+const BG = '#07070D';
+const ACCENT = '#6C63FF';
+const SUCCESS = '#00D4A0';
+const ALMOST = '#a78bfa';
+const WARN = '#FF9500';
 
-
-const BASE_MENU_ITEMS = [
-  { id: 'trips', label: 'My Trips', icon: Compass, route: '/(tabs)/profile/my-trips' },
-  { id: 'achievements', label: 'Achievements', icon: Trophy, route: '/(tabs)/profile/achievements' },
-  { id: 'reviews', label: 'My Reviews', icon: Star, route: '/(tabs)/profile/reviews' },
-  { id: 'preferences', label: 'Travel Preferences', icon: Globe, route: '/(tabs)/profile/travel-preferences' },
-  { id: 'settings', label: 'Settings', icon: Settings, route: '/(tabs)/profile/settings' },
-];
+const STYLE_TAGS = [
+  { id: 'adventure', label: 'Adventure', icon: 'compass-outline' },
+  { id: 'culture', label: 'Culture', icon: 'business-outline' },
+  { id: 'beach', label: 'Beach', icon: 'sunny-outline' },
+  { id: 'food', label: 'Food', icon: 'restaurant-outline' },
+  { id: 'luxury', label: 'Luxury', icon: 'diamond-outline' },
+  { id: 'budget', label: 'Budget', icon: 'wallet-outline' },
+  { id: 'photography', label: 'Photography', icon: 'camera-outline' },
+  { id: 'nightlife', label: 'Nightlife', icon: 'musical-notes-outline' },
+] as const;
 
 export default function ProfileScreen() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, isLoggedIn } = useAuth();
-  const { colors, isDarkMode, toggleTheme } = useAppSettings();
+  const { isDarkMode, toggleTheme } = useAppSettings();
   const { subscription, generationsRemaining, generationLimit } = useSubscription();
   const { usage } = useUsage(user?.id);
-
-  const styles = useMemo(() => createStyles(colors, isDarkMode), [colors, isDarkMode]);
 
   const [tripCount, setTripCount] = useState(0);
   const [tripsCompleted, setTripsCompleted] = useState(0);
@@ -61,912 +80,706 @@ export default function ProfileScreen() {
       .then(({ count }) => setReviewsWritten(count ?? 0));
   }, [user]);
 
-  const avatarUrl = user?.avatarUrl ||
-    `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.fullName || 'T')}&background=6B4EFF&color=fff&size=150`;
+  // Entrance animations
+  const navAnim = useRef(new Animated.Value(0)).current;
+  const avatarAnim = useRef(new Animated.Value(0)).current;
+  const actionAnim = useRef(new Animated.Value(0)).current;
+  const passportAnim = useRef(new Animated.Value(0)).current;
+  const usageAnim = useRef(new Animated.Value(0)).current;
+  const styleAnim = useRef(new Animated.Value(0)).current;
+  const ctaAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const spring = (anim: Animated.Value, delay: number) =>
+      Animated.spring(anim, {
+        toValue: 1, tension: 80, friction: 8, delay,
+        useNativeDriver: true,
+      });
+    Animated.parallel([
+      spring(navAnim, 0),
+      spring(avatarAnim, 50),
+      spring(actionAnim, 100),
+      spring(passportAnim, 150),
+      spring(usageAnim, 200),
+      spring(styleAnim, 250),
+      spring(ctaAnim, 300),
+    ]).start();
+  }, []);
+
+  const animStyle = (anim: Animated.Value) => ({
+    opacity: anim,
+    transform: [{
+      translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [20, 0] }),
+    }],
+  });
+
+  // Orb animations
+  const orb1 = useRef(new Animated.Value(0)).current;
+  const orb2 = useRef(new Animated.Value(0)).current;
+  const orb3 = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = (anim: Animated.Value, dur: number) =>
+      Animated.loop(Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: dur, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: dur, useNativeDriver: true }),
+      ]));
+    loop(orb1, 4000).start();
+    loop(orb2, 5000).start();
+    loop(orb3, 3500).start();
+  }, []);
+
+  // Slow glow/pulse animations (non-native: shadow props)
+  const glowAnim = useRef(new Animated.Value(0)).current;
+  const badgeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const slowLoop = (anim: Animated.Value, dur: number) =>
+      Animated.loop(Animated.sequence([
+        Animated.timing(anim, { toValue: 1, duration: dur, useNativeDriver: false }),
+        Animated.timing(anim, { toValue: 0, duration: dur, useNativeDriver: false }),
+      ]));
+    slowLoop(glowAnim, 3000).start();
+    slowLoop(badgeAnim, 2000).start();
+  }, []);
+
+  // Native-driver animations
+  const dotAnim = useRef(new Animated.Value(1)).current;
+  const shineAnim = useRef(new Animated.Value(0)).current;
+  const refIconAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.loop(Animated.sequence([
+      Animated.timing(dotAnim, { toValue: 0.5, duration: 2000, useNativeDriver: true }),
+      Animated.timing(dotAnim, { toValue: 1, duration: 2000, useNativeDriver: true }),
+    ])).start();
+    Animated.loop(Animated.timing(shineAnim, {
+      toValue: 1, duration: 3000, useNativeDriver: true,
+    })).start();
+    Animated.loop(Animated.sequence([
+      Animated.timing(refIconAnim, { toValue: 1, duration: 2000, useNativeDriver: true }),
+      Animated.timing(refIconAnim, { toValue: 0, duration: 2000, useNativeDriver: true }),
+    ])).start();
+  }, []);
 
   const userData = {
     name: user?.fullName || user?.email?.split('@')[0] || 'Traveler',
-    username: user?.email ? `@${user.email.split('@')[0]}` : '',
-    bio: user?.bio ?? '',
-    location: user?.location ?? '',
+    handle: user?.email ? user.email.split('@')[0] : 'traveler',
     joinedDate: user?.createdAt
       ? new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
       : '',
-    avatar: avatarUrl,
-    isVerified: false,
-    stats: { tripsPlanned: tripCount, tripsCompleted, reviewsWritten, countriesVisited },
-    preferences: [] as string[],
-    recentTrips: [] as { id: string; destination: string; image: string; date: string }[],
+    initial: (user?.fullName || user?.email || 'T').charAt(0).toUpperCase(),
   };
 
-  const [_activeTab, _setActiveTab] = useState<'trips' | 'reviews' | 'photos' | 'saved'>('trips');
+  const tierLabel = usage.is_whitelisted
+    ? 'Developer'
+    : (usage.tier.charAt(0).toUpperCase() + usage.tier.slice(1));
+  const isUnlimited = usage.is_whitelisted;
 
   const handleEditProfile = useCallback(() => {
-    router.push("/(tabs)/profile/edit-profile");
+    router.push('/(tabs)/profile/edit-profile');
   }, [router]);
 
-  const handleShare = useCallback(() => {
-    console.log('[Profile] Sharing profile');
+  const handleShare = useCallback(async () => {
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await Share.share({ message: `Check out TripFind! 🌍` });
   }, []);
 
-  const MENU_ITEMS = useMemo(() => BASE_MENU_ITEMS.map(item => ({
-    ...item,
-    count: item.id === 'trips' ? tripCount : undefined,
-  })), [tripCount]);
-
-  const handleMenuItem = useCallback((item: typeof MENU_ITEMS[0]) => {
-    if (item.route) {
-      router.push(item.route as any);
-    }
-  }, [router]);
+  const handleInvite = useCallback(async () => {
+    if (!user?.id) return;
+    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const code = user.id.replace(/-/g, '').substring(0, 8);
+    await Share.share({
+      message: `Join TripFind with my referral link!\nhttps://tripfind.app/invite/${code}`,
+    });
+  }, [user?.id]);
 
   if (!isLoggedIn) {
     return (
-      <SafeAreaView style={styles.container} edges={["top"]}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Profile</Text>
-          <TouchableOpacity style={styles.themeButton} onPress={toggleTheme}>
-            {isDarkMode ? <Sun size={20} color={colors.text} /> : <Moon size={20} color={colors.text} />}
-          </TouchableOpacity>
-        </View>
-        <View style={styles.guestContainer}>
-          <View style={styles.guestAvatarPlaceholder}>
-            <Text style={styles.guestAvatarIcon}>✈️</Text>
+      <View style={styles.root}>
+        <StatusBar barStyle="light-content" />
+        <View style={styles.guestWrap}>
+          <View style={styles.guestIconWrap}>
+            <Ionicons name="airplane-outline" size={40} color={ACCENT} />
           </View>
           <Text style={styles.guestTitle}>Start your journey</Text>
-          <Text style={styles.guestSubtitle}>Create an account to save trips, track your adventures, and more.</Text>
-          <TouchableOpacity style={styles.guestPrimaryButton} onPress={() => router.push('/(auth)/register')}>
-            <Text style={styles.guestPrimaryButtonText}>Create Account</Text>
+          <Text style={styles.guestSub}>
+            Create an account to save trips, track your adventures, and more.
+          </Text>
+          <TouchableOpacity
+            style={styles.guestPrimary}
+            onPress={() => router.push('/(auth)/register')}
+          >
+            <Text style={styles.guestPrimaryText}>Create Account</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.guestSecondaryButton} onPress={() => router.push('/(auth)/login')}>
-            <Text style={styles.guestSecondaryButtonText}>Sign In</Text>
+          <TouchableOpacity
+            style={styles.guestSecondary}
+            onPress={() => router.push('/(auth)/login')}
+          >
+            <Text style={styles.guestSecondaryText}>Sign In</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Profile</Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity style={styles.themeButton} onPress={toggleTheme}>
-              {isDarkMode ? (
-                <Sun size={20} color={colors.text} />
-              ) : (
-                <Moon size={20} color={colors.text} />
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.settingsButton} onPress={() => router.push('/(tabs)/profile/settings')}>
-              <Settings size={20} color={colors.text} />
-            </TouchableOpacity>
-          </View>
-        </View>
+    <View style={styles.root}>
+      <StatusBar barStyle="light-content" />
 
-        <View style={styles.profileSection}>
-          <View style={styles.avatarContainer}>
-            <Image source={{ uri: userData.avatar }} style={styles.avatar} />
-            {userData.isVerified && (
-              <View style={styles.verifiedBadge}>
-                <CheckCircle size={16} color="#fff" fill="#10B981" />
+      {/* Hero background */}
+      <View style={styles.heroBg}>
+        <LinearGradient
+          colors={['#0f0820', '#1a0f40', '#0d2a3a', BG]}
+          locations={[0, 0.3, 0.65, 1]}
+          start={{ x: 0.2, y: 0 }}
+          end={{ x: 0.8, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <Animated.View
+          style={[styles.orb1, {
+            transform: [
+              { scale: orb1.interpolate({ inputRange: [0, 1], outputRange: [1, 1.2] }) },
+              { translateX: orb1.interpolate({ inputRange: [0, 1], outputRange: [0, 15] }) },
+              { translateY: orb1.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) },
+            ],
+          }]}
+        >
+          <LinearGradient
+            colors={['rgba(108,99,255,0.45)', 'transparent']}
+            style={StyleSheet.absoluteFill}
+            start={{ x: 0.3, y: 0.3 }} end={{ x: 0.7, y: 0.7 }}
+          />
+        </Animated.View>
+        <Animated.View
+          style={[styles.orb2, {
+            transform: [
+              { scale: orb2.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) },
+              { translateX: orb2.interpolate({ inputRange: [0, 1], outputRange: [0, -10] }) },
+              { translateY: orb2.interpolate({ inputRange: [0, 1], outputRange: [0, 15] }) },
+            ],
+          }]}
+        >
+          <LinearGradient
+            colors={['rgba(0,212,160,0.25)', 'transparent']}
+            style={StyleSheet.absoluteFill}
+            start={{ x: 0.3, y: 0.3 }} end={{ x: 0.7, y: 0.7 }}
+          />
+        </Animated.View>
+        <Animated.View
+          style={[styles.orb3, {
+            transform: [
+              { scale: orb3.interpolate({ inputRange: [0, 1], outputRange: [1, 1.4] }) },
+              { translateX: orb3.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }) },
+              { translateY: orb3.interpolate({ inputRange: [0, 1], outputRange: [0, -10] }) },
+            ],
+          }]}
+        >
+          <LinearGradient
+            colors={['rgba(167,139,250,0.2)', 'transparent']}
+            style={StyleSheet.absoluteFill}
+            start={{ x: 0.3, y: 0.3 }} end={{ x: 0.7, y: 0.7 }}
+          />
+        </Animated.View>
+        <LinearGradient
+          colors={[BG, 'transparent']}
+          start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }}
+          style={styles.heroBottomFade}
+        />
+      </View>
+
+      <ScrollView
+        style={styles.scroll}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 100 }}
+      >
+        {/* Top nav */}
+        <Animated.View style={[styles.topNav, { paddingTop: insets.top + 4 }, animStyle(navAnim)]}>
+          <TouchableOpacity style={styles.navBtn} onPress={toggleTheme} activeOpacity={0.8}>
+            <Ionicons name="moon-outline" size={17} color="rgba(255,255,255,0.7)" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.navBtn}
+            onPress={() => router.push('/(tabs)/profile/settings')}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="settings-outline" size={17} color="rgba(255,255,255,0.7)" />
+          </TouchableOpacity>
+        </Animated.View>
+
+        {/* Profile hero */}
+        <Animated.View style={[styles.profileHero, animStyle(avatarAnim)]}>
+          <View style={styles.avatarWrap}>
+            <Animated.View
+              style={[styles.avatarGlow, {
+                shadowOpacity: glowAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.65] }),
+                shadowRadius: glowAnim.interpolate({ inputRange: [0, 1], outputRange: [32, 48] }),
+              }]}
+            >
+              <LinearGradient
+                colors={[ACCENT, '#4F46E5', SUCCESS]}
+                locations={[0, 0.5, 1]}
+                start={{ x: 0.1, y: 0.1 }} end={{ x: 0.9, y: 0.9 }}
+                style={styles.avatar}
+              >
+                <Text style={styles.avatarInitial}>{userData.initial}</Text>
+              </LinearGradient>
+            </Animated.View>
+            <Animated.View style={[styles.onlineDot, { opacity: dotAnim }]} />
+          </View>
+
+          <View style={styles.identity}>
+            <Animated.View
+              style={[styles.tierBadge, {
+                shadowOpacity: badgeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.2, 0.5] }),
+                shadowRadius: badgeAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 16] }),
+              }]}
+            >
+              <Ionicons name="flash-outline" size={10} color={ALMOST} />
+              <Text style={styles.tierText}>{tierLabel}</Text>
+            </Animated.View>
+            <Text style={styles.userName}>{userData.name}</Text>
+            <Text style={styles.userHandle}>@{userData.handle}</Text>
+            {userData.joinedDate ? (
+              <View style={styles.joinedRow}>
+                <Ionicons name="calendar-outline" size={11} color="rgba(255,255,255,0.25)" />
+                <Text style={styles.joinedText}>Joined {userData.joinedDate}</Text>
               </View>
-            )}
+            ) : null}
           </View>
+        </Animated.View>
 
-          <View style={styles.nameSection}>
-            <View style={styles.nameRow}>
-              <Text style={styles.displayName}>{userData.name}</Text>
-            </View>
-            <Text style={styles.username}>{userData.username}</Text>
-            <Text style={styles.bio}>{userData.bio}</Text>
-            
-            <View style={styles.locationRow}>
-              <MapPin size={14} color={colors.textTertiary} />
-              <Text style={styles.locationText}>{userData.location}</Text>
-              <View style={styles.dotSeparator} />
-              <Calendar size={14} color={colors.textTertiary} />
-              <Text style={styles.locationText}>Joined {userData.joinedDate}</Text>
-            </View>
+        {/* Action buttons */}
+        <Animated.View style={[styles.actionRow, animStyle(actionAnim)]}>
+          <TouchableOpacity style={styles.editBtn} onPress={handleEditProfile} activeOpacity={0.8}>
+            <Ionicons name="pencil-outline" size={14} color="rgba(255,255,255,0.7)" />
+            <Text style={styles.editBtnText}>Edit Profile</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.shareBtn} onPress={handleShare} activeOpacity={0.8}>
+            <Ionicons name="share-outline" size={18} color="rgba(255,255,255,0.55)" />
+          </TouchableOpacity>
+        </Animated.View>
+
+        {/* Travel Passport */}
+        <Animated.View style={[styles.passport, animStyle(passportAnim)]}>
+          <View style={styles.passportHeader}>
+            <Text style={styles.passportLabel}>TRAVEL PASSPORT</Text>
+            <Text style={styles.passportCountries}>🌍 {countriesVisited} countries visited</Text>
           </View>
-
-          <View style={styles.actionButtons}>
-            <TouchableOpacity style={styles.editButton} onPress={handleEditProfile}>
-              <Edit3 size={16} color={colors.text} />
-              <Text style={styles.editButtonText}>Edit Profile</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.shareButton} onPress={handleShare}>
-              <Share2 size={18} color={colors.textTertiary} />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Stats grid */}
-        <View style={[styles.statsSection, { marginTop: 16, marginHorizontal: 20 }]}>
-          {[
-            { label: 'Trips Planned', value: userData.stats.tripsPlanned, icon: Compass, color: '#6B4EFF', bg: isDarkMode ? 'rgba(107,78,255,0.12)' : 'rgba(107,78,255,0.07)' },
-            { label: 'Trips Taken', value: userData.stats.tripsCompleted, icon: CheckCircle, color: '#10B981', bg: isDarkMode ? 'rgba(16,185,129,0.12)' : 'rgba(16,185,129,0.07)' },
-            { label: 'Countries', value: userData.stats.countriesVisited, icon: Globe, color: '#F59E0B', bg: isDarkMode ? 'rgba(245,158,11,0.12)' : 'rgba(245,158,11,0.07)' },
-            { label: 'Reviews', value: userData.stats.reviewsWritten, icon: Star, color: '#E8475F', bg: isDarkMode ? 'rgba(232,71,95,0.12)' : 'rgba(232,71,95,0.07)' },
-          ].map(stat => {
-            const Icon = stat.icon;
-            return (
-              <View key={stat.label} style={[styles.statCard, { backgroundColor: colors.surface, borderColor: isDarkMode ? colors.border : colors.cardBorder }]}>
-                <View style={[styles.statIconContainer, { backgroundColor: stat.bg }]}>
-                  <Icon size={16} color={stat.color} />
-                </View>
-                <Text style={[styles.statNumber, { color: colors.text }]}>{stat.value}</Text>
-                <Text style={[styles.statLabel, { color: colors.textTertiary }]}>{stat.label}</Text>
+          <View style={styles.statsRow}>
+            {[
+              { value: tripCount, label: 'Trips Planned', color: ACCENT, barColor: ACCENT },
+              { value: tripsCompleted, label: 'Trips Taken', color: SUCCESS, barColor: SUCCESS },
+              { value: countriesVisited, label: 'Countries', color: WARN, barColor: WARN },
+              { value: reviewsWritten, label: 'Reviews', color: ALMOST, barColor: ALMOST },
+            ].map((stat, i) => (
+              <View
+                key={stat.label}
+                style={[
+                  styles.statCol,
+                  i < 3 && { borderRightWidth: 1, borderRightColor: 'rgba(255,255,255,0.05)' },
+                ]}
+              >
+                <View style={[styles.statBar, { backgroundColor: stat.barColor }]} />
+                <Text style={[styles.statNum, { color: stat.color }]}>{stat.value}</Text>
+                <Text style={styles.statLabel}>{stat.label}</Text>
               </View>
-            );
-          })}
-        </View>
+            ))}
+          </View>
+        </Animated.View>
 
-        {/* Monthly usage summary */}
+        {/* Usage section */}
         {!usage.loading && (
-          <View style={{ marginHorizontal: 20, marginTop: 16, backgroundColor: isDarkMode ? 'rgba(107,78,255,0.08)' : 'rgba(107,78,255,0.06)', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: isDarkMode ? 'rgba(107,78,255,0.2)' : 'rgba(107,78,255,0.15)' }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={{ fontSize: 14, fontWeight: '600', color: colors.text }}>This month</Text>
-              {usage.is_whitelisted ? (
-                <Text style={{ fontSize: 12, color: '#A78BFA', fontWeight: '700' }}>⚡ Developer — Unlimited</Text>
-              ) : (
-                <Text style={{ fontSize: 12, fontWeight: '600', color: usage.tier === 'premium' ? '#FFD700' : usage.tier === 'basic' ? '#A78BFA' : colors.textTertiary }}>
-                  {usage.tier.charAt(0).toUpperCase() + usage.tier.slice(1)}
-                </Text>
+          <Animated.View style={[styles.usageWrap, animStyle(usageAnim)]}>
+            <Animated.View
+              style={[styles.usageShine, {
+                transform: [{
+                  translateX: shineAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [-W * 0.6, W * 1.6],
+                  }),
+                }],
+              }]}
+              pointerEvents="none"
+            >
+              <LinearGradient
+                colors={['transparent', 'rgba(108,99,255,0.05)', 'transparent']}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                style={{ flex: 1 }}
+              />
+            </Animated.View>
+
+            <View style={styles.usageTop}>
+              <Text style={styles.usageTitle}>This month</Text>
+              {!isUnlimited && (
+                <TouchableOpacity
+                  style={styles.upgradeBtn}
+                  onPress={() => router.push('/subscription')}
+                  activeOpacity={0.85}
+                >
+                  <LinearGradient
+                    colors={[ACCENT, '#4F46E5']}
+                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                    style={styles.upgradeBtnGrad}
+                  >
+                    <Text style={styles.upgradeBtnText}>Upgrade</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
               )}
             </View>
 
             {[
-              { label: 'Detections', used: usage.detections_used, limit: usage.detections_limit },
-              { label: 'Trip generations', used: usage.trips_generated, limit: usage.trips_limit },
-              { label: 'AI-built trips', used: usage.cluster_trips_generated, limit: usage.cluster_trips_limit },
-            ].map(({ label, used: rowUsed, limit }) => (
-              <View key={label} style={{ marginBottom: 10 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <Text style={{ fontSize: 13, color: colors.textTertiary }}>{label}</Text>
-                  <Text style={{ fontSize: 13, color: colors.text, fontWeight: '600' }}>
-                    {rowUsed} / {limit === null ? '∞' : limit}
-                  </Text>
-                </View>
-                {limit !== null && (
-                  <View style={{ height: 4, backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)', borderRadius: 2, overflow: 'hidden' }}>
-                    <View style={{ height: '100%', borderRadius: 2, width: `${Math.min((rowUsed / Math.max(limit, 1)) * 100, 100)}%` as any, backgroundColor: rowUsed >= limit ? '#E74C3C' : '#6B4EFF' }} />
+              {
+                label: 'Reality Checks',
+                used: usage.reality_checks_used,
+                limit: usage.reality_checks_limit,
+                fillColors: [ACCENT, ALMOST] as [string, string],
+              },
+              {
+                label: 'Trip Generations',
+                used: usage.trips_generated,
+                limit: usage.trips_limit,
+                fillColors: [SUCCESS, ACCENT] as [string, string],
+              },
+              {
+                label: 'Detections',
+                used: usage.detections_used,
+                limit: usage.detections_limit,
+                fillColors: [WARN, '#FF6B00'] as [string, string],
+              },
+            ].map(({ label, used, limit, fillColors }) => {
+              const pct = limit !== null
+                ? Math.min((used / Math.max(limit, 1)) * 100, 100)
+                : 100;
+              return (
+                <View key={label} style={styles.usageRow}>
+                  <View style={styles.usageRowTop}>
+                    <Text style={styles.usageRowLabel}>{label}</Text>
+                    <Text style={styles.usageRowValue}>
+                      {used} / {limit === null ? '∞' : limit}
+                    </Text>
                   </View>
-                )}
-              </View>
-            ))}
-
-            {usage.tier === 'free' && !usage.is_whitelisted && (
-              <TouchableOpacity
-                onPress={() => router.push('/subscription')}
-                style={{ marginTop: 4 }}
-              >
-                <Text style={{ fontSize: 13, color: '#A78BFA', fontWeight: '600' }}>Upgrade for more →</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+                  <View style={styles.progressBg}>
+                    <LinearGradient
+                      colors={fillColors}
+                      start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+                      style={[styles.progressFill, { width: `${pct}%` as any }]}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </Animated.View>
         )}
 
-        <View style={styles.preferencesSection}>
-          <Text style={styles.sectionTitle}>Travel Style</Text>
-          <View style={styles.preferenceTags}>
-            {userData.preferences.map((pref, idx) => (
-              <View key={idx} style={styles.preferenceTag}>
-                <Text style={styles.preferenceTagText}>{pref}</Text>
-              </View>
-            ))}
-            <TouchableOpacity 
-              style={styles.editPreferencesButton}
+        {/* Travel Style */}
+        <Animated.View style={[styles.styleSection, animStyle(styleAnim)]}>
+          <View style={styles.styleSectionHeader}>
+            <Text style={styles.styleSectionTitle}>Travel Style</Text>
+            <TouchableOpacity
               onPress={() => router.push('/(tabs)/profile/travel-preferences')}
+              activeOpacity={0.7}
             >
-              <Edit3 size={14} color={colors.primary} />
+              <Text style={styles.styleEditBtn}>Edit</Text>
             </TouchableOpacity>
           </View>
-        </View>
-
-        <View style={styles.recentTripsSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Trips</Text>
-            <TouchableOpacity 
-              style={styles.seeAllButton}
-              onPress={() => router.push('/(tabs)/profile/my-trips')}
-            >
-              <Text style={styles.seeAllText}>See All</Text>
-              <ChevronRight size={16} color={colors.primary} />
-            </TouchableOpacity>
-          </View>
-          <ScrollView 
-            horizontal 
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.tripsScroll}
-          >
-            {userData.recentTrips.map((trip) => (
-              <TouchableOpacity key={trip.id} style={styles.tripCard}>
-                <Image source={{ uri: trip.image }} style={styles.tripImage} />
-                <LinearGradient
-                  colors={['transparent', 'rgba(0,0,0,0.7)']}
-                  style={styles.tripGradient}
+          <View style={styles.styleTags}>
+            {STYLE_TAGS.map(tag => (
+              <TouchableOpacity
+                key={tag.id}
+                style={[styles.styleTag, styles.styleTagInactive]}
+                onPress={() => router.push('/(tabs)/profile/travel-preferences')}
+                activeOpacity={0.75}
+              >
+                <Ionicons
+                  name={tag.icon as any}
+                  size={13}
+                  color="rgba(255,255,255,0.2)"
                 />
-                <View style={styles.tripInfo}>
-                  <Text style={styles.tripDestination}>{trip.destination}</Text>
-                  <Text style={styles.tripDate}>{trip.date}</Text>
-                </View>
+                <Text style={[styles.styleTagText, { color: 'rgba(255,255,255,0.35)' }]}>
+                  {tag.label}
+                </Text>
               </TouchableOpacity>
             ))}
-          </ScrollView>
-        </View>
-
-        {/* Contribute section */}
-        <TouchableOpacity
-          style={[styles.contributeCard, { backgroundColor: isDarkMode ? 'rgba(16,185,129,0.08)' : 'rgba(16,185,129,0.05)', borderColor: isDarkMode ? 'rgba(16,185,129,0.2)' : 'rgba(16,185,129,0.15)' }]}
-          onPress={() => router.push('/(tabs)/profile/upload-place')}
-          activeOpacity={0.8}
-        >
-          <View style={styles.contributeIcon}>
-            <Text style={{ fontSize: 22 }}>📍</Text>
           </View>
-          <View style={styles.contributeContent}>
-            <Text style={[styles.contributeTitle, { color: colors.text }]}>Share a hidden gem</Text>
-            <Text style={[styles.contributeSubtitle, { color: colors.textTertiary }]}>
-              Help other travellers discover places you love
-            </Text>
-          </View>
-          <ChevronRight size={18} color="#10B981" />
-        </TouchableOpacity>
+        </Animated.View>
 
-        <TouchableOpacity
-          style={styles.upgradeCard}
-          onPress={() => router.push('/subscription')}
-          activeOpacity={0.8}
-          testID="profile-upgrade-btn"
-        >
-          <LinearGradient
-            colors={subscription.plan === 'free' ? ['#6B4EFF', '#8B5CF6'] : ['#10B981', '#059669']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={styles.upgradeCardGradient}
-          >
-            <View style={styles.upgradeCardContent}>
-              <Text style={styles.upgradeCardTitle}>
-                {subscription.plan === 'free' ? 'Upgrade to Premium' : `${subscription.plan.charAt(0).toUpperCase() + subscription.plan.slice(1)} Plan`}
-              </Text>
-              <Text style={styles.upgradeCardSubtitle}>
-                {subscription.plan === 'free'
-                  ? 'Get more generations & full features'
-                  : `${generationsRemaining}/${generationLimit} generations remaining`}
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#fff" />
-          </LinearGradient>
-        </TouchableOpacity>
-
-        <View style={styles.menuSection}>
-          {MENU_ITEMS.map((item, idx) => {
-            const IconComponent = item.icon;
-            return (
-              <TouchableOpacity 
-                key={item.id}
-                style={[styles.menuItem, idx === MENU_ITEMS.length - 1 && styles.menuItemLast]}
-                onPress={() => handleMenuItem(item)}
+        {/* Bottom Referral CTA */}
+        <Animated.View style={[styles.ctaWrap, animStyle(ctaAnim)]}>
+          <TouchableOpacity onPress={handleInvite} activeOpacity={0.85}>
+            <LinearGradient
+              colors={['rgba(108,99,255,0.15)', 'rgba(0,212,160,0.08)']}
+              start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+              style={styles.ctaCard}
+            >
+              <Animated.View
+                style={[styles.ctaIconWrap, {
+                  transform: [{
+                    scale: refIconAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }),
+                  }],
+                }]}
               >
-                <View style={styles.menuItemLeft}>
-                  <View style={styles.menuIconContainer}>
-                    <IconComponent size={20} color={colors.primary} />
-                  </View>
-                  <Text style={styles.menuLabel}>{item.label}</Text>
-                </View>
-                <View style={styles.menuItemRight}>
-                  {item.count !== undefined && (
-                    <View style={styles.menuCount}>
-                      <Text style={styles.menuCountText}>{item.count}</Text>
-                    </View>
-                  )}
-                  <ChevronRight size={18} color={colors.border} />
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <View style={{ height: 100 }} />
+                <Ionicons name="person-add-outline" size={20} color={ACCENT} />
+              </Animated.View>
+              <View style={styles.ctaText}>
+                <Text style={styles.ctaTitle}>Invite friends, get free checks</Text>
+                <Text style={styles.ctaSub}>Share TripFind · earn 1 check per invite</Text>
+              </View>
+              <Ionicons name="chevron-forward-outline" size={18} color="rgba(255,255,255,0.3)" />
+            </LinearGradient>
+          </TouchableOpacity>
+        </Animated.View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
-const createStyles = (colors: any, isDarkMode: boolean) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.backgroundColor,
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: BG },
+  heroBg: {
+    position: 'absolute', top: 0, left: 0, right: 0,
+    height: HERO_H, overflow: 'hidden',
   },
-  scrollView: {
-    flex: 1,
+  orb1: {
+    position: 'absolute', width: 280, height: 280,
+    top: -80, left: -60, borderRadius: 140, overflow: 'hidden',
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
+  orb2: {
+    position: 'absolute', width: 200, height: 200,
+    top: 40, right: -40, borderRadius: 100, overflow: 'hidden',
   },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 15,
-    color: colors.textTertiary,
+  orb3: {
+    position: 'absolute', width: 150, height: 150,
+    bottom: -20, left: '40%', borderRadius: 75, overflow: 'hidden',
   },
-  guestContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 40,
+  heroBottomFade: {
+    position: 'absolute', bottom: 0, left: 0, right: 0, height: 120,
   },
-  guestAvatarPlaceholder: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: isDarkMode ? 'rgba(107,78,255,0.12)' : 'rgba(107,78,255,0.08)',
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 24,
-  },
-  guestAvatarIcon: {
-    fontSize: 40,
-  },
-  guestTitle: {
-    fontSize: 24,
-    fontWeight: "800" as const,
-    color: colors.text,
-    letterSpacing: -0.5,
-    marginBottom: 10,
-    textAlign: "center",
-  },
-  guestSubtitle: {
-    fontSize: 15,
-    color: colors.textTertiary,
-    textAlign: "center",
-    lineHeight: 22,
-    marginBottom: 36,
-  },
-  guestPrimaryButton: {
-    width: "100%",
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: 14,
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  guestPrimaryButtonText: {
-    fontSize: 16,
-    fontWeight: "700" as const,
-    color: "#fff",
-  },
-  guestSecondaryButton: {
-    width: "100%",
-    backgroundColor: isDarkMode ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)',
-    paddingVertical: 16,
-    borderRadius: 14,
-    alignItems: "center",
-  },
-  guestSecondaryButtonText: {
-    fontSize: 16,
-    fontWeight: "600" as const,
-    color: colors.text,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  scroll: { flex: 1 },
+  topNav: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
     paddingHorizontal: 20,
-    paddingVertical: 12,
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: "800" as const,
-    color: colors.text,
-    letterSpacing: -0.7,
-  },
-  headerActions: {
-    flexDirection: "row",
     gap: 8,
+    zIndex: 20,
   },
-  themeButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+  navBtn: {
+    width: 36, height: 36, borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  settingsButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
+  profileHero: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    paddingHorizontal: 24,
+    paddingTop: 20,
+    gap: 16,
+    zIndex: 20,
   },
-  profileSection: {
-    backgroundColor: colors.surface,
-    marginHorizontal: 20,
-    borderRadius: 16,
-    padding: 20,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: isDarkMode ? 0.25 : 0.06,
-    shadowRadius: 12,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: isDarkMode ? colors.border : colors.cardBorder,
-  },
-  avatarContainer: {
-    position: "relative",
-    marginBottom: 16,
+  avatarWrap: { position: 'relative' },
+  avatarGlow: {
+    width: 80, height: 80, borderRadius: 26,
+    shadowColor: ACCENT,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4, shadowRadius: 32, elevation: 8,
   },
   avatar: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    borderWidth: 3,
-    borderColor: colors.surface,
+    width: 80, height: 80, borderRadius: 26,
+    alignItems: 'center', justifyContent: 'center',
+    borderWidth: 2, borderColor: 'rgba(108,99,255,0.3)',
   },
-  verifiedBadge: {
-    position: "absolute",
-    bottom: 4,
-    right: 4,
-    backgroundColor: colors.surface,
-    borderRadius: 12,
-    padding: 2,
+  avatarInitial: { fontSize: 32, fontWeight: '900', color: '#fff' },
+  onlineDot: {
+    position: 'absolute', bottom: -2, right: -2,
+    width: 14, height: 14, borderRadius: 7,
+    backgroundColor: SUCCESS,
+    borderWidth: 2, borderColor: BG,
   },
-  nameSection: {
-    alignItems: "center",
-    marginBottom: 16,
+  identity: { flex: 1, paddingBottom: 4 },
+  tierBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
+    backgroundColor: 'rgba(108,99,255,0.18)',
+    borderWidth: 1, borderColor: 'rgba(108,99,255,0.35)',
+    marginBottom: 8,
+    shadowColor: ACCENT,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.3, shadowRadius: 8,
   },
-  nameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
+  tierText: { fontSize: 11, fontWeight: '700', color: ALMOST },
+  userName: {
+    fontSize: 22, fontWeight: '900', color: '#fff',
+    letterSpacing: -0.5, lineHeight: 22, marginBottom: 4,
   },
-  displayName: {
-    fontSize: 22,
-    fontWeight: "700" as const,
-    color: colors.text,
-    letterSpacing: -0.3,
+  userHandle: { fontSize: 13, color: 'rgba(255,255,255,0.4)', marginBottom: 8 },
+  joinedRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  joinedText: { fontSize: 11, color: 'rgba(255,255,255,0.3)' },
+  actionRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 20, paddingTop: 16,
+    gap: 8, zIndex: 10,
   },
-  username: {
-    fontSize: 14,
-    color: colors.textTertiary,
-    marginBottom: 6,
-  },
-  bio: {
-    fontSize: 14,
-    color: colors.textSecondary,
-    marginBottom: 10,
-  },
-  locationRow: {
-    flexDirection: "row",
-    alignItems: "center",
+  editBtn: {
+    flex: 1, height: 44, borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 6,
   },
-  locationText: {
-    fontSize: 13,
-    color: colors.textTertiary,
+  editBtnText: { fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.7)' },
+  shareBtn: {
+    width: 44, height: 44, borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  dotSeparator: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: colors.border,
-    marginHorizontal: 6,
+  passport: {
+    marginHorizontal: 20, marginTop: 18,
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    overflow: 'hidden', zIndex: 10,
   },
-  actionButtons: {
-    flexDirection: "row",
-    gap: 10,
-    width: "100%",
+  passportHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 18, paddingTop: 14, paddingBottom: 10,
+    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)',
   },
-  editButton: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surfaceSecondary,
-    paddingVertical: 12,
-    borderRadius: 12,
-    gap: 8,
+  passportLabel: {
+    fontSize: 10, fontWeight: '700',
+    color: 'rgba(255,255,255,0.25)', letterSpacing: 2,
   },
-  editButtonText: {
-    fontSize: 14,
-    fontWeight: "600" as const,
-    color: colors.text,
+  passportCountries: { fontSize: 11, color: 'rgba(255,255,255,0.4)' },
+  statsRow: { flexDirection: 'row' },
+  statCol: {
+    flex: 1, alignItems: 'center',
+    paddingVertical: 16, paddingHorizontal: 10,
+    position: 'relative', gap: 4,
   },
-  shareButton: {
-    width: 48,
-    backgroundColor: colors.surfaceSecondary,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
+  statBar: {
+    position: 'absolute', top: 0, left: '20%', right: '20%',
+    height: 2, borderRadius: 0,
   },
-  credibilitySection: {
-    marginTop: 24,
-    paddingHorizontal: 20,
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "700" as const,
-    color: colors.text,
-    marginBottom: 14,
-    letterSpacing: -0.2,
-  },
-  statsSection: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  statsGrid: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  statCard: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 16,
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: isDarkMode ? 0.2 : 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: isDarkMode ? colors.border : colors.cardBorder,
-  },
-  statIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 10,
-  },
-  statNumber: {
-    fontSize: 22,
-    fontWeight: "700" as const,
-    color: colors.text,
+  statNum: {
+    fontSize: 30, fontWeight: '900',
+    letterSpacing: -1, lineHeight: 30,
   },
   statLabel: {
-    fontSize: 11,
-    color: colors.textTertiary,
-    textAlign: "center",
-    marginTop: 4,
+    fontSize: 10, fontWeight: '600',
+    color: 'rgba(255,255,255,0.3)',
+    letterSpacing: 0.3, textAlign: 'center',
   },
-  preferencesSection: {
-    marginTop: 24,
-    paddingHorizontal: 20,
-  },
-  preferenceTags: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    alignItems: "center",
-  },
-  preferenceTag: {
-    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.12)' : 'rgba(107,78,255,0.07)',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  usageWrap: {
+    marginHorizontal: 20, marginTop: 12,
     borderRadius: 20,
+    backgroundColor: 'rgba(108,99,255,0.06)',
+    borderWidth: 1, borderColor: 'rgba(108,99,255,0.15)',
+    padding: 16,
+    overflow: 'hidden', zIndex: 10, position: 'relative',
   },
-  preferenceTagText: {
-    fontSize: 13,
-    fontWeight: "500" as const,
-    color: colors.primary,
+  usageShine: {
+    position: 'absolute', top: 0, bottom: 0, width: '60%',
   },
-  editPreferencesButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  recentTripsSection: {
-    marginTop: 24,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
+  usageTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between', alignItems: 'center',
     marginBottom: 14,
   },
-  seeAllButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
+  usageTitle: { fontSize: 13, fontWeight: '700', color: 'rgba(255,255,255,0.7)' },
+  upgradeBtn: {
+    borderRadius: 999, overflow: 'hidden',
+    shadowColor: ACCENT,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.4, shadowRadius: 10,
   },
-  seeAllText: {
-    fontSize: 14,
-    fontWeight: "600" as const,
-    color: colors.primary,
+  upgradeBtnGrad: { paddingHorizontal: 12, paddingVertical: 5 },
+  upgradeBtnText: { fontSize: 11, fontWeight: '700', color: '#fff' },
+  usageRow: { gap: 4, marginBottom: 10 },
+  usageRowTop: { flexDirection: 'row', justifyContent: 'space-between' },
+  usageRowLabel: { fontSize: 12, color: 'rgba(255,255,255,0.5)' },
+  usageRowValue: { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.7)' },
+  progressBg: {
+    height: 3, borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden',
   },
-  tripsScroll: {
-    paddingHorizontal: 20,
-    gap: 12,
+  progressFill: { height: '100%', borderRadius: 2 },
+  styleSection: {
+    marginHorizontal: 20, marginTop: 14, zIndex: 10,
   },
-  tripCard: {
-    width: 140,
-    height: 180,
-    borderRadius: 14,
-    overflow: "hidden",
-    marginRight: 12,
+  styleSectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between', alignItems: 'center',
+    marginBottom: 12,
   },
-  tripImage: {
-    width: "100%",
-    height: "100%",
-    position: "absolute",
+  styleSectionTitle: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  styleEditBtn: { fontSize: 13, fontWeight: '600', color: ACCENT },
+  styleTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  styleTag: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderRadius: 12, borderWidth: 1,
   },
-  tripGradient: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: "50%",
+  styleTagActive: {
+    backgroundColor: 'rgba(108,99,255,0.15)',
+    borderColor: 'rgba(108,99,255,0.3)',
   },
-  tripInfo: {
-    position: "absolute",
-    bottom: 12,
-    left: 12,
-    right: 12,
+  styleTagInactive: {
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderColor: 'rgba(255,255,255,0.07)',
   },
-  tripDestination: {
-    fontSize: 15,
-    fontWeight: "700" as const,
-    color: "#fff",
+  styleTagText: { fontSize: 12, fontWeight: '600' },
+  ctaWrap: {
+    marginHorizontal: 20, marginTop: 14,
+    marginBottom: 100, zIndex: 10,
   },
-  tripDate: {
-    fontSize: 12,
-    color: "rgba(255,255,255,0.8)",
-    marginTop: 2,
-  },
-  contributeCard: {
-    marginTop: 16,
-    marginHorizontal: 20,
-    borderRadius: 16,
-    borderWidth: 1,
+  ctaCard: {
+    borderRadius: 20,
+    borderWidth: 1, borderColor: 'rgba(108,99,255,0.2)',
     padding: 16,
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 14,
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    overflow: 'hidden',
   },
-  contributeIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: 'rgba(16,185,129,0.12)',
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
+  ctaIconWrap: {
+    width: 42, height: 42, borderRadius: 14,
+    backgroundColor: 'rgba(108,99,255,0.2)',
+    borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
+    alignItems: 'center', justifyContent: 'center',
   },
-  contributeContent: {
-    flex: 1,
+  ctaText: { flex: 1 },
+  ctaTitle: { fontSize: 14, fontWeight: '700', color: '#fff', marginBottom: 3 },
+  ctaSub: { fontSize: 12, color: 'rgba(255,255,255,0.45)' },
+  guestWrap: {
+    flex: 1, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 40, gap: 12,
   },
-  contributeTitle: {
-    fontSize: 15,
-    fontWeight: '600' as const,
-    marginBottom: 2,
+  guestIconWrap: {
+    width: 96, height: 96, borderRadius: 48,
+    backgroundColor: 'rgba(108,99,255,0.12)',
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 12,
   },
-  contributeSubtitle: {
-    fontSize: 13,
-    lineHeight: 18,
+  guestTitle: {
+    fontSize: 24, fontWeight: '800', color: '#fff',
+    letterSpacing: -0.5, textAlign: 'center',
   },
-  upgradeCard: {
-    marginTop: 24,
-    marginHorizontal: 20,
-    borderRadius: 16,
-    overflow: 'hidden' as const,
-    shadowColor: '#6B4EFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 4,
+  guestSub: {
+    fontSize: 15, color: 'rgba(255,255,255,0.5)',
+    textAlign: 'center', lineHeight: 22,
   },
-  upgradeCardGradient: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
+  guestPrimary: {
+    width: '100%', backgroundColor: ACCENT,
+    paddingVertical: 16, borderRadius: 14,
+    alignItems: 'center', marginTop: 12,
   },
-  upgradeCardContent: {
-    flex: 1,
+  guestPrimaryText: { fontSize: 16, fontWeight: '700', color: '#fff' },
+  guestSecondary: {
+    width: '100%',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    paddingVertical: 16, borderRadius: 14,
+    alignItems: 'center',
   },
-  upgradeCardTitle: {
-    fontSize: 16,
-    fontWeight: '700' as const,
-    color: '#fff',
-    marginBottom: 3,
-  },
-  upgradeCardSubtitle: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.85)',
-  },
-  menuSection: {
-    marginTop: 16,
-    marginHorizontal: 20,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: isDarkMode ? colors.border : colors.cardBorder,
-  },
-  menuItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  menuItemLast: {
-    borderBottomWidth: 0,
-  },
-  menuItemLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  menuIconContainer: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.12)' : 'rgba(107,78,255,0.07)',
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  menuLabel: {
-    fontSize: 15,
-    fontWeight: "500" as const,
-    color: colors.text,
-  },
-  menuItemRight: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  menuCount: {
-    backgroundColor: colors.surfaceSecondary,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  menuCountText: {
-    fontSize: 12,
-    fontWeight: "600" as const,
-    color: colors.textTertiary,
-  },
-  referralSection: {
-    marginTop: 24,
-    paddingHorizontal: 20,
-  },
-  referralCard: {
-    borderRadius: 16,
-    padding: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  referralContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    flex: 1,
-  },
-  referralText: {
-    flex: 1,
-  },
-  referralTitle: {
-    fontSize: 16,
-    fontWeight: "700" as const,
-    color: "#fff",
-  },
-  referralSubtitle: {
-    fontSize: 13,
-    color: "rgba(255,255,255,0.8)",
-    marginTop: 2,
-  },
-  referralButton: {
-    backgroundColor: "#fff",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  referralButtonText: {
-    fontSize: 13,
-    fontWeight: "600" as const,
-    color: colors.primary,
-  },
-  contentTabsSection: {
-    marginTop: 24,
-    paddingHorizontal: 20,
-  },
-  tabBar: {
-    flexDirection: "row",
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 6,
-    gap: 6,
-    borderWidth: isDarkMode ? 1 : 0,
-    borderColor: colors.border,
-  },
-  tab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    gap: 6,
-  },
-  tabActive: {
-    backgroundColor: isDarkMode ? 'rgba(139,92,246,0.12)' : 'rgba(107,78,255,0.07)',
-  },
-  tabText: {
-    fontSize: 13,
-    fontWeight: "500" as const,
-    color: colors.textTertiary,
-  },
-  tabTextActive: {
-    fontWeight: "600" as const,
-    color: colors.primary,
-  },
-  placeholderSection: {
-    marginTop: 24,
-    marginHorizontal: 20,
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 40,
-    alignItems: "center",
-    minHeight: 280,
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: isDarkMode ? colors.border : colors.cardBorder,
-  },
-  placeholderContent: {
-    alignItems: "center",
-  },
-  placeholderIcon: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  placeholderTitle: {
-    fontSize: 20,
-    fontWeight: "700" as const,
-    color: colors.text,
-    marginBottom: 8,
-  },
-  placeholderText: {
-    fontSize: 14,
-    color: colors.textTertiary,
-    textAlign: "center",
-    lineHeight: 20,
-    marginBottom: 24,
-  },
-  placeholderButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 12,
-  },
-  placeholderButtonText: {
-    fontSize: 14,
-    fontWeight: "600" as const,
-    color: "#fff",
-  },
+  guestSecondaryText: { fontSize: 16, fontWeight: '600', color: 'rgba(255,255,255,0.7)' },
 });
