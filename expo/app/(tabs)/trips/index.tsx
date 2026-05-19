@@ -455,32 +455,13 @@ export default function TripsScreen() {
     setCheckedTrips(entries);
   }, [user?.id]);
 
-  // ── Focus effect: refresh data + run entrance animations ──────────────────
+  // ── Focus effect: refresh data only ───────────────────────────────────────
   useFocusEffect(useCallback(() => {
-    // Reset entrance anim values
-    headerOp.setValue(0); headerY.setValue(20);
-    tabsOp.setValue(0);   tabsY.setValue(20);
-    heroOp.setValue(0);   heroY.setValue(40); heroSc.setValue(0.93);
-    c1Op.setValue(0); c1X.setValue(-20);
-    c2Op.setValue(0); c2X.setValue(-20);
-
-    const t = (val: Animated.Value, to: number, dur: number, delay = 0) =>
-      Animated.timing(val, { toValue: to, duration: dur, delay, useNativeDriver: true });
-    const sp = (val: Animated.Value, to: number, delay = 0) =>
-      Animated.spring(val, { toValue: to, tension: 80, friction: 8, delay, useNativeDriver: true });
-
-    Animated.parallel([
-      t(headerOp, 1, 300, 0),   sp(headerY, 0, 0),
-      t(tabsOp,   1, 300, 50),  sp(tabsY, 0, 50),
-      t(heroOp,   1, 400, 100), sp(heroY, 0, 100), sp(heroSc, 1, 100),
-      t(c1Op,     1, 350, 200), sp(c1X, 0, 200),
-      t(c2Op,     1, 350, 280), sp(c2X, 0, 280),
-    ]).start();
-
     if (authLoading || !user?.id) { setDreams([]); setCheckedTrips([]); return; }
-    setLoading(true);
+    const isFirstLoad = dreams.length === 0 && checkedTrips.length === 0;
+    if (isFirstLoad) setLoading(true);
     void fetchAll().finally(() => setLoading(false));
-  }, [fetchAll, authLoading, user?.id]));
+  }, [fetchAll, authLoading, user?.id, dreams.length, checkedTrips.length]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
