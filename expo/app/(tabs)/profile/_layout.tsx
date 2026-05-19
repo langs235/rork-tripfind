@@ -15,7 +15,7 @@ export default function ProfileLayout() {
       <Stack.Screen name="edit-profile" options={{ title: "Edit Profile" }} />
       <Stack.Screen name="travel-preferences" options={{ title: "Travel Preferences" }} />
       <Stack.Screen name="edit-preferences" options={{ title: "Edit Preferences" }} />
-      <Stack.Screen name="settings" options={{ title: "Settings" }} />
+      <Stack.Screen name="settings" options={{ headerShown: false, title: "Settings" }} />
       <Stack.Screen name="account-settings" options={{ title: "Account Settings" }} />
       <Stack.Screen name="notification-preferences" options={{ title: "Notifications" }} />
       <Stack.Screen name="privacy-security" options={{ title: "Privacy & Security" }} />
