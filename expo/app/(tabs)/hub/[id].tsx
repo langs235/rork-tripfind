@@ -16,9 +16,9 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { getDestinationImage } from '@/lib/destinationImage';
 
-const BG = '#07070D';
 const ACCENT = '#6C63FF';
 const SUCCESS = '#00D4A0';
 const WARN = '#FF9500';
@@ -69,6 +69,7 @@ export default function GroupDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user } = useAuth();
+  const { theme } = useTheme();
   const { id, name: paramName } = useLocalSearchParams<{ id: string; name: string }>();
 
   const [group, setGroup] = useState<Group | null>(null);
@@ -155,20 +156,20 @@ export default function GroupDetailScreen() {
   const displayName = group?.name ?? paramName ?? 'Group';
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Header */}
-      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <View style={[styles.header, { paddingTop: insets.top + 12, borderBottomColor: theme.border }]}>
         <TouchableOpacity
           style={styles.backBtn}
           onPress={() => router.back()}
           activeOpacity={0.7}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Ionicons name="chevron-back" size={22} color="#fff" />
+          <Ionicons name="chevron-back" size={22} color={theme.textPrimary} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>{displayName}</Text>
+        <Text style={[styles.headerTitle, { color: theme.textPrimary }]} numberOfLines={1}>{displayName}</Text>
         <TouchableOpacity style={styles.inviteHeaderBtn} onPress={handleInvite} activeOpacity={0.75}>
           <Ionicons name="person-add-outline" size={16} color={ACCENT} />
         </TouchableOpacity>
@@ -184,15 +185,15 @@ export default function GroupDetailScreen() {
           contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
         >
           {/* Members row */}
-          <View style={styles.membersRow}>
+          <View style={[styles.membersRow, { borderBottomColor: theme.border }]}>
             <View style={styles.avatarStack}>
               {members.slice(0, 5).map((m, i) => (
-                <View key={m.user_id} style={[styles.avatar, { marginLeft: i > 0 ? -8 : 0 }]}>
+                <View key={m.user_id} style={[styles.avatar, { marginLeft: i > 0 ? -8 : 0, borderColor: theme.background }]}>
                   <Text style={styles.avatarText}>{initials(m.user_id)}</Text>
                 </View>
               ))}
             </View>
-            <Text style={styles.memberCount}>
+            <Text style={[styles.memberCount, { color: theme.textSecondary }]}>
               {members.length} member{members.length !== 1 ? 's' : ''}
             </Text>
             <TouchableOpacity style={styles.inviteSmallBtn} onPress={handleInvite} activeOpacity={0.75}>
@@ -207,8 +208,8 @@ export default function GroupDetailScreen() {
               <View style={styles.emptyIcon}>
                 <Ionicons name="map-outline" size={28} color={ACCENT} />
               </View>
-              <Text style={styles.emptyTitle}>No trips shared yet</Text>
-              <Text style={styles.emptySub}>
+              <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>No trips shared yet</Text>
+              <Text style={[styles.emptySub, { color: theme.textSecondary }]}>
                 Go to your Trips tab and share one into this group
               </Text>
             </View>
@@ -224,7 +225,7 @@ export default function GroupDetailScreen() {
                 const imageUri = trip.photo_url ?? getDestinationImage(trip.destination_name, trip.destination_country);
 
                 return (
-                  <View key={trip.id} style={styles.tripCard}>
+                  <View key={trip.id} style={[styles.tripCard, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}>
                     {/* Photo */}
                     <View style={styles.tripPhotoWrap}>
                       <Image source={{ uri: imageUri }} style={styles.tripPhoto} />
@@ -245,10 +246,10 @@ export default function GroupDetailScreen() {
 
                     {/* Info */}
                     <View style={styles.tripInfo}>
-                      <Text style={styles.tripDest}>{trip.destination_name}</Text>
-                      <Text style={styles.tripCountry}>{trip.destination_country}</Text>
+                      <Text style={[styles.tripDest, { color: theme.textPrimary }]}>{trip.destination_name}</Text>
+                      <Text style={[styles.tripCountry, { color: theme.textSecondary }]}>{trip.destination_country}</Text>
                       {(trip.estimated_min_price != null || trip.estimated_max_price != null) && (
-                        <Text style={styles.tripPrice}>
+                        <Text style={[styles.tripPrice, { color: theme.textSecondary }]}>
                           €{trip.estimated_min_price ?? '?'}–€{trip.estimated_max_price ?? '?'} / person
                         </Text>
                       )}
@@ -268,8 +269,8 @@ export default function GroupDetailScreen() {
                             style={[
                               styles.voteBtn,
                               {
-                                borderColor: active ? color : 'rgba(255,255,255,0.1)',
-                                backgroundColor: active ? color + '22' : 'rgba(255,255,255,0.04)',
+                                borderColor: active ? color : theme.border,
+                                backgroundColor: active ? color + '22' : theme.cardBg,
                               },
                             ]}
                             onPress={() => void handleVote(trip.id, v)}
@@ -278,9 +279,9 @@ export default function GroupDetailScreen() {
                             <Ionicons
                               name={icon}
                               size={14}
-                              color={active ? color : 'rgba(255,255,255,0.45)'}
+                              color={active ? color : theme.textSecondary}
                             />
-                            <Text style={[styles.voteBtnText, { color: active ? color : 'rgba(255,255,255,0.45)' }]}>
+                            <Text style={[styles.voteBtnText, { color: active ? color : theme.textSecondary }]}>
                               {label}
                             </Text>
                           </TouchableOpacity>
@@ -291,7 +292,7 @@ export default function GroupDetailScreen() {
                     {/* Alignment bar */}
                     {total > 0 && (
                       <View style={styles.alignWrap}>
-                        <View style={styles.alignBar}>
+                        <View style={[styles.alignBar, { backgroundColor: theme.border }]}>
                           {yes > 0 && (
                             <View style={[styles.alignSeg, { flex: yes, backgroundColor: SUCCESS }]} />
                           )}
@@ -302,7 +303,7 @@ export default function GroupDetailScreen() {
                             <View style={[styles.alignSeg, { flex: no, backgroundColor: DANGER }]} />
                           )}
                         </View>
-                        <Text style={styles.alignLabel}>
+                        <Text style={[styles.alignLabel, { color: theme.textMuted }]}>
                           {total} of {members.length} voted
                         </Text>
                       </View>
@@ -319,24 +320,17 @@ export default function GroupDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG },
+  root: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingBottom: 14,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.07)',
     gap: 12,
   },
   backBtn: { padding: 2 },
-  headerTitle: {
-    flex: 1,
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#fff',
-    letterSpacing: -0.3,
-  },
+  headerTitle: { flex: 1, fontSize: 17, fontWeight: '700', letterSpacing: -0.3 },
   inviteHeaderBtn: {
     width: 36, height: 36, borderRadius: 18,
     alignItems: 'center', justifyContent: 'center',
@@ -348,18 +342,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center',
     paddingHorizontal: 20, paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
     gap: 10,
   },
   avatarStack: { flexDirection: 'row' },
   avatar: {
     width: 28, height: 28, borderRadius: 14,
     backgroundColor: ACCENT + '33',
-    borderWidth: 1.5, borderColor: BG,
+    borderWidth: 1.5,
     alignItems: 'center', justifyContent: 'center',
   },
   avatarText: { fontSize: 9, fontWeight: '700', color: '#fff', letterSpacing: 0.3 },
-  memberCount: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.45)', fontWeight: '500' },
+  memberCount: { flex: 1, fontSize: 13, fontWeight: '500' },
   inviteSmallBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 12, paddingVertical: 6,
@@ -368,66 +361,33 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(108,99,255,0.2)',
   },
   inviteSmallText: { fontSize: 12, fontWeight: '600', color: ACCENT },
-  emptyWrap: {
-    alignItems: 'center', paddingTop: 72,
-    paddingHorizontal: 40, gap: 12,
-  },
+  emptyWrap: { alignItems: 'center', paddingTop: 72, paddingHorizontal: 40, gap: 12 },
   emptyIcon: {
     width: 64, height: 64, borderRadius: 20,
     backgroundColor: 'rgba(108,99,255,0.12)',
     alignItems: 'center', justifyContent: 'center',
     marginBottom: 4,
   },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: '#fff', textAlign: 'center' },
-  emptySub: {
-    fontSize: 14, color: 'rgba(255,255,255,0.4)',
-    textAlign: 'center', lineHeight: 20,
-  },
+  emptyTitle: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
+  emptySub: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
   tripsList: { padding: 16, gap: 16 },
-  tripCard: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 20, overflow: 'hidden',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
-  },
+  tripCard: { borderRadius: 20, overflow: 'hidden', borderWidth: 1 },
   tripPhotoWrap: { height: 160, position: 'relative' },
   tripPhoto: { width: '100%', height: '100%' },
-  tripPhotoOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(7,7,13,0.35)',
-  },
-  categoryBadge: {
-    position: 'absolute', top: 12, left: 12,
-    paddingHorizontal: 10, paddingVertical: 4,
-    borderRadius: 20, borderWidth: 1,
-  },
+  tripPhotoOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.3)' },
+  categoryBadge: { position: 'absolute', top: 12, left: 12, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, borderWidth: 1 },
   categoryBadgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.3 },
-  scoreBadge: {
-    position: 'absolute', top: 12, right: 12,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20,
-  },
+  scoreBadge: { position: 'absolute', top: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
   scoreBadgeText: { fontSize: 13, fontWeight: '800', color: '#fff' },
   tripInfo: { padding: 16, paddingBottom: 12, gap: 2 },
-  tripDest: { fontSize: 18, fontWeight: '800', color: '#fff', letterSpacing: -0.4 },
-  tripCountry: { fontSize: 13, color: 'rgba(255,255,255,0.45)' },
-  tripPrice: { fontSize: 13, color: 'rgba(255,255,255,0.55)', marginTop: 4 },
-  voteRow: {
-    flexDirection: 'row', gap: 8,
-    paddingHorizontal: 16, paddingBottom: 14,
-  },
-  voteBtn: {
-    flex: 1, flexDirection: 'row',
-    alignItems: 'center', justifyContent: 'center',
-    gap: 5, paddingVertical: 10,
-    borderRadius: 12, borderWidth: 1,
-  },
+  tripDest: { fontSize: 18, fontWeight: '800', letterSpacing: -0.4 },
+  tripCountry: { fontSize: 13 },
+  tripPrice: { fontSize: 13, marginTop: 4 },
+  voteRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 14 },
+  voteBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 10, borderRadius: 12, borderWidth: 1 },
   voteBtnText: { fontSize: 12, fontWeight: '600' },
   alignWrap: { paddingHorizontal: 16, paddingBottom: 14, gap: 6 },
-  alignBar: {
-    height: 5, borderRadius: 3, overflow: 'hidden',
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
+  alignBar: { height: 5, borderRadius: 3, overflow: 'hidden', flexDirection: 'row' },
   alignSeg: { height: '100%' },
-  alignLabel: { fontSize: 11, color: 'rgba(255,255,255,0.35)', fontWeight: '500' },
+  alignLabel: { fontSize: 11, fontWeight: '500' },
 });

@@ -1,5 +1,5 @@
-// Find tab — TripFind dark redesign
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+// Find tab — TripFind dark/light redesign
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -25,26 +25,14 @@ import * as FileSystem from 'expo-file-system';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingMedia } from '@/contexts/PendingMediaContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { supabase } from '@/lib/supabase';
 import { getRecentConfirmedExamples } from '@/lib/imagelearning';
 import { useUsage } from '@/hooks/useUsage';
 import CreditPaywallModal from '@/components/CreditPaywallModal';
+import { Theme } from '@/lib/theme';
 
 const { width: SW } = Dimensions.get('window');
-
-const C = {
-  bg: '#07070D',
-  surface: '#141420',
-  surfaceRaised: '#1E1E2E',
-  accent: '#6C63FF',
-  accentDark: '#4F46E5',
-  success: '#00D4A0',
-  borderSubtle: 'rgba(255,255,255,0.07)',
-  borderAccent: 'rgba(108,99,255,0.35)',
-  textPrimary: '#FFFFFF',
-  textSecondary: 'rgba(255,255,255,0.55)',
-  textMuted: 'rgba(255,255,255,0.25)',
-} as const;
 
 const SUPABASE_URL = 'https://tbxbmdlndvemiswbhygk.supabase.co';
 const SUPABASE_ANON_KEY =
@@ -81,11 +69,263 @@ function countryFlag(country: string): string {
   return FLAG_MAP[country] ?? '🌍';
 }
 
+function createStyles(theme: Theme) {
+  return StyleSheet.create({
+    root: { flex: 1, backgroundColor: theme.background },
+    safe: { flex: 1 },
+    inner: { flex: 1, paddingBottom: 84 },
+
+    // Orbs
+    orb1: { position: 'absolute', top: -100, left: -80 },
+    orb2: { position: 'absolute', top: 80, right: -60 },
+    orb3: { position: 'absolute', top: 260, left: 20 },
+    orb4: { position: 'absolute', bottom: 120, right: 20 },
+    orb1Circle: { width: 320, height: 320, borderRadius: 160 },
+    orb2Circle: { width: 240, height: 240, borderRadius: 120 },
+    orb3Circle: { width: 180, height: 180, borderRadius: 90 },
+    orb4Circle: { width: 150, height: 150, borderRadius: 75 },
+
+    // Upload overlay
+    uploadOverlay: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: 'rgba(0,0,0,0.6)',
+      zIndex: 50,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    uploadCard: {
+      backgroundColor: theme.uploadCardBg,
+      borderRadius: 20,
+      padding: 32,
+      alignItems: 'center',
+      gap: 16,
+    },
+    uploadText: { fontSize: 15, fontWeight: '600', color: theme.textPrimary },
+
+    // Header
+    headerRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingTop: 8,
+      paddingHorizontal: 24,
+      marginBottom: 26,
+    },
+    brandWrap: { gap: 5 },
+    brand: { fontSize: 11, fontWeight: '800', letterSpacing: 4, color: theme.accent },
+    brandUnderline: { height: 1, backgroundColor: theme.accent, width: 80 },
+
+    // Credits pill
+    creditsPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      backgroundColor: 'rgba(108,99,255,0.12)',
+      borderWidth: 1,
+      borderColor: theme.borderAccent,
+      borderRadius: 999,
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+    },
+    ringOuter: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
+    ringBorder: {
+      ...StyleSheet.absoluteFillObject,
+      borderRadius: 8,
+      borderWidth: 1.5,
+      borderColor: 'rgba(108,99,255,0.4)',
+    },
+    ringPulse: {
+      position: 'absolute',
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: 'rgba(108,99,255,0.2)',
+    },
+    ringDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.accent },
+    creditsText: {},
+    creditsNum: { fontSize: 13, fontWeight: '700', color: theme.textPrimary },
+    creditsLabel: { fontSize: 13, fontWeight: '500', color: theme.textSecondary },
+
+    // Hero
+    heroBlock: { paddingHorizontal: 24, paddingBottom: 22 },
+    heroLine: { fontSize: 36, fontWeight: '800', letterSpacing: -1.5, color: theme.textPrimary, lineHeight: 44 },
+    heroLineAccent: {
+      color: theme.accent,
+      textShadowColor: 'rgba(108,99,255,0.6)',
+      textShadowOffset: { width: 0, height: 0 },
+      textShadowRadius: 18,
+    },
+    heroSub: { fontSize: 15, color: theme.textMuted, lineHeight: 22, marginTop: 10 },
+
+    // Cards
+    cardsWrap: { paddingHorizontal: 20, gap: 10, marginBottom: 4 },
+    card1: {
+      borderRadius: 20,
+      padding: 18,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      overflow: 'hidden',
+      shadowColor: theme.accent,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.45,
+      shadowRadius: 12,
+      elevation: 12,
+    },
+    shineWrap: { position: 'absolute', top: 0, bottom: 0, width: '60%' },
+    card2: {
+      borderRadius: 20,
+      padding: 18,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      backgroundColor: theme.cardBg,
+      borderWidth: 1,
+      borderColor: theme.cardBorder,
+    },
+    cardIconWrap1: {
+      width: 46,
+      height: 46,
+      borderRadius: 14,
+      backgroundColor: 'rgba(255,255,255,0.12)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cardIconWrap2: {
+      width: 46,
+      height: 46,
+      borderRadius: 14,
+      backgroundColor: theme.iconWrapBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cardBody: { flex: 1 },
+    cardTitle1: { fontSize: 15, fontWeight: '700', color: '#fff' },
+    cardSub1: { fontSize: 12, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
+    cardTitle2: { fontSize: 15, fontWeight: '700', color: theme.textPrimary },
+    cardSub2: { fontSize: 12, color: theme.textSecondary, marginTop: 2 },
+    cardArrow: {
+      width: 30,
+      height: 30,
+      borderRadius: 10,
+      backgroundColor: 'rgba(255,255,255,0.12)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
+    // Divider + Inspire
+    dividerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 24,
+      paddingTop: 16,
+      marginBottom: 16,
+    },
+    dividerLine: { flex: 1, height: 1, backgroundColor: theme.dividerLine },
+    inspireBtn: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+    inspireText: {
+      fontSize: 12,
+      fontWeight: '600',
+      letterSpacing: 1,
+      color: theme.dividerText,
+      textTransform: 'uppercase',
+    },
+
+    // Recent destinations
+    recentSection: { paddingHorizontal: 24 },
+    recentLabel: {
+      fontSize: 10,
+      fontWeight: '700',
+      letterSpacing: 2,
+      color: theme.textMuted,
+      textTransform: 'uppercase',
+      marginBottom: 8,
+    },
+    chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      backgroundColor: theme.chipBg,
+      borderWidth: 1,
+      borderColor: theme.chipBorder,
+      borderRadius: 999,
+      paddingHorizontal: 13,
+      paddingVertical: 6,
+    },
+    chipFlag: { fontSize: 14 },
+    chipName: { fontSize: 12, color: theme.chipText, fontWeight: '500' },
+
+    // Link modal
+    modalWrap: { flex: 1, justifyContent: 'flex-end' },
+    modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+    modalSheet: {
+      backgroundColor: theme.sheetBg,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      paddingTop: 12,
+      paddingHorizontal: 20,
+      paddingBottom: 48,
+    },
+    modalHandle: {
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: theme.sheetHandle,
+      alignSelf: 'center',
+      marginBottom: 16,
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    modalTitle: { fontSize: 20, fontWeight: '700', color: theme.textPrimary, letterSpacing: -0.4 },
+    modalClose: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: theme.inputBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalHint: { fontSize: 14, lineHeight: 20, color: theme.textSecondary, marginBottom: 16 },
+    modalInput: {
+      backgroundColor: theme.inputBg,
+      borderRadius: 12,
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 15,
+      color: theme.textPrimary,
+      borderWidth: 1,
+      borderColor: theme.inputBorder,
+      marginBottom: 16,
+    },
+    modalBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      backgroundColor: theme.accent,
+      borderRadius: 12,
+      paddingVertical: 16,
+    },
+    modalBtnDisabled: { opacity: 0.4 },
+    modalBtnText: { fontSize: 16, fontWeight: '600', color: '#fff' },
+  });
+}
+
 export default function FindScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { setPendingMedia } = usePendingMedia();
+  const { theme, isDark } = useTheme();
   const { canDetect, usage } = useUsage(user?.id);
+
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
   // ── State ─────────────────────────────────────────────────────────────────
   const [showLinkModal, setShowLinkModal] = useState(false);
@@ -406,7 +646,7 @@ export default function FindScreen() {
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }, { scale: orb1S }] }]}>
           <LinearGradient
-            colors={['rgba(108,99,255,0.72)', 'rgba(108,99,255,0.28)', 'rgba(108,99,255,0)']}
+            colors={[theme.orb1, 'transparent']}
             start={{ x: 0.5, y: 0.2 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.orb1Circle}
@@ -414,7 +654,7 @@ export default function FindScreen() {
         </Animated.View>
         <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }, { scale: orb2S }] }]}>
           <LinearGradient
-            colors={['rgba(0,212,160,0.55)', 'rgba(0,212,160,0.18)', 'rgba(0,212,160,0)']}
+            colors={[theme.orb2, 'transparent']}
             start={{ x: 0.5, y: 0.2 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.orb2Circle}
@@ -422,7 +662,7 @@ export default function FindScreen() {
         </Animated.View>
         <Animated.View style={[styles.orb3, { transform: [{ translateX: orb3X }, { translateY: orb3Y }, { scale: orb3S }] }]}>
           <LinearGradient
-            colors={['rgba(255,100,150,0.45)', 'rgba(255,100,150,0.14)', 'rgba(255,100,150,0)']}
+            colors={[theme.orb3, 'transparent']}
             start={{ x: 0.5, y: 0.2 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.orb3Circle}
@@ -430,7 +670,7 @@ export default function FindScreen() {
         </Animated.View>
         <Animated.View style={[styles.orb4, { transform: [{ translateX: orb4X }, { translateY: orb4Y }, { scale: orb4S }] }]}>
           <LinearGradient
-            colors={['rgba(108,99,255,0.55)', 'rgba(108,99,255,0.18)', 'rgba(108,99,255,0)']}
+            colors={[theme.orb1, 'transparent']}
             start={{ x: 0.5, y: 0.2 }}
             end={{ x: 0.5, y: 1 }}
             style={styles.orb4Circle}
@@ -442,8 +682,8 @@ export default function FindScreen() {
       <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
         <Defs>
           <Pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <Line x1="40" y1="0" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
-            <Line x1="0" y1="40" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+            <Line x1="40" y1="0" x2="40" y2="40" stroke={theme.grid} strokeWidth="1" />
+            <Line x1="0" y1="40" x2="40" y2="40" stroke={theme.grid} strokeWidth="1" />
           </Pattern>
         </Defs>
         <Rect width="100%" height="100%" fill="url(#grid)" />
@@ -453,7 +693,7 @@ export default function FindScreen() {
       {isUploading && (
         <View style={styles.uploadOverlay}>
           <View style={styles.uploadCard}>
-            <ActivityIndicator size="large" color={C.accent} />
+            <ActivityIndicator size="large" color={theme.accent} />
             <Text style={styles.uploadText}>Checking your trip...</Text>
           </View>
         </View>
@@ -508,7 +748,7 @@ export default function FindScreen() {
               >
                 <Animated.View style={{ transform: [{ scale: card1PressScale }] }}>
                   <LinearGradient
-                    colors={[C.accent, C.accentDark]}
+                    colors={[theme.accent, theme.accentDark]}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={styles.card1}
@@ -551,14 +791,14 @@ export default function FindScreen() {
                 <Animated.View style={{ transform: [{ scale: card2PressScale }] }}>
                   <View style={styles.card2}>
                     <View style={styles.cardIconWrap2}>
-                      <Ionicons name="link-outline" size={22} color="rgba(255,255,255,0.7)" />
+                      <Ionicons name="link-outline" size={22} color={theme.iconColor} />
                     </View>
                     <View style={styles.cardBody}>
                       <Text style={styles.cardTitle2}>Paste a TikTok or Reel</Text>
                       <Text style={styles.cardSub2}>Drop any travel link here</Text>
                     </View>
-                    <View style={styles.cardArrow}>
-                      <Ionicons name="arrow-forward" size={16} color="rgba(255,255,255,0.9)" />
+                    <View style={[styles.cardArrow, { backgroundColor: theme.iconWrapBg }]}>
+                      <Ionicons name="arrow-forward" size={16} color={theme.iconColor} />
                     </View>
                   </View>
                 </Animated.View>
@@ -572,7 +812,7 @@ export default function FindScreen() {
             <TouchableOpacity onPress={handleInspire} style={styles.inspireBtn} activeOpacity={0.7}>
               <Text style={styles.inspireText}>BROWSE INSPIRE</Text>
               <Animated.View style={{ transform: [{ rotate: spinDeg }] }}>
-                <Ionicons name="sparkles-outline" size={14} color="rgba(255,255,255,0.35)" />
+                <Ionicons name="sparkles-outline" size={14} color={theme.dividerText} />
               </Animated.View>
             </TouchableOpacity>
             <View style={styles.dividerLine} />
@@ -615,7 +855,7 @@ export default function FindScreen() {
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Paste a link</Text>
               <TouchableOpacity style={styles.modalClose} onPress={() => setShowLinkModal(false)}>
-                <Ionicons name="close" size={18} color={C.textSecondary} />
+                <Ionicons name="close" size={18} color={theme.textSecondary} />
               </TouchableOpacity>
             </View>
             <Text style={styles.modalHint}>
@@ -624,7 +864,7 @@ export default function FindScreen() {
             <TextInput
               style={styles.modalInput}
               placeholder="https://tiktok.com/..."
-              placeholderTextColor={C.textMuted}
+              placeholderTextColor={theme.textMuted}
               value={linkInput}
               onChangeText={setLinkInput}
               autoCapitalize="none"
@@ -652,251 +892,3 @@ export default function FindScreen() {
     </View>
   );
 }
-
-// ── Styles ────────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
-  safe: { flex: 1 },
-  inner: { flex: 1, paddingBottom: 84 },
-
-  // Orbs
-  orb1: { position: 'absolute', top: -100, left: -80 },
-  orb2: { position: 'absolute', top: 80, right: -60 },
-  orb3: { position: 'absolute', top: 260, left: 20 },
-  orb4: { position: 'absolute', bottom: 120, right: 20 },
-  orb1Circle: { width: 320, height: 320, borderRadius: 160 },
-  orb2Circle: { width: 240, height: 240, borderRadius: 120 },
-  orb3Circle: { width: 180, height: 180, borderRadius: 90 },
-  orb4Circle: { width: 150, height: 150, borderRadius: 75 },
-
-  // Upload overlay
-  uploadOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    zIndex: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  uploadCard: {
-    backgroundColor: C.surfaceRaised,
-    borderRadius: 20,
-    padding: 32,
-    alignItems: 'center',
-    gap: 16,
-  },
-  uploadText: { fontSize: 15, fontWeight: '600', color: C.textPrimary },
-
-  // Header
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
-    paddingHorizontal: 24,
-    marginBottom: 26,
-  },
-  brandWrap: { gap: 5 },
-  brand: { fontSize: 11, fontWeight: '800', letterSpacing: 4, color: C.accent },
-  brandUnderline: { height: 1, backgroundColor: C.accent, width: 80 },
-
-  // Credits pill
-  creditsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: 'rgba(108,99,255,0.12)',
-    borderWidth: 1,
-    borderColor: C.borderAccent,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  ringOuter: { width: 16, height: 16, alignItems: 'center', justifyContent: 'center' },
-  ringBorder: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: 'rgba(108,99,255,0.4)',
-  },
-  ringPulse: {
-    position: 'absolute',
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 1,
-    borderColor: 'rgba(108,99,255,0.2)',
-  },
-  ringDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent },
-  creditsText: {},
-  creditsNum: { fontSize: 13, fontWeight: '700', color: C.textPrimary },
-  creditsLabel: { fontSize: 13, fontWeight: '500', color: C.textSecondary },
-
-  // Hero
-  heroBlock: { paddingHorizontal: 24, paddingBottom: 22 },
-  heroLine: { fontSize: 36, fontWeight: '800', letterSpacing: -1.5, color: C.textPrimary, lineHeight: 44 },
-  heroLineAccent: {
-    color: C.accent,
-    textShadowColor: 'rgba(108,99,255,0.6)',
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 18,
-  },
-  heroSub: { fontSize: 15, color: 'rgba(255,255,255,0.38)', lineHeight: 22, marginTop: 10 },
-
-  // Cards
-  cardsWrap: { paddingHorizontal: 20, gap: 10, marginBottom: 4 },
-  card1: {
-    borderRadius: 20,
-    padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    overflow: 'hidden',
-    shadowColor: C.accent,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.45,
-    shadowRadius: 12,
-    elevation: 12,
-  },
-  shineWrap: { position: 'absolute', top: 0, bottom: 0, width: '60%' },
-  card2: {
-    borderRadius: 20,
-    padding: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  cardIconWrap1: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardIconWrap2: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardBody: { flex: 1 },
-  cardTitle1: { fontSize: 15, fontWeight: '700', color: '#fff' },
-  cardSub1: { fontSize: 12, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
-  cardTitle2: { fontSize: 15, fontWeight: '700', color: '#fff' },
-  cardSub2: { fontSize: 12, color: 'rgba(255,255,255,0.5)', marginTop: 2 },
-  cardArrow: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  // Divider + Inspire
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 24,
-    paddingTop: 16,
-    marginBottom: 16,
-  },
-  dividerLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.06)' },
-  inspireBtn: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  inspireText: {
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 1,
-    color: 'rgba(255,255,255,0.35)',
-    textTransform: 'uppercase',
-  },
-
-  // Recent destinations
-  recentSection: { paddingHorizontal: 24 },
-  recentLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 2,
-    color: 'rgba(255,255,255,0.2)',
-    textTransform: 'uppercase',
-    marginBottom: 8,
-  },
-  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 999,
-    paddingHorizontal: 13,
-    paddingVertical: 6,
-  },
-  chipFlag: { fontSize: 14 },
-  chipName: { fontSize: 12, color: 'rgba(255,255,255,0.55)', fontWeight: '500' },
-
-  // Link modal
-  modalWrap: { flex: 1, justifyContent: 'flex-end' },
-  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
-  modalSheet: {
-    backgroundColor: C.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 12,
-    paddingHorizontal: 20,
-    paddingBottom: 48,
-  },
-  modalHandle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  modalTitle: { fontSize: 20, fontWeight: '700', color: C.textPrimary, letterSpacing: -0.4 },
-  modalClose: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: C.surfaceRaised,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalHint: { fontSize: 14, lineHeight: 20, color: C.textSecondary, marginBottom: 16 },
-  modalInput: {
-    backgroundColor: C.surfaceRaised,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: C.textPrimary,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    marginBottom: 16,
-  },
-  modalBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: C.accent,
-    borderRadius: 12,
-    paddingVertical: 16,
-  },
-  modalBtnDisabled: { opacity: 0.4 },
-  modalBtnText: { fontSize: 16, fontWeight: '600', color: '#fff' },
-});

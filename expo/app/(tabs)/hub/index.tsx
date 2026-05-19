@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -20,9 +20,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
+import { Theme } from '@/lib/theme';
 import CreateGroupModal from '@/components/CreateGroupModal';
 
-const BG = '#07070D';
 const ACCENT = '#6C63FF';
 const SUCCESS = '#00D4A0';
 const { width: W } = Dimensions.get('window');
@@ -52,10 +53,12 @@ function GroupCard({
   group,
   onOpen,
   animVal,
+  theme,
 }: {
   group: Group;
   onOpen: (g: Group) => void;
   animVal: Animated.Value;
+  theme: Theme;
 }) {
   const initials = group.name.slice(0, 2).toUpperCase();
   const translateY = animVal.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
@@ -63,9 +66,13 @@ function GroupCard({
 
   return (
     <Animated.View style={{ opacity: animVal, transform: [{ translateY }], marginBottom: 12 }}>
-      <TouchableOpacity style={styles.groupCard} onPress={() => onOpen(group)} activeOpacity={0.82}>
+      <TouchableOpacity
+        style={[styles.groupCard, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}
+        onPress={() => onOpen(group)}
+        activeOpacity={0.82}
+      >
         <View style={styles.cardTopRow}>
-          <Text style={styles.groupName} numberOfLines={1}>{group.name}</Text>
+          <Text style={[styles.groupName, { color: theme.textPrimary }]} numberOfLines={1}>{group.name}</Text>
           <View style={styles.memberChip}>
             <Text style={styles.memberChipText}>
               {group.member_count} {group.member_count === 1 ? 'member' : 'members'}
@@ -73,14 +80,14 @@ function GroupCard({
           </View>
         </View>
 
-        <Text style={styles.tripCount}>
+        <Text style={[styles.tripCount, { color: theme.textMuted }]}>
           {tripCount > 0 ? `${tripCount} trip${tripCount > 1 ? 's' : ''} shared` : 'No trips yet'}
         </Text>
 
         <View style={styles.cardBottomRow}>
           <View style={styles.avatarsWrap}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials}</Text>
+            <View style={[styles.avatar, { backgroundColor: theme.iconWrapBg, borderColor: theme.background }]}>
+              <Text style={[styles.avatarText, { color: theme.textPrimary }]}>{initials}</Text>
             </View>
           </View>
           <TouchableOpacity style={styles.viewGroupBtn} onPress={() => onOpen(group)} activeOpacity={0.8}>
@@ -92,10 +99,149 @@ function GroupCard({
   );
 }
 
+function createStyles(theme: Theme) {
+  return StyleSheet.create({
+    root: { flex: 1, backgroundColor: theme.background },
+    orb1: {
+      position: 'absolute', width: 300, height: 300, borderRadius: 150,
+      backgroundColor: theme.orb1, top: -80, right: -60,
+    },
+    orb2: {
+      position: 'absolute', width: 200, height: 200, borderRadius: 100,
+      backgroundColor: theme.orb2, bottom: 200, left: -40,
+    },
+    header: {
+      flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+      paddingHorizontal: 24, paddingBottom: 8,
+    },
+    headerTitle: { fontSize: 26, fontWeight: '800', color: theme.textPrimary, letterSpacing: -0.5 },
+    profileBtn: {
+      width: 36, height: 36, borderRadius: 12,
+      alignItems: 'center', justifyContent: 'center',
+      backgroundColor: theme.cardBg,
+      borderWidth: 1, borderColor: theme.cardBorder,
+    },
+    scroll: { flex: 1 },
+    scrollContent: { paddingHorizontal: 20, paddingTop: 16 },
+    actionsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+    createBtn: {
+      flex: 1, height: 50, borderRadius: 16, overflow: 'hidden',
+      shadowColor: ACCENT,
+      shadowOffset: { width: 0, height: 6 },
+      shadowOpacity: 0.4, shadowRadius: 20, elevation: 6,
+    },
+    createBtnGradient: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+    createBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+    inviteBtn: {
+      flex: 1, height: 50, borderRadius: 16,
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+      backgroundColor: 'rgba(108,99,255,0.1)',
+      borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
+    },
+    inviteBtnText: { fontSize: 14, fontWeight: '600', color: '#a78bfa' },
+    bannerWrap: { marginBottom: 20 },
+    banner: {
+      flexDirection: 'row', alignItems: 'center', gap: 12,
+      padding: 12, paddingHorizontal: 16, borderRadius: 16,
+      backgroundColor: 'rgba(0,212,160,0.07)',
+      borderWidth: 1, borderColor: 'rgba(0,212,160,0.18)',
+      overflow: 'hidden',
+    },
+    bannerShine: { position: 'absolute', top: 0, bottom: 0, width: W * 0.6 },
+    bannerIconWrap: {
+      width: 36, height: 36, borderRadius: 11,
+      alignItems: 'center', justifyContent: 'center',
+      backgroundColor: 'rgba(0,212,160,0.15)',
+    },
+    bannerTextWrap: { flex: 1 },
+    bannerTitle: { fontSize: 13, fontWeight: '700', color: '#fff', marginBottom: 2 },
+    bannerSub: { fontSize: 11, color: 'rgba(0,212,160,0.7)' },
+    centerWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
+    emptyWrap: { alignItems: 'center', paddingTop: 32, paddingHorizontal: 8 },
+    emptyIconOuter: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
+    emptyIconInner: {
+      width: 80, height: 80, borderRadius: 24,
+      alignItems: 'center', justifyContent: 'center',
+      backgroundColor: 'rgba(108,99,255,0.1)',
+      borderWidth: 1, borderColor: 'rgba(108,99,255,0.2)',
+    },
+    ring1: {
+      position: 'absolute', width: 100, height: 100, borderRadius: 34,
+      borderWidth: 1, borderColor: 'rgba(108,99,255,0.12)',
+    },
+    ring2: {
+      position: 'absolute', width: 120, height: 120, borderRadius: 44,
+      borderWidth: 1, borderColor: 'rgba(108,99,255,0.06)',
+    },
+    emptyTitle: {
+      fontSize: 20, fontWeight: '800', color: theme.textPrimary,
+      letterSpacing: -0.5, marginBottom: 10, textAlign: 'center',
+    },
+    emptySub: {
+      fontSize: 14, color: theme.textSecondary,
+      textAlign: 'center', lineHeight: 22, marginBottom: 24,
+    },
+    stepsWrap: { width: '100%', gap: 8 },
+    stepRow: {
+      flexDirection: 'row', alignItems: 'center', gap: 12,
+      padding: 12, paddingHorizontal: 14, borderRadius: 14,
+      backgroundColor: theme.settingsBg,
+      borderWidth: 1, borderColor: theme.settingsBorder,
+    },
+    stepNumBadge: {
+      width: 26, height: 26, borderRadius: 8,
+      alignItems: 'center', justifyContent: 'center',
+      backgroundColor: 'rgba(108,99,255,0.15)',
+      borderWidth: 1, borderColor: 'rgba(108,99,255,0.25)',
+    },
+    stepNum: { fontSize: 12, fontWeight: '800', color: ACCENT },
+    stepText: { flex: 1, fontSize: 13, color: theme.textSecondary, lineHeight: 18 },
+    // GroupCard styles (static layout, colors via inline)
+    groupCard: {
+      borderRadius: 20, padding: 16, paddingHorizontal: 18,
+      borderWidth: 1, overflow: 'hidden',
+    },
+    cardTopRow: {
+      flexDirection: 'row', alignItems: 'center',
+      justifyContent: 'space-between', marginBottom: 4,
+    },
+    groupName: { fontSize: 16, fontWeight: '700', flex: 1, marginRight: 8 },
+    memberChip: {
+      paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
+      backgroundColor: 'rgba(108,99,255,0.12)',
+      borderWidth: 1, borderColor: 'rgba(108,99,255,0.25)',
+    },
+    memberChipText: { fontSize: 11, fontWeight: '600', color: '#a78bfa' },
+    tripCount: { fontSize: 12 },
+    cardBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
+    avatarsWrap: { flexDirection: 'row' },
+    avatar: {
+      width: 28, height: 28, borderRadius: 14,
+      alignItems: 'center', justifyContent: 'center',
+      borderWidth: 2,
+    },
+    avatarText: { fontSize: 11, fontWeight: '700' },
+    viewGroupBtn: {
+      marginLeft: 'auto',
+      paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999,
+      backgroundColor: 'rgba(108,99,255,0.15)',
+      borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
+    },
+    viewGroupBtnText: { fontSize: 12, fontWeight: '600', color: '#a78bfa' },
+    notLoggedInWrap: {
+      flex: 1, alignItems: 'center', justifyContent: 'center',
+      paddingHorizontal: 28, gap: 12,
+    },
+  });
+}
+
 export default function HubScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
   const [groups, setGroups] = useState<Group[]>([]);
   const [loading, setLoading] = useState(false);
@@ -193,10 +339,8 @@ export default function HubScreen() {
 
   const handleInvite = useCallback(async () => {
     if (!user?.id) return;
-    // Use a consistent code derived from user ID
     const code = user.id.replace(/-/g, '').substring(0, 8);
 
-    // Ensure referral record exists
     await supabase.from('referrals').upsert(
       { referrer_id: user.id, invite_code: code },
       { onConflict: 'invite_code', ignoreDuplicates: true }
@@ -241,7 +385,7 @@ export default function HubScreen() {
           onPress={() => router.push('/(tabs)/profile')}
           activeOpacity={0.7}
         >
-          <Ionicons name="person-outline" size={18} color="rgba(255,255,255,0.6)" />
+          <Ionicons name="person-outline" size={18} color={theme.textSecondary} />
         </TouchableOpacity>
       </Animated.View>
 
@@ -374,6 +518,7 @@ export default function HubScreen() {
                 group={group}
                 onOpen={handleOpenGroup}
                 animVal={cardAnims[Math.min(i, 19)]}
+                theme={theme}
               />
             ))
           )}
@@ -389,147 +534,18 @@ export default function HubScreen() {
   );
 }
 
+// Static layout styles shared by GroupCard (colors injected via props)
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG },
-
-  orb1: {
-    position: 'absolute', width: 300, height: 300, borderRadius: 150,
-    backgroundColor: 'rgba(108,99,255,0.25)', top: -80, right: -60,
-  },
-  orb2: {
-    position: 'absolute', width: 200, height: 200, borderRadius: 100,
-    backgroundColor: 'rgba(0,212,160,0.12)', bottom: 200, left: -40,
-  },
-
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 24, paddingBottom: 8,
-  },
-  headerTitle: { fontSize: 26, fontWeight: '800', color: '#fff', letterSpacing: -0.5 },
-  profileBtn: {
-    width: 36, height: 36, borderRadius: 12,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-  },
-
-  scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 16 },
-
-  actionsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  createBtn: {
-    flex: 1, height: 50, borderRadius: 16, overflow: 'hidden',
-    shadowColor: ACCENT,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4, shadowRadius: 20, elevation: 6,
-  },
-  createBtnGradient: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  createBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
-  inviteBtn: {
-    flex: 1, height: 50, borderRadius: 16,
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: 'rgba(108,99,255,0.1)',
-    borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
-  },
-  inviteBtnText: { fontSize: 14, fontWeight: '600', color: '#a78bfa' },
-
-  bannerWrap: { marginBottom: 20 },
-  banner: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    padding: 12, paddingHorizontal: 16, borderRadius: 16,
-    backgroundColor: 'rgba(0,212,160,0.07)',
-    borderWidth: 1, borderColor: 'rgba(0,212,160,0.18)',
-    overflow: 'hidden',
-  },
-  bannerShine: { position: 'absolute', top: 0, bottom: 0, width: W * 0.6 },
-  bannerIconWrap: {
-    width: 36, height: 36, borderRadius: 11,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(0,212,160,0.15)',
-  },
-  bannerTextWrap: { flex: 1 },
-  bannerTitle: { fontSize: 13, fontWeight: '700', color: '#fff', marginBottom: 2 },
-  bannerSub: { fontSize: 11, color: 'rgba(0,212,160,0.7)' },
-
-  centerWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
-
-  emptyWrap: { alignItems: 'center', paddingTop: 32, paddingHorizontal: 8 },
-  emptyIconOuter: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
-  emptyIconInner: {
-    width: 80, height: 80, borderRadius: 24,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(108,99,255,0.1)',
-    borderWidth: 1, borderColor: 'rgba(108,99,255,0.2)',
-  },
-  ring1: {
-    position: 'absolute', width: 100, height: 100, borderRadius: 34,
-    borderWidth: 1, borderColor: 'rgba(108,99,255,0.12)',
-  },
-  ring2: {
-    position: 'absolute', width: 120, height: 120, borderRadius: 44,
-    borderWidth: 1, borderColor: 'rgba(108,99,255,0.06)',
-  },
-  emptyTitle: {
-    fontSize: 20, fontWeight: '800', color: '#fff',
-    letterSpacing: -0.5, marginBottom: 10, textAlign: 'center',
-  },
-  emptySub: {
-    fontSize: 14, color: 'rgba(255,255,255,0.4)',
-    textAlign: 'center', lineHeight: 22, marginBottom: 24,
-  },
-  stepsWrap: { width: '100%', gap: 8 },
-  stepRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    padding: 12, paddingHorizontal: 14, borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
-  },
-  stepNumBadge: {
-    width: 26, height: 26, borderRadius: 8,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(108,99,255,0.15)',
-    borderWidth: 1, borderColor: 'rgba(108,99,255,0.25)',
-  },
-  stepNum: { fontSize: 12, fontWeight: '800', color: ACCENT },
-  stepText: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 18 },
-
-  groupCard: {
-    borderRadius: 20, padding: 16, paddingHorizontal: 18,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
-    overflow: 'hidden',
-  },
-  cardTopRow: {
-    flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', marginBottom: 4,
-  },
-  groupName: { fontSize: 16, fontWeight: '700', color: '#fff', flex: 1, marginRight: 8 },
-  memberChip: {
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
-    backgroundColor: 'rgba(108,99,255,0.12)',
-    borderWidth: 1, borderColor: 'rgba(108,99,255,0.25)',
-  },
+  groupCard: { borderRadius: 20, padding: 16, paddingHorizontal: 18, borderWidth: 1, overflow: 'hidden' },
+  cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  groupName: { fontSize: 16, fontWeight: '700', flex: 1, marginRight: 8 },
+  memberChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(108,99,255,0.12)', borderWidth: 1, borderColor: 'rgba(108,99,255,0.25)' },
   memberChipText: { fontSize: 11, fontWeight: '600', color: '#a78bfa' },
-  tripCount: { fontSize: 12, color: 'rgba(255,255,255,0.4)' },
+  tripCount: { fontSize: 12 },
   cardBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
   avatarsWrap: { flexDirection: 'row' },
-  avatar: {
-    width: 28, height: 28, borderRadius: 14,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderWidth: 2, borderColor: BG,
-  },
-  avatarText: { fontSize: 11, fontWeight: '700', color: '#fff' },
-  viewGroupBtn: {
-    marginLeft: 'auto',
-    paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999,
-    backgroundColor: 'rgba(108,99,255,0.15)',
-    borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
-  },
+  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
+  avatarText: { fontSize: 11, fontWeight: '700' },
+  viewGroupBtn: { marginLeft: 'auto', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(108,99,255,0.15)', borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)' },
   viewGroupBtnText: { fontSize: 12, fontWeight: '600', color: '#a78bfa' },
-
-  notLoggedInWrap: {
-    flex: 1, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 28, gap: 12,
-  },
 });

@@ -18,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAppSettings } from '@/contexts/AppSettingsContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useSubscription } from '@/contexts/SubscriptionContext';
 import { useUsage } from '@/hooks/useUsage';
 import { supabase } from '@/lib/supabase';
@@ -47,6 +48,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { user, isLoggedIn } = useAuth();
   const { isDarkMode, toggleTheme } = useAppSettings();
+  const { theme } = useTheme();
   const { subscription, generationsRemaining, generationLimit } = useSubscription();
   const { usage } = useUsage(user?.id);
 
@@ -196,8 +198,8 @@ export default function ProfileScreen() {
 
   if (!isLoggedIn) {
     return (
-      <View style={styles.root}>
-        <StatusBar barStyle="light-content" />
+      <View style={[styles.root, { backgroundColor: theme.background }]}>
+        <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
         <View style={styles.guestWrap}>
           <View style={styles.guestIconWrap}>
             <Ionicons name="airplane-outline" size={40} color={ACCENT} />
@@ -224,13 +226,13 @@ export default function ProfileScreen() {
   }
 
   return (
-    <View style={styles.root}>
-      <StatusBar barStyle="light-content" />
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
+      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
 
       {/* Hero background */}
       <View style={styles.heroBg}>
         <LinearGradient
-          colors={['#0f0820', '#1a0f40', '#0d2a3a', BG]}
+          colors={isDarkMode ? ['#0f0820', '#1a0f40', '#0d2a3a', BG] : ['#e8e4ff', '#f0eeff', '#eaf4ff', theme.background]}
           locations={[0, 0.3, 0.65, 1]}
           start={{ x: 0.2, y: 0 }}
           end={{ x: 0.8, y: 1 }}
@@ -282,7 +284,7 @@ export default function ProfileScreen() {
           />
         </Animated.View>
         <LinearGradient
-          colors={[BG, 'transparent']}
+          colors={[theme.background, 'transparent']}
           start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }}
           style={styles.heroBottomFade}
         />
@@ -325,7 +327,7 @@ export default function ProfileScreen() {
                 <Text style={styles.avatarInitial}>{userData.initial}</Text>
               </LinearGradient>
             </Animated.View>
-            <Animated.View style={[styles.onlineDot, { opacity: dotAnim }]} />
+            <Animated.View style={[styles.onlineDot, { opacity: dotAnim, borderColor: theme.background }]} />
           </View>
 
           <View style={styles.identity}>

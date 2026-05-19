@@ -3,9 +3,9 @@ import React from "react";
 import { Platform, View, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
+import { useTheme } from "@/contexts/ThemeContext";
 
 const ACTIVE = '#6C63FF';
-const INACTIVE = 'rgba(255,255,255,0.3)';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -31,23 +31,25 @@ function TabIcon({
 }
 
 export default function TabLayout() {
+  const { theme, isDark } = useTheme();
+
   return (
     <Tabs
       initialRouteName="find"
       screenOptions={{
         tabBarActiveTintColor: ACTIVE,
-        tabBarInactiveTintColor: INACTIVE,
+        tabBarInactiveTintColor: theme.tabIconInactive,
         headerShown: false,
         tabBarBackground: () =>
           Platform.OS === 'ios' ? (
-            <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
+            <BlurView intensity={80} tint={isDark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
           ) : (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0A0A14' }]} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]} />
           ),
         tabBarStyle: {
-          backgroundColor: 'rgba(7,7,13,0.75)',
+          backgroundColor: theme.tabBarBg,
           borderTopWidth: 1,
-          borderTopColor: 'rgba(255,255,255,0.05)',
+          borderTopColor: theme.tabBarBorder,
           height: 84,
           paddingTop: 10,
         },
@@ -55,6 +57,7 @@ export default function TabLayout() {
           fontSize: 10,
           fontWeight: '600' as const,
           letterSpacing: 0.3,
+          color: theme.tabLabelInactive,
         },
         ...(Platform.OS !== 'web' && {
           swipeEnabled: false,

@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { PendingMediaProvider } from "@/contexts/PendingMediaContext";
 import { UserPreferencesProvider } from "@/contexts/UserPreferencesContext";
 import { AppSettingsProvider } from "@/contexts/AppSettingsContext";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import { SubscriptionProvider } from "@/contexts/SubscriptionContext";
 import { TripCollaborationProvider } from "@/contexts/TripCollaborationContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -289,12 +290,14 @@ export default function RootLayout() {
             <SubscriptionProvider>
               <UserPreferencesProvider>
                 <AppSettingsProvider>
+                  <ThemeProvider>
                   <TripCollaborationProvider>
                     <RootLayoutNav />
                     {showSplash && <AnimatedSplash onFinish={handleSplashFinish} />}
                     <OfflineBanner />
                     <ShareHandler />
                   </TripCollaborationProvider>
+                  </ThemeProvider>
                 </AppSettingsProvider>
               </UserPreferencesProvider>
             </SubscriptionProvider>
