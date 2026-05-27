@@ -1,152 +1,184 @@
-import { useState, useRef, useCallback } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, TextInput, ScrollView, Image, KeyboardAvoidingView, Platform, Animated, ActivityIndicator } from 'react-native';
-import { useRouter, useNavigation } from 'expo-router';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import {
+  StyleSheet, Text, View, TouchableOpacity, TextInput,
+  ScrollView, KeyboardAvoidingView, Platform, Animated,
+  ActivityIndicator, StatusBar,
+} from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Compass, User, Mail, Lock, Eye, EyeOff, Check, ArrowLeft, Sparkles, Users, MapPin, AlertCircle, CheckCircle } from 'lucide-react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/contexts/AuthContext';
 
-const BENEFITS = [
-  { icon: Sparkles, title: 'Smart Matching', description: 'AI-powered recommendations based on your preferences.' },
-  { icon: Users, title: 'Global Community', description: 'Connect with travelers from around the world.' },
-  { icon: MapPin, title: 'Complete Planning', description: 'Book everything from hotels to activities in one place.' },
-];
+// ─── Validation ────────────────────────────────────────────────────────────────
 
 const validateEmail = (email: string): { valid: boolean; message?: string } => {
-  if (!email.trim()) {
-    return { valid: false, message: 'Email is required' };
-  }
+  if (!email.trim()) return { valid: false, message: 'Email is required' };
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) {
-    return { valid: false, message: 'Please enter a valid email address' };
-  }
+  if (!emailRegex.test(email)) return { valid: false, message: 'Please enter a valid email address' };
   return { valid: true };
 };
 
 const validatePassword = (password: string): { valid: boolean; message?: string } => {
-  if (!password) {
-    return { valid: false, message: 'Password is required' };
-  }
-  if (password.length < 8) {
-    return { valid: false, message: 'Password must be at least 8 characters' };
-  }
-  if (!/[a-zA-Z]/.test(password)) {
-    return { valid: false, message: 'Password must contain at least one letter' };
-  }
-  if (!/[0-9]/.test(password)) {
-    return { valid: false, message: 'Password must contain at least one number' };
-  }
+  if (!password) return { valid: false, message: 'Password is required' };
+  if (password.length < 8) return { valid: false, message: 'Password must be at least 8 characters' };
+  if (!/[a-zA-Z]/.test(password)) return { valid: false, message: 'Password must contain at least one letter' };
+  if (!/[0-9]/.test(password)) return { valid: false, message: 'Password must contain at least one number' };
   return { valid: true };
 };
 
-const validateName = (name: string): { valid: boolean; message?: string } => {
-  if (name.trim() && name.trim().length < 2) {
-    return { valid: false, message: 'Name must be at least 2 characters' };
-  }
-  return { valid: true };
-};
+// ─── Main Component ─────────────────────────────────────────────────────────────
 
 export default function RegisterScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
   const { registerWithCredentials } = useAuth();
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; password?: string }>({});
-  const [touched, setTouched] = useState<{ name: boolean; email: boolean; password: boolean }>({ 
-    name: false, 
-    email: false, 
-    password: false 
-  });
 
+  // Form state
+  const [email, setEmail]                   = useState('');
+  const [password, setPassword]             = useState('');
+  const [showPassword, setShowPassword]     = useState(false);
+  const [isLoading, setIsLoading]           = useState(false);
+  const [error, setError]                   = useState('');
+  const [focusedField, setFocusedField]     = useState<'email' | 'password' | null>(null);
+  const [fieldErrors, setFieldErrors]       = useState<{ email?: string; password?: string }>({});
+  const [touched, setTouched]               = useState<{ email: boolean; password: boolean }>({ email: false, password: false });
+
+  // Animations
   const shakeAnimation = useRef(new Animated.Value(0)).current;
-  const buttonScale = useRef(new Animated.Value(1)).current;
+  const orbScale       = useRef(new Animated.Value(1)).current;
+  const orb2Scale      = useRef(new Animated.Value(1)).current;
 
-  const isFormValid = email.trim().length > 0 && password.length >= 8 && agreeTerms && 
-    /[a-zA-Z]/.test(password) && /[0-9]/.test(password);
+  // Entrance
+  const backOp    = useRef(new Animated.Value(0)).current;
+  const backY     = useRef(new Animated.Value(-10)).current;
+  const heroOp    = useRef(new Animated.Value(0)).current;
+  const heroY     = useRef(new Animated.Value(20)).current;
+  const socialOp  = useRef(new Animated.Value(0)).current;
+  const socialY   = useRef(new Animated.Value(20)).current;
+  const field1Op  = useRef(new Animated.Value(0)).current;
+  const field1Y   = useRef(new Animated.Value(20)).current;
+  const field2Op  = useRef(new Animated.Value(0)).current;
+  const field2Y   = useRef(new Animated.Value(20)).current;
+  const submitOp  = useRef(new Animated.Value(0)).current;
+  const submitY   = useRef(new Animated.Value(20)).current;
+
+  useEffect(() => {
+    // Orb loops
+    Animated.loop(Animated.sequence([
+      Animated.timing(orbScale,  { toValue: 1.25, duration: 4000, useNativeDriver: true }),
+      Animated.timing(orbScale,  { toValue: 1,    duration: 4000, useNativeDriver: true }),
+    ])).start();
+    Animated.loop(Animated.sequence([
+      Animated.timing(orb2Scale, { toValue: 1.3,  duration: 5000, useNativeDriver: true }),
+      Animated.timing(orb2Scale, { toValue: 1,    duration: 5000, useNativeDriver: true }),
+    ])).start();
+
+    // Entrance stagger
+    const ease = (v: Animated.Value, d: number) =>
+      Animated.timing(v, { toValue: 1, duration: 500, delay: d, useNativeDriver: true });
+    const slide = (v: Animated.Value, d: number) =>
+      Animated.timing(v, { toValue: 0, duration: 500, delay: d, useNativeDriver: true });
+
+    Animated.parallel([
+      ease(backOp, 0),   slide(backY, 0),
+      ease(heroOp, 80),  slide(heroY, 80),
+      ease(socialOp, 180), slide(socialY, 180),
+      ease(field1Op, 280), slide(field1Y, 280),
+      ease(field2Op, 360), slide(field2Y, 360),
+      ease(submitOp, 440), slide(submitY, 440),
+    ]).start();
+  }, []);
+
+  // ─── Derived ─────────────────────────────────────────────────────────────────
+
+  const isFormValid = email.trim().length > 0 &&
+    password.length >= 8 &&
+    /[a-zA-Z]/.test(password) &&
+    /[0-9]/.test(password);
+
+  const getPasswordStrength = () => {
+    if (password.length === 0) return { level: 0, text: '', color: '#E5E5E5' };
+    if (password.length < 6)   return { level: 1, text: 'Weak',   color: '#EF4444' };
+    if (password.length < 8)   return { level: 2, text: 'Fair',   color: '#F59E0B' };
+    const hasLetter  = /[a-zA-Z]/.test(password);
+    const hasNumber  = /[0-9]/.test(password);
+    const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(password);
+    if (hasLetter && hasNumber && hasSpecial && password.length >= 10) return { level: 4, text: 'Strong', color: '#10B981' };
+    if (hasLetter && hasNumber) return { level: 3, text: 'Good', color: '#22C55E' };
+    return { level: 2, text: 'Fair', color: '#F59E0B' };
+  };
+  const passwordStrength = getPasswordStrength();
+
+  // ─── Handlers ────────────────────────────────────────────────────────────────
 
   const shake = useCallback(() => {
     Animated.sequence([
-      Animated.timing(shakeAnimation, { toValue: 10, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnimation, { toValue: 10,  duration: 50, useNativeDriver: true }),
       Animated.timing(shakeAnimation, { toValue: -10, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnimation, { toValue: 10, duration: 50, useNativeDriver: true }),
-      Animated.timing(shakeAnimation, { toValue: 0, duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnimation, { toValue: 8,   duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnimation, { toValue: -8,  duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnimation, { toValue: 4,   duration: 50, useNativeDriver: true }),
+      Animated.timing(shakeAnimation, { toValue: 0,   duration: 50, useNativeDriver: true }),
     ]).start();
   }, [shakeAnimation]);
 
-  const animateButtonPress = useCallback(() => {
-    Animated.sequence([
-      Animated.timing(buttonScale, { toValue: 0.97, duration: 100, useNativeDriver: true }),
-      Animated.timing(buttonScale, { toValue: 1, duration: 100, useNativeDriver: true }),
-    ]).start();
-  }, [buttonScale]);
+  const clearError = useCallback(() => { if (error) setError(''); }, [error]);
 
-  const validateField = useCallback((field: 'name' | 'email' | 'password', value: string) => {
-    if (field === 'name') {
-      const result = validateName(value);
-      setFieldErrors(prev => ({ ...prev, name: result.valid ? undefined : result.message }));
-    } else if (field === 'email') {
-      const result = validateEmail(value);
-      setFieldErrors(prev => ({ ...prev, email: result.valid ? undefined : result.message }));
+  const validateField = useCallback((field: 'email' | 'password', value: string) => {
+    if (field === 'email') {
+      const r = validateEmail(value);
+      setFieldErrors(prev => ({ ...prev, email: r.valid ? undefined : r.message }));
     } else {
-      const result = validatePassword(value);
-      setFieldErrors(prev => ({ ...prev, password: result.valid ? undefined : result.message }));
+      const r = validatePassword(value);
+      setFieldErrors(prev => ({ ...prev, password: r.valid ? undefined : r.message }));
     }
   }, []);
 
-  const handleBlur = useCallback((field: 'name' | 'email' | 'password') => {
+  const handleBlur = useCallback((field: 'email' | 'password') => {
+    setFocusedField(null);
     setTouched(prev => ({ ...prev, [field]: true }));
-    if (field === 'name') {
-      validateField('name', fullName);
-    } else if (field === 'email') {
-      validateField('email', email);
-    } else {
-      validateField('password', password);
-    }
-  }, [fullName, email, password, validateField]);
+    validateField(field, field === 'email' ? email : password);
+  }, [email, password, validateField]);
+
+  const handleEmailChange = useCallback((text: string) => {
+    setEmail(text);
+    clearError();
+    if (touched.email) validateField('email', text);
+  }, [touched.email, clearError, validateField]);
+
+  const handlePasswordChange = useCallback((text: string) => {
+    setPassword(text);
+    clearError();
+    if (touched.password) validateField('password', text);
+  }, [touched.password, clearError, validateField]);
 
   const handleRegister = async () => {
     if (!isFormValid) return;
-
     setError('');
     setFieldErrors({});
-    animateButtonPress();
 
-    const nameValidation = validateName(fullName);
-    const emailValidation = validateEmail(email);
-    const passwordValidation = validatePassword(password);
+    const emailV    = validateEmail(email);
+    const passwordV = validatePassword(password);
 
-    if (!nameValidation.valid || !emailValidation.valid || !passwordValidation.valid) {
+    if (!emailV.valid || !passwordV.valid) {
       setFieldErrors({
-        name: nameValidation.valid ? undefined : nameValidation.message,
-        email: emailValidation.valid ? undefined : emailValidation.message,
-        password: passwordValidation.valid ? undefined : passwordValidation.message,
+        email:    emailV.valid    ? undefined : emailV.message,
+        password: passwordV.valid ? undefined : passwordV.message,
       });
       shake();
       return;
     }
 
     setIsLoading(true);
-    console.log('[Register] Attempting registration with:', { fullName, email });
-
     try {
-      const response = await registerWithCredentials(email.trim(), password, fullName.trim() || undefined);
-
+      const response = await registerWithCredentials(email.trim(), password, undefined);
       if (response.success) {
-        console.log('[Register] Registration successful, navigating to onboarding...');
         router.replace('/(onboarding)/travel-style');
       } else {
-        console.log('[Register] Registration failed:', response.error);
         setError(response.error || 'Registration failed. Please try again.');
         shake();
       }
     } catch (err) {
-      console.error('[Register] Unexpected error:', err);
       setError('An unexpected error occurred. Please try again.');
       shake();
     } finally {
@@ -157,16 +189,12 @@ export default function RegisterScreen() {
   const handleSocialRegister = async (provider: string) => {
     setError('');
     setIsLoading(true);
-    console.log(`[Register] Social register with ${provider}`);
-
     await new Promise(resolve => setTimeout(resolve, 1000));
-
     const response = await registerWithCredentials(
-      `${provider.toLowerCase()}_${Date.now()}@example.com`, 
+      `${provider.toLowerCase()}_${Date.now()}@example.com`,
       'socialauth123!',
-      `${provider} User`
+      `${provider} User`,
     );
-
     if (response.success) {
       router.replace('/(onboarding)/travel-style');
     } else {
@@ -175,748 +203,488 @@ export default function RegisterScreen() {
     }
   };
 
-  const clearError = useCallback(() => {
-    if (error) setError('');
-  }, [error]);
-
-  const handleNameChange = useCallback((text: string) => {
-    setFullName(text);
-    clearError();
-    if (touched.name) {
-      validateField('name', text);
-    }
-  }, [touched.name, clearError, validateField]);
-
-  const handleEmailChange = useCallback((text: string) => {
-    setEmail(text);
-    clearError();
-    if (touched.email) {
-      validateField('email', text);
-    }
-  }, [touched.email, clearError, validateField]);
-
-  const handlePasswordChange = useCallback((text: string) => {
-    setPassword(text);
-    clearError();
-    if (touched.password) {
-      validateField('password', text);
-    }
-  }, [touched.password, clearError, validateField]);
-
-  const getPasswordStrength = () => {
-    if (password.length === 0) return { level: 0, text: '', color: '#E5E5E5' };
-    if (password.length < 6) return { level: 1, text: 'Weak', color: '#EF4444' };
-    if (password.length < 8) return { level: 2, text: 'Fair', color: '#F59E0B' };
-    const hasLetter = /[a-zA-Z]/.test(password);
-    const hasNumber = /[0-9]/.test(password);
-    const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(password);
-    if (hasLetter && hasNumber && hasSpecial && password.length >= 10) {
-      return { level: 4, text: 'Strong', color: '#10B981' };
-    }
-    if (hasLetter && hasNumber) {
-      return { level: 3, text: 'Good', color: '#22C55E' };
-    }
-    return { level: 2, text: 'Fair', color: '#F59E0B' };
-  };
-
-  const passwordStrength = getPasswordStrength();
-
-  const getNameInputStyle = () => {
-    if (touched.name && fieldErrors.name) return styles.inputError;
-    if (touched.name && !fieldErrors.name && fullName.length >= 2) return styles.inputSuccess;
-    return {};
-  };
-
-  const getEmailInputStyle = () => {
-    if (touched.email && fieldErrors.email) return styles.inputError;
-    if (touched.email && !fieldErrors.email && email.length > 0) return styles.inputSuccess;
-    return {};
-  };
-
-  const getPasswordInputStyle = () => {
-    if (touched.password && fieldErrors.password) return styles.inputError;
-    if (touched.password && !fieldErrors.password && passwordStrength.level >= 3) return styles.inputSuccess;
-    return {};
-  };
+  // ─── Render ──────────────────────────────────────────────────────────────────
 
   return (
     <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#07070D" />
+
+      {/* Background */}
       <LinearGradient
-        colors={['#7C3AED', '#6B4EFF', '#8B5CF6'] as const}
-        style={styles.leftPanel}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+        colors={['#07070D', '#0d0b1e', '#07070D']}
+        start={{ x: 0.3, y: 0 }}
+        end={{ x: 0.7, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+
+      {/* Orb 1 */}
+      <Animated.View
+        style={[styles.orb, { transform: [{ scale: orbScale }] }]}
+        pointerEvents="none"
       >
-        <SafeAreaView style={styles.leftContent}>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-            <ArrowLeft size={20} color="#fff" />
-          </TouchableOpacity>
-          
-          <View style={styles.logoRow}>
-            <View style={styles.logoIconWhite}>
-              <Compass size={18} color="#6B4EFF" />
-            </View>
-            <Text style={styles.logoTextWhite}>TripFind</Text>
-          </View>
+        <LinearGradient
+          colors={['rgba(108,99,255,0.35)', 'transparent']}
+          style={styles.orbCircle}
+        />
+      </Animated.View>
 
-          <View style={styles.leftTextContent}>
-            <Text style={styles.welcomeTitle}>
-              Start Your{'\n'}Travel Journey
-            </Text>
-            <Text style={styles.welcomeSubtitle}>
-              Join thousands of travelers discovering their perfect destinations through smart matching and personalized recommendations.
-            </Text>
-
-            <View style={styles.benefitsList}>
-              {BENEFITS.map((benefit, index) => {
-                const IconComponent = benefit.icon;
-                return (
-                  <View key={index} style={styles.benefitItem}>
-                    <View style={styles.benefitIcon}>
-                      <IconComponent size={16} color="#fff" />
-                    </View>
-                    <View style={styles.benefitTextContent}>
-                      <Text style={styles.benefitTitle}>{benefit.title}</Text>
-                      <Text style={styles.benefitDescription}>{benefit.description}</Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-
-            <View style={styles.avatarSection}>
-              <View style={styles.avatarStack}>
-                {[1, 2, 3, 4].map((i) => (
-                  <View key={i} style={[styles.avatar, { marginLeft: i > 1 ? -10 : 0 }]}>
-                    <Image
-                      source={{ uri: `https://i.pravatar.cc/100?img=${i + 30}` }}
-                      style={styles.avatarImage}
-                    />
-                  </View>
-                ))}
-              </View>
-              <View style={styles.statsRow}>
-                <Text style={styles.ratingText}>★★★★★</Text>
-                <Text style={styles.avatarText}>Trusted by 50K+ travelers</Text>
-              </View>
-            </View>
-          </View>
-        </SafeAreaView>
-      </LinearGradient>
-
-      <KeyboardAvoidingView 
-        style={styles.rightPanel}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      {/* Orb 2 */}
+      <Animated.View
+        style={[styles.orb2, { transform: [{ scale: orb2Scale }] }]}
+        pointerEvents="none"
       >
-        <SafeAreaView style={styles.rightContent}>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.formScrollContent}>
-            <TouchableOpacity 
-              style={styles.mobileBackButton} 
-              onPress={() => navigation.canGoBack() ? router.back() : router.replace('/(auth)/login')}
-              testID="register-back-button"
-            >
-              <ArrowLeft size={20} color="#333" />
-            </TouchableOpacity>
+        <LinearGradient
+          colors={['rgba(79,70,229,0.25)', 'transparent']}
+          style={styles.orb2Circle}
+        />
+      </Animated.View>
 
-            <View style={styles.headerSection}>
-              <View style={styles.logoContainer}>
-                <View style={styles.logoIcon}>
-                  <Compass size={24} color="#6B4EFF" />
-                </View>
-              </View>
-              <Text style={styles.formTitle}>Create Account</Text>
-              <Text style={styles.formSubtitle}>Start your journey to discovering amazing destinations</Text>
-            </View>
+      <SafeAreaView style={styles.safeArea}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <ScrollView
+            style={styles.flex}
+            contentContainerStyle={styles.scroll}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
 
-            {error ? (
-              <Animated.View 
-                style={[styles.errorContainer, { transform: [{ translateX: shakeAnimation }] }]}
+            {/* Back button */}
+            <Animated.View style={{ opacity: backOp, transform: [{ translateY: backY }] }}>
+              <TouchableOpacity
+                style={styles.backBtn}
+                onPress={() => router.back()}
+                activeOpacity={0.7}
               >
-                <AlertCircle size={18} color="#DC2626" />
-                <Text style={styles.errorText}>{error}</Text>
-              </Animated.View>
-            ) : null}
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Full Name <Text style={styles.optionalLabel}>(optional)</Text></Text>
-              <View style={[styles.inputWrapper, getNameInputStyle()]}>
-                <User size={18} color={touched.name && fieldErrors.name ? '#DC2626' : '#999'} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Enter your full name"
-                  placeholderTextColor="#999"
-                  value={fullName}
-                  onChangeText={handleNameChange}
-                  onBlur={() => handleBlur('name')}
-                  autoCapitalize="words"
-                  editable={!isLoading}
-                  testID="fullname-input"
-                />
-                {touched.name && !fieldErrors.name && fullName.length >= 2 && (
-                  <CheckCircle size={18} color="#10B981" />
-                )}
-              </View>
-              {touched.name && fieldErrors.name && (
-                <Text style={styles.fieldErrorText}>{fieldErrors.name}</Text>
-              )}
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Email Address <Text style={styles.requiredLabel}>*</Text></Text>
-              <View style={[styles.inputWrapper, getEmailInputStyle()]}>
-                <Mail size={18} color={touched.email && fieldErrors.email ? '#DC2626' : '#999'} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="you@example.com"
-                  placeholderTextColor="#999"
-                  value={email}
-                  onChangeText={handleEmailChange}
-                  onBlur={() => handleBlur('email')}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  editable={!isLoading}
-                  testID="email-input"
-                />
-                {touched.email && !fieldErrors.email && email.length > 0 && (
-                  <CheckCircle size={18} color="#10B981" />
-                )}
-              </View>
-              {touched.email && fieldErrors.email && (
-                <Text style={styles.fieldErrorText}>{fieldErrors.email}</Text>
-              )}
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Password <Text style={styles.requiredLabel}>*</Text></Text>
-              <View style={[styles.inputWrapper, getPasswordInputStyle()]}>
-                <Lock size={18} color={touched.password && fieldErrors.password ? '#DC2626' : '#999'} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Create a strong password"
-                  placeholderTextColor="#999"
-                  value={password}
-                  onChangeText={handlePasswordChange}
-                  onBlur={() => handleBlur('password')}
-                  secureTextEntry={!showPassword}
-                  editable={!isLoading}
-                  testID="password-input"
-                />
-                <TouchableOpacity 
-                  onPress={() => setShowPassword(!showPassword)} 
-                  style={styles.eyeButton}
-                  testID="toggle-password-visibility"
-                >
-                  {showPassword ? <EyeOff size={18} color="#999" /> : <Eye size={18} color="#999" />}
-                </TouchableOpacity>
-              </View>
-              
-              {password.length > 0 && (
-                <View style={styles.passwordStrengthContainer}>
-                  <View style={styles.strengthBars}>
-                    {[1, 2, 3, 4].map((level) => (
-                      <View 
-                        key={level} 
-                        style={[
-                          styles.strengthBar, 
-                          { backgroundColor: level <= passwordStrength.level ? passwordStrength.color : '#E5E5E5' }
-                        ]} 
-                      />
-                    ))}
-                  </View>
-                  <Text style={[styles.strengthText, { color: passwordStrength.color }]}>
-                    {passwordStrength.text}
-                  </Text>
-                </View>
-              )}
-              
-              {touched.password && fieldErrors.password ? (
-                <Text style={styles.fieldErrorText}>{fieldErrors.password}</Text>
-              ) : (
-                <Text style={styles.passwordHint}>Must be at least 8 characters with letters and numbers</Text>
-              )}
-            </View>
-
-            <TouchableOpacity 
-              style={styles.checkboxRow} 
-              onPress={() => setAgreeTerms(!agreeTerms)}
-              activeOpacity={0.7}
-              disabled={isLoading}
-            >
-              <View style={[styles.checkbox, agreeTerms && styles.checkboxChecked]}>
-                {agreeTerms && <Check size={12} color="#fff" />}
-              </View>
-              <Text style={styles.termsText}>
-                I agree to the <Text style={styles.termsLink}>Terms of Service</Text> and <Text style={styles.termsLink}>Privacy Policy</Text>
-              </Text>
-            </TouchableOpacity>
-
-            <Animated.View style={{ transform: [{ scale: buttonScale }] }}>
-              <TouchableOpacity 
-                style={[
-                  styles.registerButton,
-                  !isFormValid && styles.registerButtonDisabled,
-                  isLoading && styles.registerButtonLoading
-                ]} 
-                onPress={handleRegister} 
-                activeOpacity={0.8}
-                disabled={!isFormValid || isLoading}
-                testID="register-button"
-              >
-                {isLoading ? (
-                  <View style={styles.loadingContent}>
-                    <ActivityIndicator size="small" color="#fff" />
-                    <Text style={styles.registerButtonText}>Creating account...</Text>
-                  </View>
-                ) : (
-                  <Text style={[styles.registerButtonText, !isFormValid && styles.registerButtonTextDisabled]}>
-                    Create Account
-                  </Text>
-                )}
+                <Ionicons name="arrow-back" size={18} color="rgba(255,255,255,0.8)" />
               </TouchableOpacity>
             </Animated.View>
 
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or sign up with</Text>
-              <View style={styles.dividerLine} />
-            </View>
+            {/* Hero */}
+            <Animated.View style={[styles.hero, { opacity: heroOp, transform: [{ translateY: heroY }] }]}>
+              <Text style={styles.brand}>✦ TRIPFIND</Text>
+              <Text style={styles.title}>Start planning{'\n'}your next trip.</Text>
+              <Text style={styles.subtitle}>Free to join. No credit card needed.</Text>
+            </Animated.View>
 
-            <View style={styles.socialButtonsRow}>
-              <TouchableOpacity 
-                style={styles.socialButton} 
+            {/* Global error */}
+            {error ? (
+              <Animated.View
+                style={[styles.errorBox, { transform: [{ translateX: shakeAnimation }] }]}
+              >
+                <Ionicons name="alert-circle-outline" size={16} color="#F87171" />
+                <Text style={styles.errorBoxText}>{error}</Text>
+              </Animated.View>
+            ) : null}
+
+            {/* Social buttons */}
+            <Animated.View style={[styles.socialRow, { opacity: socialOp, transform: [{ translateY: socialY }] }]}>
+              <TouchableOpacity
+                style={styles.socialBtn}
                 onPress={() => handleSocialRegister('Google')}
-                activeOpacity={0.7}
+                activeOpacity={0.8}
                 disabled={isLoading}
-                testID="google-register-button"
               >
-                <Image source={{ uri: 'https://www.google.com/favicon.ico' }} style={styles.socialIcon} />
-                <Text style={styles.socialButtonText}>Google</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity 
-                style={styles.socialButton} 
-                onPress={() => handleSocialRegister('Apple')}
-                activeOpacity={0.7}
-                disabled={isLoading}
-                testID="apple-register-button"
-              >
-                <View style={[styles.socialIconPlaceholder, { backgroundColor: '#000' }]}>
-                  <Text style={styles.socialIconText}>🍎</Text>
+                <View style={styles.googleBadge}>
+                  <Text style={styles.googleBadgeText}>G</Text>
                 </View>
-                <Text style={styles.socialButtonText}>Apple</Text>
+                <Text style={styles.socialBtnText}>Google</Text>
               </TouchableOpacity>
-            </View>
 
-            <View style={styles.loginRow}>
-              <Text style={styles.loginText}>Already have an account? </Text>
-              <TouchableOpacity onPress={() => router.push('/(auth)/login')} disabled={isLoading}>
-                <Text style={styles.loginLink}>Sign In</Text>
+              <TouchableOpacity
+                style={styles.socialBtn}
+                onPress={() => handleSocialRegister('Apple')}
+                activeOpacity={0.8}
+                disabled={isLoading}
+              >
+                <Ionicons name="logo-apple" size={17} color="#fff" />
+                <Text style={styles.socialBtnText}>Apple</Text>
               </TouchableOpacity>
-            </View>
+            </Animated.View>
+
+            {/* Divider */}
+            <Animated.View style={[styles.dividerRow, { opacity: socialOp }]}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or email</Text>
+              <View style={styles.dividerLine} />
+            </Animated.View>
+
+            {/* Email field */}
+            <Animated.View style={{ opacity: field1Op, transform: [{ translateY: field1Y }] }}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Email address</Text>
+                <View style={[
+                  styles.inputRow,
+                  focusedField === 'email' && styles.inputRowFocused,
+                  touched.email && fieldErrors.email && styles.inputRowError,
+                ]}>
+                  <Ionicons
+                    name="mail-outline"
+                    size={17}
+                    color={
+                      touched.email && fieldErrors.email
+                        ? '#F87171'
+                        : focusedField === 'email'
+                        ? '#6C63FF'
+                        : 'rgba(255,255,255,0.3)'
+                    }
+                    style={styles.fieldIcon}
+                  />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="you@example.com"
+                    placeholderTextColor="rgba(255,255,255,0.2)"
+                    value={email}
+                    onChangeText={handleEmailChange}
+                    onFocus={() => setFocusedField('email')}
+                    onBlur={() => handleBlur('email')}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    editable={!isLoading}
+                    testID="email-input"
+                  />
+                  {touched.email && !fieldErrors.email && email.length > 0 && (
+                    <Ionicons name="checkmark-circle" size={17} color="#22C55E" />
+                  )}
+                </View>
+                {touched.email && fieldErrors.email ? (
+                  <Text style={styles.fieldError}>{fieldErrors.email}</Text>
+                ) : null}
+              </View>
+            </Animated.View>
+
+            {/* Password field */}
+            <Animated.View style={{ opacity: field2Op, transform: [{ translateY: field2Y }] }}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Password</Text>
+                <View style={[
+                  styles.inputRow,
+                  focusedField === 'password' && styles.inputRowFocused,
+                  touched.password && fieldErrors.password && styles.inputRowError,
+                ]}>
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={17}
+                    color={
+                      touched.password && fieldErrors.password
+                        ? '#F87171'
+                        : focusedField === 'password'
+                        ? '#6C63FF'
+                        : 'rgba(255,255,255,0.3)'
+                    }
+                    style={styles.fieldIcon}
+                  />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Create a strong password"
+                    placeholderTextColor="rgba(255,255,255,0.2)"
+                    value={password}
+                    onChangeText={handlePasswordChange}
+                    onFocus={() => setFocusedField('password')}
+                    onBlur={() => handleBlur('password')}
+                    secureTextEntry={!showPassword}
+                    editable={!isLoading}
+                    testID="password-input"
+                  />
+                  <TouchableOpacity
+                    onPress={() => setShowPassword(!showPassword)}
+                    style={styles.eyeBtn}
+                    testID="toggle-password-visibility"
+                  >
+                    <Ionicons
+                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                      size={17}
+                      color="rgba(255,255,255,0.35)"
+                    />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Password strength */}
+                {password.length > 0 && (
+                  <View style={styles.strengthRow}>
+                    {[1, 2, 3, 4].map(level => (
+                      <View
+                        key={level}
+                        style={[
+                          styles.strengthBar,
+                          { backgroundColor: level <= passwordStrength.level ? passwordStrength.color : 'rgba(255,255,255,0.08)' },
+                        ]}
+                      />
+                    ))}
+                    <Text style={[styles.strengthLabel, { color: passwordStrength.color }]}>
+                      {passwordStrength.text}
+                    </Text>
+                  </View>
+                )}
+
+                {touched.password && fieldErrors.password ? (
+                  <Text style={styles.fieldError}>{fieldErrors.password}</Text>
+                ) : (
+                  <Text style={styles.fieldHint}>Min 8 chars, include letters and numbers</Text>
+                )}
+              </View>
+            </Animated.View>
+
+            {/* Submit */}
+            <Animated.View style={[styles.submitWrap, { opacity: submitOp, transform: [{ translateY: submitY }] }]}>
+              <TouchableOpacity
+                onPress={handleRegister}
+                activeOpacity={0.85}
+                disabled={!isFormValid || isLoading}
+                testID="register-button"
+              >
+                <LinearGradient
+                  colors={isFormValid ? ['#6C63FF', '#4F46E5'] : ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.submitBtn}
+                >
+                  {isLoading ? (
+                    <>
+                      <ActivityIndicator size="small" color="#fff" />
+                      <Text style={styles.submitBtnText}>Creating account…</Text>
+                    </>
+                  ) : (
+                    <>
+                      <Ionicons name="arrow-forward-outline" size={18} color={isFormValid ? '#fff' : 'rgba(255,255,255,0.25)'} />
+                      <Text style={[styles.submitBtnText, !isFormValid && styles.submitBtnTextDisabled]}>
+                        Create free account
+                      </Text>
+                    </>
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+            </Animated.View>
+
+            {/* Footer */}
+            <Animated.View style={[styles.footer, { opacity: submitOp }]}>
+              <Text style={styles.termsText}>
+                By creating an account you agree to our{' '}
+                <Text style={styles.termsLink}>Terms of Service</Text>
+                {' '}and{' '}
+                <Text style={styles.termsLink}>Privacy Policy</Text>
+              </Text>
+
+              <View style={styles.signInRow}>
+                <Text style={styles.signInText}>Already have an account? </Text>
+                <TouchableOpacity
+                  onPress={() => router.push('/(auth)/login')}
+                  disabled={isLoading}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.signInLink}>Sign in</Text>
+                </TouchableOpacity>
+              </View>
+            </Animated.View>
+
           </ScrollView>
-        </SafeAreaView>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
     </View>
   );
 }
 
+// ─── Styles ──────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    flexDirection: 'row',
-    backgroundColor: '#fff',
+  flex:      { flex: 1 },
+  container: { flex: 1, backgroundColor: '#07070D' },
+  safeArea:  { flex: 1 },
+
+  // Orbs
+  orb: { position: 'absolute', top: -100, right: -80, pointerEvents: 'none' },
+  orbCircle: { width: 320, height: 320, borderRadius: 160 },
+  orb2: { position: 'absolute', bottom: 80, left: -120, pointerEvents: 'none' },
+  orb2Circle: { width: 280, height: 280, borderRadius: 140 },
+
+  scroll: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 48,
   },
-  leftPanel: {
-    width: '40%',
-    minWidth: 280,
-    display: 'none',
-  },
-  leftContent: {
-    flex: 1,
-    padding: 24,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-  },
-  mobileBackButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#F5F5F5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
-  },
-  logoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 40,
-  },
-  logoIconWhite: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoTextWhite: {
-    fontSize: 18,
-    fontWeight: '700' as const,
-    color: '#fff',
-  },
-  leftTextContent: {
-    flex: 1,
-  },
-  welcomeTitle: {
-    fontSize: 32,
-    fontWeight: '700' as const,
-    color: '#fff',
-    lineHeight: 40,
-    marginBottom: 16,
-  },
-  welcomeSubtitle: {
-    fontSize: 15,
-    color: 'rgba(255,255,255,0.85)',
-    lineHeight: 22,
-    marginBottom: 32,
-  },
-  benefitsList: {
-    gap: 20,
-    marginBottom: 32,
-  },
-  benefitItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  benefitIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  benefitTextContent: {
-    flex: 1,
-  },
-  benefitTitle: {
-    fontSize: 15,
-    fontWeight: '600' as const,
-    color: '#fff',
-    marginBottom: 2,
-  },
-  benefitDescription: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.75)',
-    lineHeight: 18,
-  },
-  avatarSection: {
-    gap: 10,
-  },
-  avatarStack: {
-    flexDirection: 'row',
-  },
-  avatar: {
+
+  // Back
+  backBtn: {
     width: 36,
     height: 36,
-    borderRadius: 18,
-    borderWidth: 2,
-    borderColor: '#6B4EFF',
-    overflow: 'hidden',
-  },
-  avatarImage: {
-    width: '100%',
-    height: '100%',
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  ratingText: {
-    fontSize: 14,
-    color: '#FFD700',
-  },
-  avatarText: {
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.9)',
-    fontWeight: '500' as const,
-  },
-  rightPanel: {
-    flex: 1,
-    backgroundColor: '#fff',
-  },
-  rightContent: {
-    flex: 1,
-  },
-  formScrollContent: {
-    padding: 24,
-    paddingTop: 16,
-  },
-  headerSection: {
-    alignItems: 'center',
-    marginBottom: 24,
-  },
-  logoContainer: {
-    marginBottom: 16,
-  },
-  logoIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: '#F3F0FF',
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'flex-start',
+    marginBottom: 28,
   },
-  formTitle: {
-    fontSize: 26,
-    fontWeight: '700' as const,
-    color: '#1A1A1A',
-    marginBottom: 6,
-    textAlign: 'center',
+
+  // Hero
+  hero: { marginBottom: 28 },
+  brand: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#6C63FF',
+    letterSpacing: 2.5,
+    marginBottom: 12,
   },
-  formSubtitle: {
-    fontSize: 15,
-    color: '#666',
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  errorContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FEF2F2',
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 20,
-    gap: 10,
-    borderWidth: 1,
-    borderColor: '#FECACA',
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 14,
-    color: '#DC2626',
-    fontWeight: '500' as const,
-  },
-  inputGroup: {
-    marginBottom: 18,
-  },
-  inputLabel: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#333',
+  title: {
+    fontSize: 32,
+    fontWeight: '900',
+    color: '#fff',
+    lineHeight: 40,
+    letterSpacing: -0.5,
     marginBottom: 8,
   },
-  optionalLabel: {
-    fontSize: 12,
-    fontWeight: '400' as const,
-    color: '#999',
-  },
-  requiredLabel: {
-    fontSize: 12,
-    fontWeight: '400' as const,
-    color: '#DC2626',
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#E5E5E5',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    backgroundColor: '#FAFAFA',
-  },
-  inputError: {
-    borderColor: '#F87171',
-    backgroundColor: '#FEF2F2',
-  },
-  inputSuccess: {
-    borderColor: '#10B981',
-    backgroundColor: '#F0FDF4',
-  },
-  inputIcon: {
-    marginRight: 10,
-  },
-  textInput: {
-    flex: 1,
-    paddingVertical: 14,
+  subtitle: {
     fontSize: 15,
-    color: '#1A1A1A',
+    color: 'rgba(255,255,255,0.4)',
+    lineHeight: 22,
   },
-  eyeButton: {
-    padding: 6,
-  },
-  fieldErrorText: {
-    fontSize: 12,
-    color: '#DC2626',
-    marginTop: 6,
-    marginLeft: 4,
-  },
-  passwordStrengthContainer: {
+
+  // Error box
+  errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 10,
     gap: 10,
+    backgroundColor: 'rgba(248,113,113,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(248,113,113,0.2)',
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 18,
   },
-  strengthBars: {
-    flexDirection: 'row',
-    gap: 4,
+  errorBoxText: { flex: 1, fontSize: 13, color: '#F87171', fontWeight: '500' },
+
+  // Social
+  socialRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
+  socialBtn: {
     flex: 1,
-  },
-  strengthBar: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-  },
-  strengthText: {
-    fontSize: 12,
-    fontWeight: '600' as const,
-    minWidth: 50,
-  },
-  passwordHint: {
-    fontSize: 12,
-    color: '#999',
-    marginTop: 8,
-  },
-  checkboxRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    marginBottom: 24,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#D1D5DB',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
   },
-  checkboxChecked: {
-    backgroundColor: '#6B4EFF',
-    borderColor: '#6B4EFF',
-  },
-  termsText: {
-    flex: 1,
-    fontSize: 14,
-    color: '#666',
-    lineHeight: 20,
-  },
-  termsLink: {
-    color: '#6B4EFF',
-    fontWeight: '600' as const,
-  },
-  registerButton: {
-    backgroundColor: '#6B4EFF',
-    paddingVertical: 16,
-    borderRadius: 12,
+  googleBadge: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
-    shadowColor: '#6B4EFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
   },
-  registerButtonDisabled: {
-    backgroundColor: '#E5E5E5',
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  registerButtonLoading: {
-    backgroundColor: '#8B5CF6',
-  },
-  loadingContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  registerButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600' as const,
-  },
-  registerButtonTextDisabled: {
-    color: '#999',
-  },
+  googleBadgeText: { fontSize: 11, fontWeight: '800', color: '#4285F4' },
+  socialBtnText: { fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.85)' },
+
+  // Divider
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 20,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#E5E5E5',
-  },
-  dividerText: {
-    fontSize: 13,
-    color: '#999',
-    paddingHorizontal: 16,
-  },
-  socialButtonsRow: {
-    flexDirection: 'row',
     gap: 12,
-    marginBottom: 24,
   },
-  socialButton: {
-    flex: 1,
+  dividerLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.07)' },
+  dividerText: { fontSize: 12, color: 'rgba(255,255,255,0.25)', letterSpacing: 0.5 },
+
+  // Fields
+  fieldGroup: { marginBottom: 18 },
+  fieldLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.55)',
+    marginBottom: 8,
+    letterSpacing: 0.2,
+  },
+  inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.04)',
     borderWidth: 1,
-    borderColor: '#E5E5E5',
-    gap: 8,
-    backgroundColor: '#FAFAFA',
+    borderColor: 'rgba(255,255,255,0.09)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
   },
-  socialIcon: {
-    width: 20,
-    height: 20,
+  inputRowFocused: {
+    borderColor: 'rgba(108,99,255,0.5)',
+    backgroundColor: 'rgba(108,99,255,0.05)',
   },
-  socialIconPlaceholder: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
+  inputRowError: {
+    borderColor: 'rgba(248,113,113,0.4)',
+    backgroundColor: 'rgba(248,113,113,0.04)',
   },
-  socialIconText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: '700' as const,
-  },
-  socialButtonText: {
+  fieldIcon: { marginRight: 10 },
+  input: {
+    flex: 1,
+    paddingVertical: 14,
     fontSize: 15,
-    fontWeight: '500' as const,
-    color: '#333',
+    color: '#fff',
   },
-  loginRow: {
+  eyeBtn: { padding: 6 },
+  fieldError: {
+    fontSize: 12,
+    color: '#F87171',
+    marginTop: 6,
+    marginLeft: 4,
+  },
+  fieldHint: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.2)',
+    marginTop: 7,
+    marginLeft: 4,
+  },
+
+  // Password strength
+  strengthRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
+    gap: 4,
+    marginTop: 10,
   },
-  loginText: {
-    fontSize: 14,
-    color: '#666',
+  strengthBar: {
+    flex: 1,
+    height: 3,
+    borderRadius: 2,
   },
-  loginLink: {
-    fontSize: 14,
-    color: '#6B4EFF',
-    fontWeight: '600' as const,
+  strengthLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    minWidth: 44,
+    textAlign: 'right',
   },
+
+  // Submit
+  submitWrap: { marginTop: 8, marginBottom: 20 },
+  submitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+    paddingVertical: 16,
+    borderRadius: 16,
+  },
+  submitBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  submitBtnTextDisabled: { color: 'rgba(255,255,255,0.25)' },
+
+  // Footer
+  footer: { alignItems: 'center', gap: 14 },
+  termsText: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.2)',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  termsLink: { color: 'rgba(108,99,255,0.7)', fontWeight: '600' },
+  signInRow: { flexDirection: 'row', alignItems: 'center' },
+  signInText: { fontSize: 14, color: 'rgba(255,255,255,0.35)' },
+  signInLink: { fontSize: 14, fontWeight: '700', color: '#6C63FF' },
 });

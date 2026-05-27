@@ -30,6 +30,7 @@ import { supabase } from '@/lib/supabase';
 import { getRecentConfirmedExamples } from '@/lib/imagelearning';
 import { useUsage } from '@/hooks/useUsage';
 import CreditPaywallModal from '@/components/CreditPaywallModal';
+import AuthInterceptSheet from '@/components/AuthInterceptSheet';
 import { Theme } from '@/lib/theme';
 
 const { width: SW } = Dimensions.get('window');
@@ -329,10 +330,14 @@ export default function FindScreen() {
 
   // ── State ─────────────────────────────────────────────────────────────────
   const [showLinkModal, setShowLinkModal] = useState(false);
+  const [showIntercept, setShowIntercept] = useState(false);
   const [linkInput, setLinkInput] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [paywallVisible, setPaywallVisible] = useState(false);
   const [recentDests, setRecentDests] = useState(PLACEHOLDER_DESTINATIONS);
+
+  // Pending action to resume after auth
+  const pendingActionRef = useRef<'upload' | 'paste' | null>(null);
 
   // ── Orb animation refs ────────────────────────────────────────────────────
   const orb1X = useRef(new Animated.Value(0)).current;
@@ -357,6 +362,10 @@ export default function FindScreen() {
   const spinAnim = useRef(new Animated.Value(0)).current;
   const card1PressScale = useRef(new Animated.Value(1)).current;
   const card2PressScale = useRef(new Animated.Value(1)).current;
+
+  // ── Shake animation refs (for auth intercept) ─────────────────────────────
+  const card1ShakeX = useRef(new Animated.Value(0)).current;
+  const card2ShakeX = useRef(new Animated.Value(0)).current;
 
   // ── Entrance animation refs ───────────────────────────────────────────────
   const headerOpacity = useRef(new Animated.Value(0)).current;
@@ -457,7 +466,29 @@ export default function FindScreen() {
       t(dividerOpacity, 1, 300, 240),    sp(dividerY, 0, 240),
       t(recentOpacity, 1, 300, 280),     sp(recentY, 0, 280),
     ]).start();
-  }, []));
+
+    // Resume pending action after user signed in
+    if (pendingActionRef.current && user) {
+      const action = pendingActionRef.current;
+      pendingActionRef.current = null;
+      setTimeout(() => {
+        if (action === 'upload') void handleUploadPhoto();
+        else if (action === 'paste') setShowLinkModal(true);
+      }, 400);
+    }
+  }, [user]));
+
+  // ── Shake helper ─────────────────────────────────────────────────────────
+  const triggerShake = useCallback((shakeVal: Animated.Value, onDone?: () => void) => {
+    Animated.sequence([
+      Animated.timing(shakeVal, { toValue: -8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeVal, { toValue:  8, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeVal, { toValue: -6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeVal, { toValue:  6, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeVal, { toValue: -3, duration: 60, useNativeDriver: true }),
+      Animated.timing(shakeVal, { toValue:  0, duration: 60, useNativeDriver: true }),
+    ]).start(() => onDone?.());
+  }, []);
 
   // ── Fetch recent destinations ─────────────────────────────────────────────
   useEffect(() => {
@@ -585,29 +616,34 @@ export default function FindScreen() {
   }, [user, router, canDetect]);
 
   const handleUploadPhoto = useCallback(async () => {
+    // If unauthenticated, shake card 1 then show intercept sheet
+    if (!user) {
+      pendingActionRef.current = 'upload';
+      triggerShake(card1ShakeX, () => setShowIntercept(true));
+      return;
+    }
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
       if (!result.canceled && result.assets.length > 0) {
-        const uri = result.assets[0].uri;
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session) {
-          await uploadPhotoAndDetect(uri);
-        } else {
-          setPendingMedia({ type: 'image', localUri: uri });
-          router.push('/(tabs)/(trips)/auth-wall');
-        }
+        await uploadPhotoAndDetect(result.assets[0].uri);
       }
     } catch {
       Alert.alert('Error', 'Could not open gallery.');
     }
-  }, [uploadPhotoAndDetect, setPendingMedia, router]);
+  }, [user, uploadPhotoAndDetect, triggerShake, card1ShakeX]);
 
   const handlePasteLink = useCallback(() => {
+    // If unauthenticated, shake card 2 then show intercept sheet
+    if (!user) {
+      pendingActionRef.current = 'paste';
+      triggerShake(card2ShakeX, () => setShowIntercept(true));
+      return;
+    }
     if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setLinkInput('');
     setShowLinkModal(true);
-  }, []);
+  }, [user, triggerShake, card2ShakeX]);
 
   const handleLinkSubmit = useCallback(async () => {
     const trimmed = linkInput.trim();
@@ -709,8 +745,22 @@ export default function FindScreen() {
               <Animated.View style={[styles.brandUnderline, { transform: [{ scaleX: underlineScaleX }] }]} />
             </Animated.View>
 
-            {!usage.loading && (
-              <Animated.View style={{ opacity: creditsOpacity, transform: [{ translateX: creditsX }] }}>
+            <Animated.View style={{ opacity: creditsOpacity, transform: [{ translateX: creditsX }] }}>
+              {!user ? (
+                // Unauthenticated: show "3 free checks"
+                <TouchableOpacity style={styles.creditsPill} onPress={() => setShowIntercept(true)} activeOpacity={0.7}>
+                  <View style={styles.ringOuter}>
+                    <Animated.View style={[styles.ringBorder, { opacity: ringOpacity }]} />
+                    <Animated.View style={[styles.ringPulse, { transform: [{ scale: pulseScale }], opacity: pulseOpacity }]} />
+                    <View style={styles.ringDot} />
+                  </View>
+                  <Text style={styles.creditsText}>
+                    <Text style={styles.creditsNum}>3</Text>
+                    <Text style={styles.creditsLabel}> free checks</Text>
+                  </Text>
+                </TouchableOpacity>
+              ) : !usage.loading ? (
+                // Authenticated: show actual credits
                 <TouchableOpacity style={styles.creditsPill} onPress={() => setPaywallVisible(true)} activeOpacity={0.7}>
                   <View style={styles.ringOuter}>
                     <Animated.View style={[styles.ringBorder, { opacity: ringOpacity }]} />
@@ -722,8 +772,8 @@ export default function FindScreen() {
                     <Text style={styles.creditsLabel}> checks left</Text>
                   </Text>
                 </TouchableOpacity>
-              </Animated.View>
-            )}
+              ) : null}
+            </Animated.View>
           </View>
 
           {/* ── Hero ────────────────────────────────────────────────────── */}
@@ -738,7 +788,7 @@ export default function FindScreen() {
           <View style={styles.cardsWrap}>
 
             {/* Card 1 — gradient primary */}
-            <Animated.View style={{ opacity: card1EntryOpacity, transform: [{ translateY: card1EntryY }] }}>
+            <Animated.View style={{ opacity: card1EntryOpacity, transform: [{ translateY: card1EntryY }, { translateX: card1ShakeX }] }}>
               <TouchableOpacity
                 activeOpacity={1}
                 onPressIn={() => pressIn(card1PressScale)}
@@ -780,7 +830,7 @@ export default function FindScreen() {
             </Animated.View>
 
             {/* Card 2 — glass secondary */}
-            <Animated.View style={{ opacity: card2EntryOpacity, transform: [{ translateY: card2EntryY }] }}>
+            <Animated.View style={{ opacity: card2EntryOpacity, transform: [{ translateY: card2EntryY }, { translateX: card2ShakeX }] }}>
               <TouchableOpacity
                 activeOpacity={1}
                 onPressIn={() => pressIn(card2PressScale)}
@@ -883,6 +933,19 @@ export default function FindScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      <AuthInterceptSheet
+        visible={showIntercept}
+        onClose={() => setShowIntercept(false)}
+        onSignUp={() => {
+          setShowIntercept(false);
+          router.push('/(auth)/register');
+        }}
+        onSignIn={() => {
+          setShowIntercept(false);
+          router.push('/(auth)/login');
+        }}
+      />
 
       <CreditPaywallModal
         visible={paywallVisible}
