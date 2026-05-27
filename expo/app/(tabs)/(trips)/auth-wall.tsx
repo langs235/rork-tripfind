@@ -1,74 +1,170 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Animated,
+  View, Text, StyleSheet, TextInput, TouchableOpacity,
+  ActivityIndicator, KeyboardAvoidingView, Platform,
+  ScrollView, Animated, StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Lock, MapPin, Plane, Hotel, X, Eye, EyeOff } from 'lucide-react-native';
+import { Ionicons } from '@expo/vector-icons';
+import Svg, { Defs, Pattern, Rect, Line } from 'react-native-svg';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePendingMedia } from '@/contexts/PendingMediaContext';
 import { processPendingMedia } from '@/lib/processPendingMedia';
 
-// ─── Mock trip card data shown in the blurred background ────────────────────
+// ─── Mock trip cards shown floating in the background ────────────────────────
+
 const MOCK_CARDS = [
-  { destination: 'Barcelona, Spain', flight: 'Vueling VY1234', hotel: 'Hotel Arts', price: '€842' },
-  { destination: 'Kyoto, Japan', flight: 'JAL JL407', hotel: 'Hyatt Regency', price: '€1,240' },
-  { destination: 'Lisbon, Portugal', flight: 'TAP TP1032', hotel: 'Bairro Alto Hotel', price: '€615' },
+  { destination: 'Barcelona, Spain', flag: '🇪🇸', category: 'Doable',  accent: '#00D4A0', icon: 'checkmark-circle-outline' },
+  { destination: 'Kyoto, Japan',     flag: '🇯🇵', category: 'Dream',   accent: '#6C63FF', icon: 'bookmark-outline' },
+  { destination: 'Lisbon, Portugal', flag: '🇵🇹', category: 'Almost',  accent: '#a78bfa', icon: 'flash-outline' },
 ];
 
-function MockTripCard({ card, style }: { card: typeof MOCK_CARDS[0]; style?: object }) {
+function FloatingCard({
+  card,
+  floatAnim,
+  style,
+}: {
+  card: typeof MOCK_CARDS[0];
+  floatAnim: Animated.Value;
+  style?: object;
+}) {
   return (
-    <View style={[styles.mockCard, style]}>
-      <View style={styles.mockCardHeader}>
-        <MapPin size={12} color="#6B4EFF" />
-        <Text style={styles.mockCardDestination} numberOfLines={1}>{card.destination}</Text>
-        <Text style={styles.mockCardPrice}>{card.price}</Text>
-      </View>
+    <Animated.View
+      style={[styles.mockCard, style, { transform: [{ translateY: floatAnim }] }]}
+      pointerEvents="none"
+    >
+      <LinearGradient
+        colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.02)']}
+        style={StyleSheet.absoluteFill}
+      />
       <View style={styles.mockCardRow}>
-        <Plane size={10} color="#888" />
-        <Text style={styles.mockCardDetail} numberOfLines={1}>{card.flight}</Text>
+        <Text style={styles.mockCardFlag}>{card.flag}</Text>
+        <Text style={styles.mockCardDest} numberOfLines={1}>{card.destination}</Text>
       </View>
-      <View style={styles.mockCardRow}>
-        <Hotel size={10} color="#888" />
-        <Text style={styles.mockCardDetail} numberOfLines={1}>{card.hotel}</Text>
+      <View style={styles.mockCardBadge}>
+        <Ionicons name={card.icon as any} size={11} color={card.accent} />
+        <Text style={[styles.mockCardBadgeText, { color: card.accent }]}>{card.category}</Text>
       </View>
-    </View>
+      {/* Blurred overlay */}
+      <View style={styles.mockCardBlur} />
+    </Animated.View>
   );
 }
 
+// ─── Main Screen ─────────────────────────────────────────────────────────────
+
 export default function AuthWallScreen() {
   const router = useRouter();
-  const { loginWithCredentials, registerWithCredentials, hasEverLoggedIn, hasCompletedOnboarding, user } = useAuth();
+  const { loginWithCredentials, registerWithCredentials, hasEverLoggedIn, hasCompletedOnboarding } = useAuth();
   const { pendingMedia, clearPendingMedia } = usePendingMedia();
 
-  const [mode, setMode] = useState<'signin' | 'signup'>(hasEverLoggedIn ? 'signin' : 'signup');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [mode, setMode]               = useState<'signin' | 'signup'>(hasEverLoggedIn ? 'signin' : 'signup');
+  const [email, setEmail]             = useState('');
+  const [password, setPassword]       = useState('');
+  const [fullName, setFullName]       = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [isLoading, setIsLoading]     = useState(false);
+  const [error, setError]             = useState('');
+  const [focusedField, setFocusedField] = useState<string | null>(null);
 
-  // Subtle entrance animation for the form card
-  const cardTranslate = useRef(new Animated.Value(40)).current;
-  const cardOpacity = useRef(new Animated.Value(0)).current;
+  // ── Orb animations ──────────────────────────────────────────────────────────
+  const orb1S = useRef(new Animated.Value(1)).current;
+  const orb1X = useRef(new Animated.Value(0)).current;
+  const orb1Y = useRef(new Animated.Value(0)).current;
+  const orb2S = useRef(new Animated.Value(1)).current;
+  const orb2X = useRef(new Animated.Value(0)).current;
+  const orb2Y = useRef(new Animated.Value(0)).current;
+  const orb3S = useRef(new Animated.Value(1)).current;
+  const orb3X = useRef(new Animated.Value(0)).current;
+  const orb3Y = useRef(new Animated.Value(0)).current;
+
+  // ── Card float animations ───────────────────────────────────────────────────
+  const float0 = useRef(new Animated.Value(0)).current;
+  const float1 = useRef(new Animated.Value(0)).current;
+  const float2 = useRef(new Animated.Value(0)).current;
+
+  // ── Lock pulse ──────────────────────────────────────────────────────────────
+  const lockScale   = useRef(new Animated.Value(1)).current;
+  const lockGlow    = useRef(new Animated.Value(0.4)).current;
+
+  // ── Entrance animations ─────────────────────────────────────────────────────
+  const heroOp   = useRef(new Animated.Value(0)).current;
+  const heroY    = useRef(new Animated.Value(24)).current;
+  const statsOp  = useRef(new Animated.Value(0)).current;
+  const statsY   = useRef(new Animated.Value(16)).current;
+  const formOp   = useRef(new Animated.Value(0)).current;
+  const formY    = useRef(new Animated.Value(40)).current;
+
+  // ── Submit glow pulse ───────────────────────────────────────────────────────
+  const btnGlow  = useRef(new Animated.Value(0.35)).current;
 
   useEffect(() => {
+    // Orb drift helper
+    const makeOrb = (
+      x: Animated.Value, y: Animated.Value, s: Animated.Value,
+      toX: number, toY: number, toS: number, dur: number,
+    ) =>
+      Animated.loop(Animated.parallel([
+        Animated.sequence([
+          Animated.timing(x, { toValue: toX, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(x, { toValue: 0,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(y, { toValue: toY, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(y, { toValue: 0,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(s, { toValue: toS, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(s, { toValue: 1,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+      ]));
+
+    makeOrb(orb1X, orb1Y, orb1S,  25, 20, 1.25, 4000).start();
+    makeOrb(orb2X, orb2Y, orb2S, -20, 25, 1.3,  5000).start();
+    makeOrb(orb3X, orb3Y, orb3S,  15,-20, 1.2,  3500).start();
+
+    // Card floats — staggered
+    const makeFloat = (val: Animated.Value, to: number, dur: number, delay: number) =>
+      Animated.loop(Animated.sequence([
+        Animated.timing(val, { toValue: to,  duration: dur, delay, useNativeDriver: true }),
+        Animated.timing(val, { toValue: -to, duration: dur, useNativeDriver: true }),
+      ]));
+    makeFloat(float0, 8,  2800, 0).start();
+    makeFloat(float1, 10, 3200, 400).start();
+    makeFloat(float2, 7,  2500, 200).start();
+
+    // Lock pulse
+    Animated.loop(Animated.sequence([
+      Animated.timing(lockScale, { toValue: 1.12, duration: 900, useNativeDriver: true }),
+      Animated.timing(lockScale, { toValue: 1,    duration: 900, useNativeDriver: true }),
+    ])).start();
+    Animated.loop(Animated.sequence([
+      Animated.timing(lockGlow, { toValue: 1, duration: 900, useNativeDriver: true }),
+      Animated.timing(lockGlow, { toValue: 0.4, duration: 900, useNativeDriver: true }),
+    ])).start();
+
+    // Button glow
+    Animated.loop(Animated.sequence([
+      Animated.timing(btnGlow, { toValue: 0.7, duration: 1200, useNativeDriver: true }),
+      Animated.timing(btnGlow, { toValue: 0.35, duration: 1200, useNativeDriver: true }),
+    ])).start();
+
+    // Entrance stagger
+    const t = (v: Animated.Value, to: number, dur: number, delay = 0) =>
+      Animated.timing(v, { toValue: to, duration: dur, delay, useNativeDriver: true });
+    const sp = (v: Animated.Value, delay = 0) =>
+      Animated.spring(v, { toValue: 0, tension: 80, friction: 8, delay, useNativeDriver: true });
+
     Animated.parallel([
-      Animated.timing(cardOpacity, { toValue: 1, duration: 400, useNativeDriver: true }),
-      Animated.spring(cardTranslate, { toValue: 0, friction: 10, tension: 60, useNativeDriver: true }),
+      t(heroOp, 1, 400, 100),  sp(heroY, 100),
+      t(statsOp, 1, 400, 220), sp(statsY, 220),
+      t(formOp, 1, 450, 120),  sp(formY, 120),
     ]).start();
-  }, [cardOpacity, cardTranslate]);
+  }, []);
+
+  // ── Handlers ─────────────────────────────────────────────────────────────────
 
   const handleClose = () => {
     clearPendingMedia();
@@ -77,7 +173,7 @@ export default function AuthWallScreen() {
 
   const handleSubmit = async () => {
     setError('');
-    const trimEmail = email.trim().toLowerCase();
+    const trimEmail    = email.trim().toLowerCase();
     const trimPassword = password.trim();
 
     if (!trimEmail || !trimPassword) {
@@ -97,7 +193,6 @@ export default function AuthWallScreen() {
           setError(res.error ?? 'Sign up failed. Please try again.');
           return;
         }
-        // New user → go through onboarding; pending media persists in context
         router.replace('/(onboarding)/travel-style');
       } else {
         const res = await loginWithCredentials(trimEmail, trimPassword);
@@ -105,20 +200,18 @@ export default function AuthWallScreen() {
           setError(res.error ?? 'Sign in failed. Please check your credentials.');
           return;
         }
-        // Returning user — process pending media immediately
         if (pendingMedia && res.user) {
           clearPendingMedia();
-          // Use the Supabase session user (res.user is our mapped type, need raw User)
           const { data: { session } } = await import('@/lib/supabase').then(m =>
             m.supabase.auth.getSession()
           );
           if (session?.user) {
             await processPendingMedia(pendingMedia, session.user, router);
           } else {
-            router.replace('/(tabs)/create');
+            router.replace('/(tabs)/find');
           }
         } else if (hasCompletedOnboarding) {
-          router.replace('/(tabs)/discover');
+          router.replace('/(tabs)/find');
         } else {
           router.replace('/(onboarding)/travel-style');
         }
@@ -128,57 +221,104 @@ export default function AuthWallScreen() {
     }
   };
 
-  const isSignUp = mode === 'signup';
+  const isSignUp    = mode === 'signup';
+  const isFormValid = email.trim().length > 0 && password.length >= 6;
+
+  const inputStyle = (field: string) => [
+    styles.inputWrap,
+    focusedField === field && styles.inputWrapFocused,
+  ];
+
+  // ── Render ───────────────────────────────────────────────────────────────────
 
   return (
-    <View style={styles.container}>
-      {/* ── Background: blurred trip cards ── */}
+    <View style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor="#07070D" />
+
+      {/* Dark background */}
       <LinearGradient
-        colors={['#EBE3FF', '#E2D8FC', '#F0EAFF']}
+        colors={['#07070D', '#0d0b1e', '#07070D']}
+        start={{ x: 0.3, y: 0 }}
+        end={{ x: 0.7, y: 1 }}
         style={StyleSheet.absoluteFill}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
       />
-      <View style={styles.cardsBackground} pointerEvents="none">
+
+      {/* Orb 1 — purple */}
+      <Animated.View
+        style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }, { scale: orb1S }] }]}
+        pointerEvents="none"
+      >
+        <LinearGradient colors={['rgba(108,99,255,0.45)', 'transparent']} style={styles.orb1Circle} />
+      </Animated.View>
+
+      {/* Orb 2 — teal */}
+      <Animated.View
+        style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }, { scale: orb2S }] }]}
+        pointerEvents="none"
+      >
+        <LinearGradient colors={['rgba(0,212,160,0.22)', 'transparent']} style={styles.orb2Circle} />
+      </Animated.View>
+
+      {/* Orb 3 — pink */}
+      <Animated.View
+        style={[styles.orb3, { transform: [{ translateX: orb3X }, { translateY: orb3Y }, { scale: orb3S }] }]}
+        pointerEvents="none"
+      >
+        <LinearGradient colors={['rgba(255,100,150,0.18)', 'transparent']} style={styles.orb3Circle} />
+      </Animated.View>
+
+      {/* Grid overlay */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <Pattern id="wallGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <Line x1="40" y1="0" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+            <Line x1="0" y1="40" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#wallGrid)" />
+      </Svg>
+
+      {/* Floating mock trip cards */}
+      <View style={styles.cardsArea} pointerEvents="none">
         {MOCK_CARDS.map((card, i) => (
-          <MockTripCard
+          <FloatingCard
             key={i}
             card={card}
+            floatAnim={[float0, float1, float2][i]}
             style={{
               transform: [
-                { rotate: `${(i - 1) * 5}deg` },
-                { translateY: i * 28 },
+                { rotate: `${(i - 1) * 6}deg` },
+                { translateX: (i - 1) * 28 },
+                { translateY: i * 18 },
               ],
-              opacity: 0.28,
+              opacity: 0.55,
             }}
           />
         ))}
-        <View style={styles.lockOverlay}>
-          <View style={styles.lockBadge}>
-            <Lock size={22} color="#6B4EFF" />
-          </View>
-        </View>
+
+        {/* Lock icon centred over cards */}
+        <Animated.View style={[styles.lockWrap, { transform: [{ scale: lockScale }], opacity: lockGlow }]}>
+          <LinearGradient
+            colors={['#6C63FF', '#4F46E5']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.lockGrad}
+          >
+            <Ionicons name="lock-closed" size={20} color="#fff" />
+          </LinearGradient>
+        </Animated.View>
       </View>
 
-      {/* ── Heavy gradient overlay to push cards into background ── */}
-      <LinearGradient
-        colors={['rgba(235,227,255,0.2)', 'rgba(226,216,252,0.75)', 'rgba(240,234,255,0.97)']}
-        style={StyleSheet.absoluteFill}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
-        pointerEvents="none"
-      />
-
-      {/* ── Close button ── */}
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <TouchableOpacity style={styles.closeButton} onPress={handleClose} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <X size={20} color="#555" />
+      {/* Close button */}
+      <SafeAreaView style={styles.safeClose} edges={['top']}>
+        <TouchableOpacity style={styles.closeBtn} onPress={handleClose} activeOpacity={0.7}>
+          <Ionicons name="close" size={18} color="rgba(255,255,255,0.7)" />
         </TouchableOpacity>
       </SafeAreaView>
 
-      {/* ── Form ── */}
+      {/* Form sheet — slides up from bottom */}
       <KeyboardAvoidingView
-        style={styles.keyboardView}
+        style={styles.kvFlex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
@@ -187,116 +327,170 @@ export default function AuthWallScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Animated.View
-            style={[
-              styles.formCard,
-              { opacity: cardOpacity, transform: [{ translateY: cardTranslate }] },
-            ]}
+            style={[styles.sheet, { opacity: formOp, transform: [{ translateY: formY }] }]}
           >
-            {/* Header copy */}
-            <Text style={styles.title}>
-              {isSignUp ? 'Your trip is almost ready' : 'Welcome back'}
-            </Text>
-            <Text style={styles.subtitle}>
-              {isSignUp
-                ? 'Create an account to unlock your personalized trips'
-                : 'Sign in to continue building your trip'}
-            </Text>
+
+            {/* Hero */}
+            <Animated.View style={[styles.hero, { opacity: heroOp, transform: [{ translateY: heroY }] }]}>
+              <Text style={styles.brand}>✦ TRIPFIND</Text>
+              <Text style={styles.title}>
+                {isSignUp ? 'One step away\nfrom your trip.' : 'Welcome back.'}
+              </Text>
+              <Text style={styles.subtitle}>
+                {isSignUp
+                  ? 'Create a free account and unlock your full trip plan instantly.'
+                  : 'Sign in to continue where you left off.'}
+              </Text>
+            </Animated.View>
+
+            {/* Stat chips — sign up only */}
+            {isSignUp && (
+              <Animated.View style={[styles.chipsRow, { opacity: statsOp, transform: [{ translateY: statsY }] }]}>
+                <View style={styles.chip}>
+                  <Ionicons name="sparkles-outline" size={12} color="#6C63FF" />
+                  <Text style={styles.chipText}>Free forever</Text>
+                </View>
+                <View style={styles.chip}>
+                  <Ionicons name="people-outline" size={12} color="#00D4A0" />
+                  <Text style={[styles.chipText, { color: '#00D4A0' }]}>10K+ trips checked</Text>
+                </View>
+                <View style={styles.chip}>
+                  <Ionicons name="flash-outline" size={12} color="#a78bfa" />
+                  <Text style={[styles.chipText, { color: '#a78bfa' }]}>Instant results</Text>
+                </View>
+              </Animated.View>
+            )}
+
+            {/* Error */}
+            {!!error && (
+              <View style={styles.errorBox}>
+                <Ionicons name="alert-circle-outline" size={15} color="#F87171" />
+                <Text style={styles.errorText}>{error}</Text>
+              </View>
+            )}
 
             {/* Full name — sign up only */}
             {isSignUp && (
-              <View style={styles.field}>
-                <Text style={styles.fieldLabel}>Full name (optional)</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Jane Smith"
-                  placeholderTextColor="#B5ADC4"
-                  value={fullName}
-                  onChangeText={setFullName}
-                  autoCapitalize="words"
-                  autoCorrect={false}
-                  returnKeyType="next"
-                />
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>FULL NAME <Text style={styles.optional}>(OPTIONAL)</Text></Text>
+                <View style={inputStyle('name')}>
+                  <Ionicons name="person-outline" size={16} color={focusedField === 'name' ? '#6C63FF' : 'rgba(255,255,255,0.25)'} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Your name"
+                    placeholderTextColor="rgba(255,255,255,0.2)"
+                    value={fullName}
+                    onChangeText={setFullName}
+                    onFocus={() => setFocusedField('name')}
+                    onBlur={() => setFocusedField(null)}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    returnKeyType="next"
+                    editable={!isLoading}
+                  />
+                </View>
               </View>
             )}
 
             {/* Email */}
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>Email</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="you@example.com"
-                placeholderTextColor="#B5ADC4"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="next"
-              />
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>EMAIL</Text>
+              <View style={inputStyle('email')}>
+                <Ionicons name="mail-outline" size={16} color={focusedField === 'email' ? '#6C63FF' : 'rgba(255,255,255,0.25)'} />
+                <TextInput
+                  style={styles.input}
+                  placeholder="you@example.com"
+                  placeholderTextColor="rgba(255,255,255,0.2)"
+                  value={email}
+                  onChangeText={t => { setEmail(t); if (error) setError(''); }}
+                  onFocus={() => setFocusedField('email')}
+                  onBlur={() => setFocusedField(null)}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="next"
+                  editable={!isLoading}
+                />
+              </View>
             </View>
 
             {/* Password */}
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>Password</Text>
-              <View style={styles.passwordRow}>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>PASSWORD</Text>
+              <View style={inputStyle('password')}>
+                <Ionicons name="lock-closed-outline" size={16} color={focusedField === 'password' ? '#6C63FF' : 'rgba(255,255,255,0.25)'} />
                 <TextInput
-                  style={[styles.input, styles.passwordInput]}
+                  style={styles.input}
                   placeholder={isSignUp ? 'Min. 6 characters' : '••••••••'}
-                  placeholderTextColor="#B5ADC4"
+                  placeholderTextColor="rgba(255,255,255,0.2)"
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={t => { setPassword(t); if (error) setError(''); }}
+                  onFocus={() => setFocusedField('password')}
+                  onBlur={() => setFocusedField(null)}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
                   returnKeyType="done"
                   onSubmitEditing={handleSubmit}
+                  editable={!isLoading}
                 />
-                <TouchableOpacity
-                  style={styles.eyeButton}
-                  onPress={() => setShowPassword(v => !v)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  {showPassword
-                    ? <EyeOff size={18} color="#8C829E" />
-                    : <Eye size={18} color="#8C829E" />}
+                <TouchableOpacity onPress={() => setShowPassword(v => !v)} style={styles.eyeBtn}>
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={16}
+                    color="rgba(255,255,255,0.3)"
+                  />
                 </TouchableOpacity>
               </View>
             </View>
 
-            {/* Error message */}
-            {error ? (
-              <Text style={styles.errorText}>{error}</Text>
-            ) : null}
-
-            {/* Submit button */}
-            <TouchableOpacity
-              style={[styles.submitButton, isLoading && { opacity: 0.65 }]}
-              onPress={handleSubmit}
-              disabled={isLoading}
-              activeOpacity={0.85}
-            >
-              {isLoading
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <Text style={styles.submitButtonText}>
-                    {isSignUp ? 'Create account' : 'Sign in'}
-                  </Text>}
-            </TouchableOpacity>
+            {/* Submit */}
+            <Animated.View style={[styles.submitWrap, { shadowOpacity: btnGlow }]}>
+              <TouchableOpacity
+                style={[styles.submitBtn, (!isFormValid || isLoading) && styles.submitBtnDim]}
+                onPress={handleSubmit}
+                disabled={!isFormValid || isLoading}
+                activeOpacity={0.85}
+              >
+                <LinearGradient
+                  colors={isFormValid ? ['#6C63FF', '#4F46E5'] : ['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.06)']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.submitGrad}
+                >
+                  {isLoading ? (
+                    <ActivityIndicator size="small" color="#fff" />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name={isSignUp ? 'sparkles-outline' : 'log-in-outline'}
+                        size={17}
+                        color={isFormValid ? '#fff' : 'rgba(255,255,255,0.25)'}
+                      />
+                      <Text style={[styles.submitText, !isFormValid && styles.submitTextDim]}>
+                        {isSignUp ? 'Create free account' : 'Sign in'}
+                      </Text>
+                    </>
+                  )}
+                </LinearGradient>
+              </TouchableOpacity>
+            </Animated.View>
 
             {/* Toggle */}
             <TouchableOpacity
               style={styles.toggleRow}
               onPress={() => { setMode(isSignUp ? 'signin' : 'signup'); setError(''); }}
               activeOpacity={0.7}
+              disabled={isLoading}
             >
               <Text style={styles.toggleText}>
-                {isSignUp
-                  ? 'Already have an account? '
-                  : "Don't have an account? "}
+                {isSignUp ? 'Already have an account?  ' : "Don't have an account?  "}
                 <Text style={styles.toggleLink}>
-                  {isSignUp ? 'Sign in' : 'Sign up'}
+                  {isSignUp ? 'Sign in' : 'Sign up free'}
                 </Text>
               </Text>
             </TouchableOpacity>
+
           </Animated.View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -304,169 +498,190 @@ export default function AuthWallScreen() {
   );
 }
 
+// ─── Styles ───────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 },
-  closeButton: {
+  root:    { flex: 1, backgroundColor: '#07070D' },
+  kvFlex:  { flex: 1 },
+
+  // Orbs
+  orb1:       { position: 'absolute', top: -80, right: -60 },
+  orb1Circle: { width: 300, height: 300, borderRadius: 150 },
+  orb2:       { position: 'absolute', top: 180, left: -80 },
+  orb2Circle: { width: 240, height: 240, borderRadius: 120 },
+  orb3:       { position: 'absolute', top: 260, right: -40 },
+  orb3Circle: { width: 200, height: 200, borderRadius: 100 },
+
+  // Floating cards area
+  cardsArea: {
+    position: 'absolute',
+    top: 60,
+    left: 0,
+    right: 0,
+    height: 240,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mockCard: {
+    position: 'absolute',
+    width: 220,
+    borderRadius: 16,
+    padding: 14,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    overflow: 'hidden',
+  },
+  mockCardRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  mockCardFlag: { fontSize: 16 },
+  mockCardDest: { flex: 1, fontSize: 13, fontWeight: '600', color: '#fff' },
+  mockCardBadge: {
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  mockCardBadgeText: { fontSize: 10, fontWeight: '700' },
+  mockCardBlur: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(7,7,13,0.25)',
+  },
+
+  // Lock
+  lockWrap: {
+    position: 'absolute',
+    shadowColor: '#6C63FF',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.6,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  lockGrad: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // Close
+  safeClose: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20 },
+  closeBtn: {
     alignSelf: 'flex-end',
     margin: 16,
     width: 36,
     height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.75)',
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // Background cards
-  cardsBackground: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 60,
-  },
-  mockCard: {
-    width: 260,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 14,
-    position: 'absolute',
-    shadowColor: '#6B4EFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  mockCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
-  },
-  mockCardDestination: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: '600' as const,
-    color: '#1A1A1A',
-  },
-  mockCardPrice: {
-    fontSize: 13,
-    fontWeight: '700' as const,
-    color: '#6B4EFF',
-  },
-  mockCardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-  },
-  mockCardDetail: {
-    fontSize: 11,
-    color: '#888',
-    flex: 1,
-  },
-  lockOverlay: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lockBadge: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#6B4EFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  // Form
-  keyboardView: { flex: 1 },
+
+  // Scroll / sheet
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'flex-end',
-    paddingHorizontal: 20,
-    paddingBottom: 40,
+    paddingBottom: 32,
   },
-  formCard: {
-    backgroundColor: '#fff',
+  sheet: {
+    marginHorizontal: 16,
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.07)',
     borderRadius: 28,
-    padding: 28,
-    shadowColor: '#6B4EFF',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 24,
-    elevation: 8,
+    padding: 24,
+    overflow: 'hidden',
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '700' as const,
-    color: '#1A1A1A',
-    letterSpacing: -0.4,
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#8C829E',
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 24,
-  },
-  field: { marginBottom: 14 },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '600' as const,
-    color: '#6B6087',
-    marginBottom: 6,
-    textTransform: 'uppercase' as const,
-    letterSpacing: 0.4,
-  },
-  input: {
-    borderWidth: 1.5,
-    borderColor: '#E5E0FF',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 13,
-    fontSize: 15,
-    color: '#1A1A1A',
-    backgroundColor: '#FAFAFE',
-  },
-  passwordRow: { position: 'relative' },
-  passwordInput: { paddingRight: 48 },
-  eyeButton: {
-    position: 'absolute',
-    right: 14,
-    top: 0,
-    bottom: 0,
-    justifyContent: 'center',
-  },
-  errorText: {
-    fontSize: 13,
-    color: '#E8475F',
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  submitButton: {
-    backgroundColor: '#6B4EFF',
-    borderRadius: 14,
-    paddingVertical: 16,
+
+  // Hero
+  hero:     { marginBottom: 16 },
+  brand:    { fontSize: 10, fontWeight: '800', letterSpacing: 3, color: '#6C63FF', marginBottom: 10 },
+  title:    { fontSize: 26, fontWeight: '900', color: '#fff', letterSpacing: -0.6, lineHeight: 32, marginBottom: 8 },
+  subtitle: { fontSize: 14, color: 'rgba(255,255,255,0.4)', lineHeight: 20 },
+
+  // Stat chips
+  chipsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
+  chip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
-    shadowColor: '#6B4EFF',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 5,
+    gap: 5,
+    backgroundColor: 'rgba(108,99,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(108,99,255,0.2)',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  submitButtonText: {
-    fontSize: 16,
-    fontWeight: '600' as const,
-    color: '#fff',
+  chipText: { fontSize: 11, fontWeight: '600', color: '#6C63FF' },
+
+  // Error
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(248,113,113,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(248,113,113,0.2)',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 16,
   },
-  toggleRow: { marginTop: 18, alignItems: 'center' },
-  toggleText: { fontSize: 14, color: '#8C829E' },
-  toggleLink: { color: '#6B4EFF', fontWeight: '600' as const },
+  errorText: { flex: 1, fontSize: 13, color: '#F87171', fontWeight: '500' },
+
+  // Fields
+  fieldGroup: { marginBottom: 14 },
+  fieldLabel: {
+    fontSize: 10, fontWeight: '700',
+    letterSpacing: 0.8, color: 'rgba(255,255,255,0.35)',
+    marginBottom: 7,
+  },
+  optional: { color: 'rgba(255,255,255,0.2)', fontWeight: '400' },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
+  inputWrapFocused: {
+    borderColor: 'rgba(108,99,255,0.5)',
+    backgroundColor: 'rgba(108,99,255,0.05)',
+  },
+  input: { flex: 1, color: '#fff', fontSize: 15 },
+  eyeBtn: { padding: 4 },
+
+  // Submit
+  submitWrap: {
+    marginTop: 6,
+    marginBottom: 16,
+    borderRadius: 16,
+    shadowColor: '#6C63FF',
+    shadowOffset: { width: 0, height: 8 },
+    shadowRadius: 20,
+    elevation: 10,
+  },
+  submitBtn:     { borderRadius: 16, overflow: 'hidden' },
+  submitBtnDim:  { opacity: 0.5 },
+  submitGrad: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 15,
+  },
+  submitText:    { fontSize: 15, fontWeight: '700', color: '#fff' },
+  submitTextDim: { color: 'rgba(255,255,255,0.25)' },
+
+  // Toggle
+  toggleRow:  { alignItems: 'center' },
+  toggleText: { fontSize: 13, color: 'rgba(255,255,255,0.3)', textAlign: 'center' },
+  toggleLink: { fontSize: 13, fontWeight: '700', color: '#6C63FF' },
 });
