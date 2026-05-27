@@ -231,12 +231,13 @@ function RootLayoutNav() {
     const inTabsGroup = segments[0] === "(tabs)";
 
     if (!isLoggedIn && !inAuthGroup && !inTabsGroup) {
-      // Unauthenticated users outside tabs/auth land on the create tab (deferred auth)
-      router.replace("/(tabs)/create");
+      // Unauthenticated users land on Find (deferred auth)
+      router.replace("/(tabs)/find");
     } else if (isLoggedIn && !hasCompletedOnboarding && !inOnboardingGroup) {
       router.replace("/(onboarding)/travel-style");
     } else if (isLoggedIn && hasCompletedOnboarding && (inAuthGroup || inOnboardingGroup)) {
-      router.replace("/(tabs)/create");
+      // After login/onboarding, go to Find feed
+      router.replace("/(tabs)/find");
     }
   }, [isLoggedIn, isLoading, hasCompletedOnboarding, segments]);
 

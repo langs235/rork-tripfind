@@ -66,20 +66,20 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
-        name="trips"
-        options={{
-          title: "Trips",
-          tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="map-outline" nameActive="map" color={color} focused={focused} />
-          ),
-        }}
-      />
-      <Tabs.Screen
         name="find"
         options={{
           title: "Find",
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name="flash-outline" nameActive="flash" color={color} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="trips"
+        options={{
+          title: "Trips",
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="map-outline" nameActive="map" color={color} focused={focused} />
           ),
         }}
       />
