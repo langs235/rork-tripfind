@@ -8,7 +8,7 @@ export default function TripsLayout() {
         headerBackTitle: "Back",
       }}
     >
-      <Stack.Screen name="index" options={{ headerShown: false, title: "Trips" }} />
+      <Stack.Screen name="legacy-my-trips" options={{ href: null } as any} />
       <Stack.Screen name="premium" options={{ title: "Premium" }} />
       <Stack.Screen name="filters" options={{ title: "Filters" }} />
       <Stack.Screen name="sorting-filtering" options={{ title: "Sort & Filter" }} />

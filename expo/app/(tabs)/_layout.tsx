@@ -92,6 +92,7 @@ export default function TabLayout() {
           ),
         }}
       />
+      <Tabs.Screen name="index" options={{ href: null }} />
       <Tabs.Screen name="discover" options={{ href: null }} />
       <Tabs.Screen name="create" options={{ href: null }} />
       <Tabs.Screen name="saved" options={{ href: null }} />
