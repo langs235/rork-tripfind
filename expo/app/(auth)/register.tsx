@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Defs, Pattern, Rect, Line } from 'react-native-svg';
 import { useAuth } from '@/contexts/AuthContext';
 
 // ─── Validation ────────────────────────────────────────────────────────────────
@@ -46,7 +47,14 @@ export default function RegisterScreen() {
   // Animations
   const shakeAnimation = useRef(new Animated.Value(0)).current;
   const orbScale       = useRef(new Animated.Value(1)).current;
+  const orb1X          = useRef(new Animated.Value(0)).current;
+  const orb1Y          = useRef(new Animated.Value(0)).current;
   const orb2Scale      = useRef(new Animated.Value(1)).current;
+  const orb2X          = useRef(new Animated.Value(0)).current;
+  const orb2Y          = useRef(new Animated.Value(0)).current;
+  const orb3Scale      = useRef(new Animated.Value(1)).current;
+  const orb3X          = useRef(new Animated.Value(0)).current;
+  const orb3Y          = useRef(new Animated.Value(0)).current;
 
   // Entrance
   const backOp    = useRef(new Animated.Value(0)).current;
@@ -63,15 +71,28 @@ export default function RegisterScreen() {
   const submitY   = useRef(new Animated.Value(20)).current;
 
   useEffect(() => {
-    // Orb loops
-    Animated.loop(Animated.sequence([
-      Animated.timing(orbScale,  { toValue: 1.25, duration: 4000, useNativeDriver: true }),
-      Animated.timing(orbScale,  { toValue: 1,    duration: 4000, useNativeDriver: true }),
-    ])).start();
-    Animated.loop(Animated.sequence([
-      Animated.timing(orb2Scale, { toValue: 1.3,  duration: 5000, useNativeDriver: true }),
-      Animated.timing(orb2Scale, { toValue: 1,    duration: 5000, useNativeDriver: true }),
-    ])).start();
+    // Orb loops with drift
+    const makeOrb = (
+      x: Animated.Value, y: Animated.Value, s: Animated.Value,
+      toX: number, toY: number, toS: number, dur: number,
+    ) =>
+      Animated.loop(Animated.parallel([
+        Animated.sequence([
+          Animated.timing(x, { toValue: toX, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(x, { toValue: 0,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(y, { toValue: toY, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(y, { toValue: 0,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(s, { toValue: toS, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(s, { toValue: 1,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+      ]));
+    makeOrb(orb1X, orb1Y, orbScale,   25, 20, 1.25, 4000).start();
+    makeOrb(orb2X, orb2Y, orb2Scale, -20, 25, 1.3,  5000).start();
+    makeOrb(orb3X, orb3Y, orb3Scale,  15,-20, 1.2,  3500).start();
 
     // Entrance stagger
     const ease = (v: Animated.Value, d: number) =>
@@ -219,25 +240,47 @@ export default function RegisterScreen() {
 
       {/* Orb 1 */}
       <Animated.View
-        style={[styles.orb, { transform: [{ scale: orbScale }] }]}
+        style={[styles.orb, { transform: [{ translateX: orb1X }, { translateY: orb1Y }, { scale: orbScale }] }]}
         pointerEvents="none"
       >
         <LinearGradient
-          colors={['rgba(108,99,255,0.35)', 'transparent']}
+          colors={['rgba(108,99,255,0.45)', 'transparent']}
           style={styles.orbCircle}
         />
       </Animated.View>
 
       {/* Orb 2 */}
       <Animated.View
-        style={[styles.orb2, { transform: [{ scale: orb2Scale }] }]}
+        style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }, { scale: orb2Scale }] }]}
         pointerEvents="none"
       >
         <LinearGradient
-          colors={['rgba(79,70,229,0.25)', 'transparent']}
+          colors={['rgba(0,212,160,0.2)', 'transparent']}
           style={styles.orb2Circle}
         />
       </Animated.View>
+
+      {/* Orb 3 */}
+      <Animated.View
+        style={[styles.orb3, { transform: [{ translateX: orb3X }, { translateY: orb3Y }, { scale: orb3Scale }] }]}
+        pointerEvents="none"
+      >
+        <LinearGradient
+          colors={['rgba(255,100,150,0.18)', 'transparent']}
+          style={styles.orb3Circle}
+        />
+      </Animated.View>
+
+      {/* Grid overlay */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <Pattern id="regGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <Line x1="40" y1="0" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+            <Line x1="0" y1="40" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#regGrid)" />
+      </Svg>
 
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAvoidingView
@@ -497,8 +540,10 @@ const styles = StyleSheet.create({
   // Orbs
   orb: { position: 'absolute', top: -100, right: -80, pointerEvents: 'none' },
   orbCircle: { width: 320, height: 320, borderRadius: 160 },
-  orb2: { position: 'absolute', bottom: 80, left: -120, pointerEvents: 'none' },
-  orb2Circle: { width: 280, height: 280, borderRadius: 140 },
+  orb2: { position: 'absolute', bottom: 80, left: -80, pointerEvents: 'none' },
+  orb2Circle: { width: 260, height: 260, borderRadius: 130 },
+  orb3: { position: 'absolute', top: 380, right: 10, pointerEvents: 'none' },
+  orb3Circle: { width: 200, height: 200, borderRadius: 100 },
 
   scroll: {
     paddingHorizontal: 24,

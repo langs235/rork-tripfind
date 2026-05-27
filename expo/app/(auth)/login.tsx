@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Defs, Pattern, Rect, Line } from 'react-native-svg';
 import { useAuth } from '@/contexts/AuthContext';
 
 // ── Validation ────────────────────────────────────────────────────────────────
@@ -54,7 +55,14 @@ export default function LoginScreen() {
   const submitY   = useRef(new Animated.Value(10)).current;
 
   const orbScale  = useRef(new Animated.Value(1)).current;
+  const orb1X    = useRef(new Animated.Value(0)).current;
+  const orb1Y    = useRef(new Animated.Value(0)).current;
   const orb2Scale = useRef(new Animated.Value(1)).current;
+  const orb2X    = useRef(new Animated.Value(0)).current;
+  const orb2Y    = useRef(new Animated.Value(0)).current;
+  const orb3Scale = useRef(new Animated.Value(1)).current;
+  const orb3X    = useRef(new Animated.Value(0)).current;
+  const orb3Y    = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const t = (val: Animated.Value, to: number, dur: number, delay = 0) =>
@@ -71,14 +79,27 @@ export default function LoginScreen() {
       t(submitOp, 1, 300, 300), sp(submitY, 0, 300),
     ]).start();
 
-    Animated.loop(Animated.sequence([
-      Animated.timing(orbScale,  { toValue: 1.2, duration: 4000, useNativeDriver: true }),
-      Animated.timing(orbScale,  { toValue: 1,   duration: 4000, useNativeDriver: true }),
-    ])).start();
-    Animated.loop(Animated.sequence([
-      Animated.timing(orb2Scale, { toValue: 1.3, duration: 5000, useNativeDriver: true }),
-      Animated.timing(orb2Scale, { toValue: 1,   duration: 5000, useNativeDriver: true }),
-    ])).start();
+    const makeOrb = (
+      x: Animated.Value, y: Animated.Value, s: Animated.Value,
+      toX: number, toY: number, toS: number, dur: number,
+    ) =>
+      Animated.loop(Animated.parallel([
+        Animated.sequence([
+          Animated.timing(x, { toValue: toX, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(x, { toValue: 0,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(y, { toValue: toY, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(y, { toValue: 0,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(s, { toValue: toS, duration: dur / 2, useNativeDriver: true }),
+          Animated.timing(s, { toValue: 1,   duration: dur / 2, useNativeDriver: true }),
+        ]),
+      ]));
+    makeOrb(orb1X, orb1Y, orbScale,   25, 20, 1.2,  4000).start();
+    makeOrb(orb2X, orb2Y, orb2Scale, -20, 25, 1.3,  5000).start();
+    makeOrb(orb3X, orb3Y, orb3Scale,  15,-20, 1.25, 3500).start();
   }, []);
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -159,12 +180,26 @@ export default function LoginScreen() {
   return (
     <View style={styles.root}>
       {/* Orbs */}
-      <Animated.View style={[styles.orb1, { transform: [{ scale: orbScale }] }]} pointerEvents="none">
-        <LinearGradient colors={['rgba(108,99,255,0.4)', 'transparent']} style={styles.orbCircle1} />
+      <Animated.View style={[styles.orb1, { transform: [{ translateX: orb1X }, { translateY: orb1Y }, { scale: orbScale }] }]} pointerEvents="none">
+        <LinearGradient colors={['rgba(108,99,255,0.45)', 'transparent']} style={styles.orbCircle1} />
       </Animated.View>
-      <Animated.View style={[styles.orb2, { transform: [{ scale: orb2Scale }] }]} pointerEvents="none">
-        <LinearGradient colors={['rgba(0,212,160,0.15)', 'transparent']} style={styles.orbCircle2} />
+      <Animated.View style={[styles.orb2, { transform: [{ translateX: orb2X }, { translateY: orb2Y }, { scale: orb2Scale }] }]} pointerEvents="none">
+        <LinearGradient colors={['rgba(0,212,160,0.2)', 'transparent']} style={styles.orbCircle2} />
       </Animated.View>
+      <Animated.View style={[styles.orb3, { transform: [{ translateX: orb3X }, { translateY: orb3Y }, { scale: orb3Scale }] }]} pointerEvents="none">
+        <LinearGradient colors={['rgba(255,100,150,0.18)', 'transparent']} style={styles.orbCircle3} />
+      </Animated.View>
+
+      {/* Grid overlay */}
+      <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <Pattern id="loginGrid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <Line x1="40" y1="0" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+            <Line x1="0" y1="40" x2="40" y2="40" stroke="rgba(108,99,255,0.04)" strokeWidth="1" />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#loginGrid)" />
+      </Svg>
 
       <SafeAreaView style={styles.safe} edges={['top']}>
         {/* Back button */}
@@ -339,8 +374,10 @@ const styles = StyleSheet.create({
   // Orbs
   orb1:      { position: 'absolute', top: -80, right: -60 },
   orbCircle1: { width: 300, height: 300, borderRadius: 150 },
-  orb2:      { position: 'absolute', bottom: 200, left: -40 },
-  orbCircle2: { width: 200, height: 200, borderRadius: 100 },
+  orb2:      { position: 'absolute', bottom: 200, left: -60 },
+  orbCircle2: { width: 220, height: 220, borderRadius: 110 },
+  orb3:      { position: 'absolute', top: 320, right: 10 },
+  orbCircle3: { width: 200, height: 200, borderRadius: 100 },
 
   // Back
   backRow: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 4 },
