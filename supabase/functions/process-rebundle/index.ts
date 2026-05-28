@@ -15,6 +15,14 @@ const supabase = createClient(
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
+  // Verify caller JWT
+  const authHeader = req.headers.get('Authorization') ?? '';
+  const token = authHeader.replace('Bearer ', '');
+  const { data: { user: callerUser }, error: authError } = await supabase.auth.getUser(token);
+  if (authError || !callerUser) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
+  }
+
   let rebundleId: string | undefined;
 
   try {

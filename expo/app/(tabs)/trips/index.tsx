@@ -18,6 +18,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { supabase } from '@/lib/supabase';
 import { type TripEntry, type TripCategory } from '@/components/TripCard';
 
@@ -337,6 +338,7 @@ function EmptyState({ cat, onAction }: { cat: Category; onAction: () => void }) 
 export default function TripsScreen() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
+  const { theme } = useTheme();
 
   const [activeCategory, setActiveCategory] = useState<Category>('dreams');
   const [dreams, setDreams]         = useState<ExtendedEntry[]>([]);
@@ -403,7 +405,7 @@ export default function TripsScreen() {
     // Dreams — from clusters
     const { data: clusterData, error: clusterErr } = await supabase
       .from('clusters')
-      .select('id, destination_name, destination_country, destination_emoji')
+      .select('id, destination_name, destination_country, destination_emoji, cluster_key')
       .eq('user_id', user.id)
       .order('updated_at', { ascending: false });
 
@@ -412,20 +414,39 @@ export default function TripsScreen() {
       setFetchError('Could not load your trips. Pull to refresh.');
       setDreams([]);
     } else {
-      setDreams((clusterData ?? []).map(c => ({
+      // Build a photo map via saved_items → media_inputs FK join
+      const clusterKeys = (clusterData ?? []).map(c => (c as any).cluster_key).filter(Boolean);
+      let photoMap: Record<string, string> = {};
+      if (clusterKeys.length > 0) {
+        const { data: siData } = await supabase
+          .from('saved_items')
+          .select('cluster_key, media_inputs(storage_path)')
+          .in('cluster_key', clusterKeys)
+          .eq('user_id', user.id)
+          .not('media_input_id', 'is', null);
+        (siData ?? []).forEach((si: any) => {
+          if (si.cluster_key && !photoMap[si.cluster_key]) {
+            const sp = si.media_inputs?.storage_path;
+            if (sp) {
+              photoMap[si.cluster_key] = supabase.storage.from('media').getPublicUrl(sp).data.publicUrl;
+            }
+          }
+        });
+      }
+      setDreams((clusterData ?? []).map((c: any) => ({
         id: c.id,
         destination_name: c.destination_name,
         destination_country: c.destination_country,
         destination_emoji: c.destination_emoji,
         category: 'dream' as TripCategory,
-        photo_url: null,
+        photo_url: photoMap[c.cluster_key] ?? null,
       })));
     }
 
     // Checked trips — reality_checks
     const { data: rcData, error: rcErr } = await supabase
       .from('reality_checks')
-      .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id')
+      .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id, logistics_summary, best_trip_format, media_input_id, media_inputs(storage_path)')
       .eq('user_id', user.id)
       .order('created_at', { ascending: false });
 
@@ -436,21 +457,27 @@ export default function TripsScreen() {
       return;
     }
 
-    const entries: ExtendedEntry[] = (rcData ?? []).map(rc => ({
-      id: rc.id,
-      reality_check_id: rc.id,
-      destination_name: rc.destination_name,
-      destination_country: rc.destination_country,
-      destination_emoji: null,
-      category: rc.category as TripCategory,
-      reality_score: rc.reality_score,
-      estimated_min_price: rc.estimated_min_price ?? undefined,
-      estimated_max_price: rc.estimated_max_price ?? undefined,
-      trip_request_id: rc.trip_request_id ?? undefined,
-      logistics_summary: rc.logistics_summary ?? null,
-      best_trip_format:  rc.best_trip_format  ?? null,
-      photo_url: null,
-    }));
+    const entries: ExtendedEntry[] = (rcData ?? []).map((rc: any) => {
+      const storagePath = rc.media_inputs?.storage_path ?? null;
+      const photoUrl = storagePath
+        ? supabase.storage.from('media').getPublicUrl(storagePath).data.publicUrl
+        : null;
+      return {
+        id: rc.id,
+        reality_check_id: rc.id,
+        destination_name: rc.destination_name,
+        destination_country: rc.destination_country,
+        destination_emoji: null,
+        category: rc.category as TripCategory,
+        reality_score: rc.reality_score,
+        estimated_min_price: rc.estimated_min_price ?? undefined,
+        estimated_max_price: rc.estimated_max_price ?? undefined,
+        trip_request_id: rc.trip_request_id ?? undefined,
+        logistics_summary: rc.logistics_summary ?? null,
+        best_trip_format: rc.best_trip_format ?? null,
+        photo_url: photoUrl,
+      };
+    });
 
     setCheckedTrips(entries);
   }, [user?.id]);
@@ -591,7 +618,7 @@ export default function TripsScreen() {
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
 
       {/* Animated orbs */}
       <View style={StyleSheet.absoluteFill} pointerEvents="none">

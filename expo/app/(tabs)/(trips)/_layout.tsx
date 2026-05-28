@@ -38,7 +38,9 @@ export default function TripsLayout() {
       <Stack.Screen name="generating" options={{ headerShown: false }} />
       <Stack.Screen name="trip-filters" options={{ headerShown: false }} />
       <Stack.Screen name="detecting" options={{ headerShown: false }} />
-      <Stack.Screen name="trip-results" options={{ headerShown: false }} />
+      <Stack.Screen name="trip-results"    options={{ headerShown: false }} />
+      <Stack.Screen name="location-confirm" options={{ headerShown: false }} />
+      <Stack.Screen name="trip-detail-view" options={{ headerShown: false }} />
     </Stack>
   );
 }

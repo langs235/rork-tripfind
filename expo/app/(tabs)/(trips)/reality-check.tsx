@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsage } from '@/hooks/useUsage';
+import { useTheme } from '@/contexts/ThemeContext';
 import { supabase } from '@/lib/supabase';
 import RealityCard, { type RealityCheckData } from '@/components/RealityCard';
 import PaywallModal from '@/components/PaywallModal';
@@ -38,11 +39,9 @@ const getOrbColor = (country: string): string => {
   return 'rgba(0,212,160,0.3)';
 };
 
-const getPhotoUrl = (mediaInputId: string | null): string | null => {
-  if (!mediaInputId) return null;
-  const { data } = supabase.storage
-    .from('media')
-    .getPublicUrl(`media-inputs/${mediaInputId}`);
+const getPhotoUrl = (storagePath: string | null): string | null => {
+  if (!storagePath) return null;
+  const { data } = supabase.storage.from('media').getPublicUrl(storagePath);
   return data?.publicUrl || null;
 };
 
@@ -196,6 +195,7 @@ function ScanRing({ delay, borderOpacity }: { delay: number; borderOpacity: numb
 // ── Main Screen ───────────────────────────────────────────────────────────────
 export default function RealityCheckScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
   const { user } = useAuth();
   const { usage, canRealityCheck, canGenerateTrip, refetch } = useUsage(user?.id);
 
@@ -231,8 +231,19 @@ export default function RealityCheckScreen() {
   const inFlight = useRef(false);
   const hasRun = useRef(false);
 
-  // Photo URL derived from mediaId
-  const photoUrl = getPhotoUrl(mediaId || null);
+  // Fetch actual storage_path from media_inputs to construct correct public URL
+  const [storagePath, setStoragePath] = useState<string | null>(null);
+  useEffect(() => {
+    if (!mediaId) return;
+    supabase
+      .from('media_inputs')
+      .select('storage_path')
+      .eq('id', mediaId)
+      .single()
+      .then(({ data }) => setStoragePath(data?.storage_path ?? null));
+  }, [mediaId]);
+
+  const photoUrl = getPhotoUrl(storagePath);
   const fallback = getFallbackGradient(destCountry || '');
   const orbColor = getOrbColor(destCountry || '');
 
@@ -377,7 +388,7 @@ export default function RealityCheckScreen() {
   // ── ERROR STATE ──────────────────────────────────────────────────────────────
   if (error) {
     return (
-      <View style={styles.centered}>
+      <View style={[styles.centered, { backgroundColor: theme.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <Ionicons name="alert-circle-outline" size={48} color="rgba(255,255,255,0.3)" />
         <Text style={styles.errorText}>{error}</Text>
@@ -433,7 +444,7 @@ export default function RealityCheckScreen() {
 
   // ── LOADING STATE (Screen 1) ─────────────────────────────────────────────────
   return (
-    <View style={styles.loadRoot}>
+    <View style={[styles.loadRoot, { backgroundColor: theme.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
       {/* Background: photo or gradient */}
       {photoUrl ? (

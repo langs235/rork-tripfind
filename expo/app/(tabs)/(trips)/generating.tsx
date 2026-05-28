@@ -12,6 +12,7 @@ import {
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
+import { useTheme } from '@/contexts/ThemeContext';
 import { getDestinationImage } from '@/lib/destinationImage';
 import { scheduleCompletionNotification, cancelNotification } from '@/lib/notifications';
 
@@ -102,6 +103,7 @@ function StepRow({
 
 export default function GeneratingScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
   const { tripRequestId, rebundleId } = useLocalSearchParams<{ tripRequestId: string; rebundleId: string }>();
 
   const [stepIndex, setStepIndex] = useState(0);
@@ -283,7 +285,7 @@ export default function GeneratingScreen() {
 
   if (timedOut || errorMessage) {
     return (
-      <View style={styles.root}>
+      <View style={[styles.root, { backgroundColor: theme.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.errorCenter}>
           <Ionicons name="alert-circle-outline" size={52} color="rgba(255,255,255,0.3)" />

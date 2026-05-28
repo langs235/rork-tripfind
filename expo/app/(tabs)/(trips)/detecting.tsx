@@ -10,6 +10,7 @@ import {
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
+import { useTheme } from '@/contexts/ThemeContext';
 
 const POLL_INTERVAL_MS = 3000;
 const TIMEOUT_MS = 2 * 60 * 1000;
@@ -42,6 +43,7 @@ function ScanRing({ delay }: { delay: number }) {
 
 export default function DetectingScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
   const { mediaId } = useLocalSearchParams<{ mediaId: string }>();
 
   const [stepIndex, setStepIndex] = useState(0);
@@ -142,7 +144,7 @@ export default function DetectingScreen() {
 
   if (timedOut || errorMessage) {
     return (
-      <View style={styles.root}>
+      <View style={[styles.root, { backgroundColor: theme.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.errorCenter}>
           <Ionicons name="alert-circle-outline" size={52} color="rgba(255,255,255,0.3)" />

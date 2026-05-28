@@ -175,80 +175,80 @@ export function getMockHotels(ctx: TripContext, affiliateId: string | null): Hot
   ];
 }
 
-// ── Real API block (uncomment when BOOKING_API_KEY + affiliate ID are ready) ───
-//
-// async function fetchFromBookingApi(
-//   params: HotelSearchParams,
-//   affiliateId: string | null,
-//   apiKey: string,
-// ): Promise<HotelOption[]> {
-//   // Booking.com Demand API v3 — POST /accommodations/search
-//   // Step 1: resolve city ID via /locations endpoint
-//   const controller = new AbortController();
-//   const timeout = setTimeout(() => controller.abort(), 10_000); // 10-second hard cap
-//   let locRes: Response;
-//   try {
-//     locRes = await fetch(
-//       `https://distribution-xml.booking.com/3.1/json/accommodations/search?city_ids=...`,
-//       {
-//         signal: controller.signal,
-//         headers: {
-//           'Authorization': `Basic ${btoa(`${affiliateId}:${apiKey}`)}`,
-//           'Content-Type': 'application/json',
-//         },
-//       },
-//     );
-//   } finally {
-//     clearTimeout(timeout);
-//   }
-//   if (!locRes!.ok) throw new Error(`Booking locations API error: ${locRes!.status}`);
-//   const data = await locRes.json();
-//   return normalizeBookingResponse(data, params, affiliateId);
-// }
-//
-// function normalizeBookingResponse(
-//   data: Record<string, unknown>,
-//   params: HotelSearchParams,
-//   affiliateId: string | null,
-// ): HotelOption[] {
-//   const hotels = (data.result as Record<string, unknown>[]) ?? [];
-//   return hotels.map((h) => ({
-//     provider: 'booking',
-//     title: h.name as string,
-//     rating: parseFloat(String(h.review_score ?? 0)), // already on 10-point scale
-//     stars: parseInt(String(h.hotel_class ?? 0)),
-//     price_eur: parseFloat(String(h.min_total_price ?? 0)),
-//     price_per_night_eur: parseFloat(String(h.min_total_price ?? 0)) / Math.max(params.nights, 1),
-//     category: starsToCategory(parseInt(String(h.hotel_class ?? 0))),
-//     walking_minutes_to_centre: Math.round(parseFloat(String(h.distance ?? '0')) * 12),
-//     booking_url: buildBookingAffiliateUrl({
-//       destinationName: params.destinationName,
-//       destinationCountry: params.destinationCountry,
-//       checkinDate: params.checkinDate,
-//       checkoutDate: params.checkoutDate,
-//       adults: params.adults,
-//       affiliateId,
-//       propertyId: h.hotel_id ? String(h.hotel_id) : null,
-//     }),
-//     rating_count: parseInt(String(h.review_nr ?? 0)),
-//     image_url: (h.main_photo_url as string) ?? null,
-//     address: (h.address as string) ?? null,
-//     distance_from_center_km: parseFloat(String(h.distance ?? '0')),
-//     checkin_date: params.checkinDate,
-//     checkout_date: params.checkoutDate,
-//     room_type: (h.room_description as string) ?? 'Standard Room',
-//     is_free_cancellation: (h.is_free_cancellable as boolean) ?? false,
-//     breakfast_included: (h.breakfast_included as boolean) ?? false,
-//     property_id: h.hotel_id ? String(h.hotel_id) : null,
-//   }));
-// }
-//
-// function starsToCategory(stars: number): StayOption['category'] {
-//   if (stars <= 2) return 'budget';
-//   if (stars === 3) return 'midrange';
-//   if (stars === 4) return 'premium';
-//   return 'luxury';
-// }
+// ── Real API block ─────────────────────────────────────────────────────────────
+
+async function fetchFromBookingApi(
+  params: HotelSearchParams,
+  affiliateId: string | null,
+  apiKey: string,
+): Promise<HotelOption[]> {
+  // Booking.com Demand API v3 — POST /accommodations/search
+  // Step 1: resolve city ID via /locations endpoint
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10_000); // 10-second hard cap
+  let locRes: Response;
+  try {
+    locRes = await fetch(
+      `https://distribution-xml.booking.com/3.1/json/accommodations/search?city_ids=...`,
+      {
+        signal: controller.signal,
+        headers: {
+          'Authorization': `Basic ${btoa(`${affiliateId}:${apiKey}`)}`,
+          'Content-Type': 'application/json',
+        },
+      },
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (!locRes!.ok) throw new Error(`Booking locations API error: ${locRes!.status}`);
+  const data = await locRes.json();
+  return normalizeBookingResponse(data, params, affiliateId);
+}
+
+function normalizeBookingResponse(
+  data: Record<string, unknown>,
+  params: HotelSearchParams,
+  affiliateId: string | null,
+): HotelOption[] {
+  const hotels = (data.result as Record<string, unknown>[]) ?? [];
+  return hotels.map((h) => ({
+    provider: 'booking',
+    title: h.name as string,
+    rating: parseFloat(String(h.review_score ?? 0)), // already on 10-point scale
+    stars: parseInt(String(h.hotel_class ?? 0)),
+    price_eur: parseFloat(String(h.min_total_price ?? 0)),
+    price_per_night_eur: parseFloat(String(h.min_total_price ?? 0)) / Math.max(params.nights, 1),
+    category: starsToCategory(parseInt(String(h.hotel_class ?? 0))),
+    walking_minutes_to_centre: Math.round(parseFloat(String(h.distance ?? '0')) * 12),
+    booking_url: buildBookingAffiliateUrl({
+      destinationName: params.destinationName,
+      destinationCountry: params.destinationCountry,
+      checkinDate: params.checkinDate,
+      checkoutDate: params.checkoutDate,
+      adults: params.adults,
+      affiliateId,
+      propertyId: h.hotel_id ? String(h.hotel_id) : null,
+    }),
+    rating_count: parseInt(String(h.review_nr ?? 0)),
+    image_url: (h.main_photo_url as string) ?? null,
+    address: (h.address as string) ?? null,
+    distance_from_center_km: parseFloat(String(h.distance ?? '0')),
+    checkin_date: params.checkinDate,
+    checkout_date: params.checkoutDate,
+    room_type: (h.room_description as string) ?? 'Standard Room',
+    is_free_cancellation: (h.is_free_cancellable as boolean) ?? false,
+    breakfast_included: (h.breakfast_included as boolean) ?? false,
+    property_id: h.hotel_id ? String(h.hotel_id) : null,
+  }));
+}
+
+function starsToCategory(stars: number): StayOption['category'] {
+  if (stars <= 2) return 'budget';
+  if (stars === 3) return 'midrange';
+  if (stars === 4) return 'premium';
+  return 'luxury';
+}
 
 // ── Public search entry point ──────────────────────────────────────────────────
 
@@ -280,21 +280,18 @@ export async function searchHotels(ctx: TripContext): Promise<HotelOption[]> {
     // Cache raw (unfiltered) results — filters depend on per-user ctx fields
     // (budgetEur, mobility) that are not in the cache key.
     const raw = await cachedFetch<HotelOption[]>('booking', key, 60 * 60, async () => {
-      // When real API arrives: replace this block with fetchFromBookingApi call
-      // const params: HotelSearchParams = {
-      //   destinationName: ctx.destinationName,
-      //   destinationCountry: ctx.destinationCountry,
-      //   checkinDate: ctx.startDate,
-      //   checkoutDate: ctx.endDate,
-      //   adults: ctx.travelerCount,
-      //   budgetEur: ctx.budgetEur,
-      //   nights: ctx.nights,
-      //   vibe: ctx.vibe,
-      //   accommodations: ctx.accommodations,
-      // };
-      // return fetchFromBookingApi(params, affiliateId, apiKey);
-
-      return getMockHotels(ctx, affiliateId);
+      const params: HotelSearchParams = {
+        destinationName: ctx.destinationName,
+        destinationCountry: ctx.destinationCountry ?? '',
+        checkinDate: ctx.startDate ?? null,
+        checkoutDate: ctx.endDate ?? null,
+        adults: ctx.travelerCount,
+        budgetEur: ctx.budgetEur,
+        nights: ctx.nights,
+        vibe: ctx.vibe ?? '',
+        accommodations: ctx.accommodations ?? [],
+      };
+      return fetchFromBookingApi(params, affiliateId, apiKey!);
     });
     return applyPostFetchFilters(raw, ctx);
   } catch (err) {

@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import { getDestinationImage } from '@/lib/destinationImage';
 import type { TripBundle } from '@/types/supabase';
+import { useTheme } from '@/contexts/ThemeContext';
 
 const BG = '#07070D';
 const ACCENT = '#6C63FF';
@@ -59,6 +60,7 @@ const ORDER: TripBundle['bundle_type'][] = ['cheapest', 'best-fit', 'best-value'
 
 export default function TripResultsScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
   const { tripRequestId } = useLocalSearchParams<{ tripRequestId: string }>();
   const insets = useSafeAreaInsets();
 
@@ -110,7 +112,7 @@ export default function TripResultsScreen() {
 
   if (loading) {
     return (
-      <View style={styles.root}>
+      <View style={[styles.root, { backgroundColor: theme.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.loadingCenter}>
           <ActivityIndicator size="large" color={ACCENT} />
@@ -122,7 +124,7 @@ export default function TripResultsScreen() {
 
   if (error || bundles.length === 0) {
     return (
-      <View style={styles.root}>
+      <View style={[styles.root, { backgroundColor: theme.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={styles.loadingCenter}>
           <Ionicons name="alert-circle-outline" size={48} color="rgba(255,255,255,0.3)" />
@@ -142,7 +144,7 @@ export default function TripResultsScreen() {
   if (allUnavailable) {
     const reason = bundles[0]?.unavailable_reason ?? 'No combinations matched your filters.';
     return (
-      <View style={styles.root}>
+      <View style={[styles.root, { backgroundColor: theme.background }]}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
@@ -175,7 +177,7 @@ export default function TripResultsScreen() {
         <View style={styles.heroWrap}>
           <Image source={{ uri: destImage }} style={styles.heroImage} />
           <LinearGradient
-            colors={['rgba(7,7,13,0)', 'rgba(7,7,13,0.75)', '#07070D']}
+            colors={['rgba(7,7,13,0)', 'rgba(7,7,13,0.75)', theme.background] as [string, string, string]}
             style={styles.heroFade}
           />
         </View>
