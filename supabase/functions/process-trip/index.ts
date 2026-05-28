@@ -39,6 +39,11 @@ Deno.serve(async (req) => {
       .eq('id', tripRequestId)
       .single();
 
+    // BOLA guard: caller must own this trip request
+    if (tripRequest && tripRequest.user_id !== callerUser.id) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: corsHeaders });
+    }
+
     if (tripRequest) {
       const isCluster = tripRequest.created_from === 'cluster';
 
@@ -72,7 +77,7 @@ Deno.serve(async (req) => {
         .update({ status: 'failed' })
         .eq('id', tripRequestId);
     }
-    return new Response(JSON.stringify({ error: String(err) }), {
+    return new Response(JSON.stringify({ error: 'Internal server error' }), {
       status: 500,
       headers: corsHeaders,
     });

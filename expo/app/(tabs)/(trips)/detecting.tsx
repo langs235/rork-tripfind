@@ -58,33 +58,35 @@ export default function DetectingScreen() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const loopRefs = useRef<Animated.CompositeAnimation[]>([]);
 
   useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(orb1Anim, { toValue: 1.2, duration: 4000, useNativeDriver: true }),
-        Animated.timing(orb1Anim, { toValue: 1, duration: 4000, useNativeDriver: true }),
-      ])
-    ).start();
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(orb2Anim, { toValue: 1.3, duration: 5000, useNativeDriver: true }),
-        Animated.timing(orb2Anim, { toValue: 1, duration: 5000, useNativeDriver: true }),
-      ])
-    ).start();
+    const orb1Loop = Animated.loop(Animated.sequence([
+      Animated.timing(orb1Anim, { toValue: 1.2, duration: 4000, useNativeDriver: true }),
+      Animated.timing(orb1Anim, { toValue: 1, duration: 4000, useNativeDriver: true }),
+    ]));
+    const orb2Loop = Animated.loop(Animated.sequence([
+      Animated.timing(orb2Anim, { toValue: 1.3, duration: 5000, useNativeDriver: true }),
+      Animated.timing(orb2Anim, { toValue: 1, duration: 5000, useNativeDriver: true }),
+    ]));
+    const glowLoop = Animated.loop(Animated.sequence([
+      Animated.timing(iconGlow, { toValue: 0.4, duration: 1000, useNativeDriver: true }),
+      Animated.timing(iconGlow, { toValue: 1, duration: 1000, useNativeDriver: true }),
+    ]));
+    loopRefs.current = [orb1Loop, orb2Loop, glowLoop];
+    orb1Loop.start();
+    orb2Loop.start();
+    glowLoop.start();
     Animated.timing(nameAnim, { toValue: 1, duration: 600, useNativeDriver: true }).start();
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(iconGlow, { toValue: 0.4, duration: 1000, useNativeDriver: true }),
-        Animated.timing(iconGlow, { toValue: 1, duration: 1000, useNativeDriver: true }),
-      ])
-    ).start();
 
     stepTimerRef.current = setInterval(() => {
       setStepIndex((prev) => Math.min(prev + 1, STEPS.length - 1));
     }, 6000);
 
-    return () => { if (stepTimerRef.current) clearInterval(stepTimerRef.current); };
+    return () => {
+      loopRefs.current.forEach(l => l.stop());
+      if (stepTimerRef.current) clearInterval(stepTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -163,7 +165,7 @@ export default function DetectingScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
       <Animated.View style={[styles.orb1, { transform: [{ scale: orb1Anim }] }]} />

@@ -124,20 +124,20 @@ export default function GeneratingScreen() {
   const stepTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const notifIdRef = useRef<string | null>(null);
   const destLoadedRef = useRef(false);
+  const loopRefs = useRef<Animated.CompositeAnimation[]>([]);
 
   useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(orb1Anim, { toValue: 1.2, duration: 4000, useNativeDriver: true }),
-        Animated.timing(orb1Anim, { toValue: 1, duration: 4000, useNativeDriver: true }),
-      ])
-    ).start();
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(orb2Anim, { toValue: 1.2, duration: 5000, useNativeDriver: true }),
-        Animated.timing(orb2Anim, { toValue: 1, duration: 5000, useNativeDriver: true }),
-      ])
-    ).start();
+    const orb1Loop = Animated.loop(Animated.sequence([
+      Animated.timing(orb1Anim, { toValue: 1.2, duration: 4000, useNativeDriver: true }),
+      Animated.timing(orb1Anim, { toValue: 1, duration: 4000, useNativeDriver: true }),
+    ]));
+    const orb2Loop = Animated.loop(Animated.sequence([
+      Animated.timing(orb2Anim, { toValue: 1.2, duration: 5000, useNativeDriver: true }),
+      Animated.timing(orb2Anim, { toValue: 1, duration: 5000, useNativeDriver: true }),
+    ]));
+    loopRefs.current = [orb1Loop, orb2Loop];
+    orb1Loop.start();
+    orb2Loop.start();
 
     Animated.timing(nameAnim, { toValue: 1, duration: 600, useNativeDriver: true }).start();
     Animated.timing(stepAnims[0], { toValue: 1, duration: 400, useNativeDriver: true }).start();
@@ -150,7 +150,10 @@ export default function GeneratingScreen() {
       });
     }, 8000);
 
-    return () => { if (stepTimerRef.current) clearInterval(stepTimerRef.current); };
+    return () => {
+      loopRefs.current.forEach(l => l.stop());
+      if (stepTimerRef.current) clearInterval(stepTimerRef.current);
+    };
   }, []);
 
   const stopPolling = useCallback(() => {
@@ -313,7 +316,7 @@ export default function GeneratingScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {destinationImage ? (

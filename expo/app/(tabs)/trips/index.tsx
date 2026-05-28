@@ -58,6 +58,13 @@ const CAT_TINT: Record<Category, string> = {
   doable: 'rgba(0,212,160,0.12)',
 };
 
+const CAT_TINT_COMPACT: Record<Category, string> = {
+  dreams: 'transparent',
+  ideas: 'rgba(255,149,0,0.10)',
+  almost: 'rgba(167,139,250,0.10)',
+  doable: 'rgba(0,212,160,0.10)',
+};
+
 const ORB1_GRADIENT: Record<Category, [string, string]> = {
   dreams: ['rgba(108,99,255,0.22)', 'rgba(108,99,255,0)'],
   ideas:  ['rgba(255,149,0,0.18)',  'rgba(255,149,0,0)'],
@@ -92,6 +99,14 @@ const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'almost', label: 'Almost' },
   { id: 'doable', label: 'Doable' },
 ];
+
+// Maps DB category values to the local Category union (DB stores singular, UI uses plural).
+const DB_CAT_MAP: Record<string, Category> = {
+  idea:   'ideas',
+  almost: 'almost',
+  doable: 'doable',
+  dream:  'dreams',
+};
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function getFallbackGradient(country: string): [string, string] {
@@ -185,10 +200,12 @@ function HeroCard({ entry, cat, onPress }: { entry: ExtendedEntry; cat: Category
 
   useEffect(() => {
     if (!isDoable) return;
-    Animated.loop(Animated.sequence([
+    const loop = Animated.loop(Animated.sequence([
       Animated.timing(glowAnim, { toValue: 1,   duration: 1500, useNativeDriver: true }),
       Animated.timing(glowAnim, { toValue: 0.5, duration: 1500, useNativeDriver: true }),
-    ])).start();
+    ]));
+    loop.start();
+    return () => loop.stop();
   }, [isDoable]);
 
   const pressIn  = () => Animated.spring(pressScale, { toValue: 0.98, tension: 80, friction: 8, useNativeDriver: true }).start();
@@ -255,11 +272,11 @@ function HeroCard({ entry, cat, onPress }: { entry: ExtendedEntry; cat: Category
 function CompactCard({ entry, cat, onPress }: { entry: ExtendedEntry; cat: Category; onPress: () => void }) {
   const pressScale = useRef(new Animated.Value(1)).current;
   const fallback   = getFallbackGradient(entry.destination_country ?? '');
-  const tintColor  = CAT_TINT[cat];
   const accentBar  = CAT_COLOR[cat];
   const cta        = COMPACT_CTA[cat];
   const scoreColor = cat !== 'dreams' ? CAT_COLOR[cat] : null;
 
+  const compactTint = CAT_TINT_COMPACT[cat];
   const pressIn  = () => Animated.spring(pressScale, { toValue: 0.98, tension: 80, friction: 8, useNativeDriver: true }).start();
   const pressOut = () => Animated.spring(pressScale, { toValue: 1,    tension: 80, friction: 8, useNativeDriver: true }).start();
 
@@ -278,8 +295,8 @@ function CompactCard({ entry, cat, onPress }: { entry: ExtendedEntry; cat: Categ
           style={StyleSheet.absoluteFill}
         />
 
-        {tintColor !== 'transparent' && (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: tintColor.replace('0.12', '0.10') }]} />
+        {compactTint !== 'transparent' && (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: compactTint }]} />
         )}
 
         <View style={[styles.accentBar, { backgroundColor: accentBar }]} />
@@ -352,14 +369,17 @@ export default function TripsScreen() {
   const orb2Scale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    Animated.loop(Animated.sequence([
+    const orb1Loop = Animated.loop(Animated.sequence([
       Animated.timing(orb1Scale, { toValue: 1.2, duration: 2000, useNativeDriver: true }),
       Animated.timing(orb1Scale, { toValue: 1,   duration: 2000, useNativeDriver: true }),
-    ])).start();
-    Animated.loop(Animated.sequence([
+    ]));
+    const orb2Loop = Animated.loop(Animated.sequence([
       Animated.timing(orb2Scale, { toValue: 1.3, duration: 2500, useNativeDriver: true }),
       Animated.timing(orb2Scale, { toValue: 1,   duration: 2500, useNativeDriver: true }),
-    ])).start();
+    ]));
+    orb1Loop.start();
+    orb2Loop.start();
+    return () => { orb1Loop.stop(); orb2Loop.stop(); };
   }, []);
 
   // ── Entrance animations (run once on mount) ───────────────────────────────
@@ -392,14 +412,22 @@ export default function TripsScreen() {
   // ── Counts ─────────────────────────────────────────────────────────────────
   const counts: Record<Category, number> = {
     dreams: dreams.length,
-    ideas:  checkedTrips.filter(t => t.category === 'idea').length,
-    almost: checkedTrips.filter(t => t.category === 'almost').length,
-    doable: checkedTrips.filter(t => t.category === 'doable').length,
+    ideas:  checkedTrips.filter(t => DB_CAT_MAP[t.category as string] === 'ideas').length,
+    almost: checkedTrips.filter(t => DB_CAT_MAP[t.category as string] === 'almost').length,
+    doable: checkedTrips.filter(t => DB_CAT_MAP[t.category as string] === 'doable').length,
   };
 
   // ── Data fetch ─────────────────────────────────────────────────────────────
+  const fetchAbortRef = useRef<{ aborted: boolean }>({ aborted: false });
+
   const fetchAll = useCallback(async () => {
     if (!user?.id) return;
+
+    // Cancel any in-flight fetch from a previous call
+    fetchAbortRef.current.aborted = true;
+    const guard = { aborted: false };
+    fetchAbortRef.current = guard;
+
     setFetchError(null);
 
     // Dreams — from clusters
@@ -407,7 +435,10 @@ export default function TripsScreen() {
       .from('clusters')
       .select('id, destination_name, destination_country, destination_emoji, cluster_key')
       .eq('user_id', user.id)
-      .order('updated_at', { ascending: false });
+      .order('updated_at', { ascending: false })
+      .limit(100);
+
+    if (guard.aborted) return;
 
     if (clusterErr) {
       console.warn('[Trips] clusters:', clusterErr.message);
@@ -418,20 +449,28 @@ export default function TripsScreen() {
       const clusterKeys = (clusterData ?? []).map(c => (c as any).cluster_key).filter(Boolean);
       let photoMap: Record<string, string> = {};
       if (clusterKeys.length > 0) {
-        const { data: siData } = await supabase
+        const { data: siData, error: siErr } = await supabase
           .from('saved_items')
           .select('cluster_key, media_inputs(storage_path)')
           .in('cluster_key', clusterKeys)
           .eq('user_id', user.id)
-          .not('media_input_id', 'is', null);
-        (siData ?? []).forEach((si: any) => {
-          if (si.cluster_key && !photoMap[si.cluster_key]) {
-            const sp = si.media_inputs?.storage_path;
-            if (sp) {
-              photoMap[si.cluster_key] = supabase.storage.from('media').getPublicUrl(sp).data.publicUrl;
+          .not('media_input_id', 'is', null)
+          .limit(clusterKeys.length * 3);
+
+        if (guard.aborted) return;
+
+        if (siErr) {
+          console.warn('[Trips] saved_items photo fetch:', siErr.message);
+        } else {
+          (siData ?? []).forEach((si: any) => {
+            if (si.cluster_key && !photoMap[si.cluster_key]) {
+              const sp = si.media_inputs?.storage_path;
+              if (sp) {
+                photoMap[si.cluster_key] = supabase.storage.from('media').getPublicUrl(sp).data.publicUrl;
+              }
             }
-          }
-        });
+          });
+        }
       }
       setDreams((clusterData ?? []).map((c: any) => ({
         id: c.id,
@@ -448,11 +487,15 @@ export default function TripsScreen() {
       .from('reality_checks')
       .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id, logistics_summary, best_trip_format, media_input_id, media_inputs(storage_path)')
       .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (guard.aborted) return;
 
     if (rcErr) {
       console.warn('[Trips] reality_checks:', rcErr.message);
-      setFetchError('Could not load your trips. Pull to refresh.');
+      // Set a checked-trips-specific error but keep any dreams that loaded
+      setFetchError('Could not load checked trips. Pull to refresh.');
       setCheckedTrips([]);
       return;
     }
@@ -462,13 +505,17 @@ export default function TripsScreen() {
       const photoUrl = storagePath
         ? supabase.storage.from('media').getPublicUrl(storagePath).data.publicUrl
         : null;
+      const mappedCat = DB_CAT_MAP[rc.category] ?? rc.category;
+      if (!DB_CAT_MAP[rc.category]) {
+        console.warn('[Trips] Unexpected reality_check category:', rc.category);
+      }
       return {
         id: rc.id,
         reality_check_id: rc.id,
         destination_name: rc.destination_name,
         destination_country: rc.destination_country,
         destination_emoji: null,
-        category: rc.category as TripCategory,
+        category: mappedCat as TripCategory,
         reality_score: rc.reality_score,
         estimated_min_price: rc.estimated_min_price ?? undefined,
         estimated_max_price: rc.estimated_max_price ?? undefined,
@@ -483,12 +530,12 @@ export default function TripsScreen() {
   }, [user?.id]);
 
   // ── Focus effect: refresh data only ───────────────────────────────────────
+  const hasData = dreams.length > 0 || checkedTrips.length > 0;
   useFocusEffect(useCallback(() => {
     if (authLoading || !user?.id) { setDreams([]); setCheckedTrips([]); return; }
-    const isFirstLoad = dreams.length === 0 && checkedTrips.length === 0;
-    if (isFirstLoad) setLoading(true);
+    if (!hasData) setLoading(true);
     void fetchAll().finally(() => setLoading(false));
-  }, [fetchAll, authLoading, user?.id, dreams.length, checkedTrips.length]));
+  }, [fetchAll, authLoading, user?.id, hasData]));
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -540,12 +587,7 @@ export default function TripsScreen() {
   const displayedItems: ExtendedEntry[] =
     activeCategory === 'dreams'
       ? dreams
-      : checkedTrips.filter(t => {
-          if (activeCategory === 'ideas')  return t.category === 'idea';
-          if (activeCategory === 'almost') return t.category === 'almost';
-          if (activeCategory === 'doable') return t.category === 'doable';
-          return false;
-        });
+      : checkedTrips.filter(t => DB_CAT_MAP[t.category as string] === activeCategory);
 
   // ── Card list renderer ─────────────────────────────────────────────────────
   const renderCards = () => {
@@ -680,7 +722,7 @@ export default function TripsScreen() {
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg },
+  root: { flex: 1 },
   safe: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 

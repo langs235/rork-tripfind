@@ -182,27 +182,42 @@ async function fetchFromBookingApi(
   affiliateId: string | null,
   apiKey: string,
 ): Promise<HotelOption[]> {
-  // Booking.com Demand API v3 — POST /accommodations/search
-  // Step 1: resolve city ID via /locations endpoint
+  // Booking.com Distribution API v3 — search by free-text destination name.
+  // Docs: https://developers.booking.com/demand-api/reference/accommodations/search
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10_000); // 10-second hard cap
-  let locRes: Response;
+  const timeout = setTimeout(() => controller.abort(), 10_000);
+
+  const qs = new URLSearchParams({
+    text: `${params.destinationName}, ${params.destinationCountry}`,
+    rows: '20',
+    adults: String(params.adults),
+    ...(params.checkinDate ? { checkin: params.checkinDate.slice(0, 10) } : {}),
+    ...(params.checkoutDate ? { checkout: params.checkoutDate.slice(0, 10) } : {}),
+    currency: 'EUR',
+    language: 'en-gb',
+    extras: 'hotel_info,room_info',
+  });
+
+  let res: Response;
   try {
-    locRes = await fetch(
-      `https://distribution-xml.booking.com/3.1/json/accommodations/search?city_ids=...`,
+    res = await fetch(
+      `https://distribution-xml.booking.com/3.1/json/accommodations/search?${qs}`,
       {
         signal: controller.signal,
         headers: {
-          'Authorization': `Basic ${btoa(`${affiliateId}:${apiKey}`)}`,
+          'Authorization': `Basic ${btoa(`${affiliateId ?? ''}:${apiKey}`)}`,
           'Content-Type': 'application/json',
         },
       },
     );
-  } finally {
     clearTimeout(timeout);
+  } catch (err) {
+    clearTimeout(timeout);
+    throw err;
   }
-  if (!locRes!.ok) throw new Error(`Booking locations API error: ${locRes!.status}`);
-  const data = await locRes.json();
+
+  if (!res.ok) throw new Error(`Booking API ${res.status}: ${await res.text().catch(() => '')}`);
+  const data = await res.json();
   return normalizeBookingResponse(data, params, affiliateId);
 }
 
@@ -267,6 +282,9 @@ export async function searchHotels(ctx: TripContext): Promise<HotelOption[]> {
     console.warn('[booking] could not read affiliate ID, proceeding without:', err);
   }
 
+  // Budget is bucketed so requests within €500 of each other share a cache entry,
+  // while still keeping luxury / budget searches separate.
+  const budgetTier = Math.floor((ctx.budgetEur ?? 0) / 500) * 500;
   const key = cacheKey({
     provider: 'booking',
     dest: ctx.destinationName,
@@ -274,6 +292,7 @@ export async function searchHotels(ctx: TripContext): Promise<HotelOption[]> {
     nights: ctx.nights,
     checkin: ctx.startDate ?? '',
     adults: String(ctx.travelerCount),
+    budgetTier: String(budgetTier),
   });
 
   try {

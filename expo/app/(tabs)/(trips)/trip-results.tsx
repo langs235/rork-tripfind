@@ -17,7 +17,6 @@ import { getDestinationImage } from '@/lib/destinationImage';
 import type { TripBundle } from '@/types/supabase';
 import { useTheme } from '@/contexts/ThemeContext';
 
-const BG = '#07070D';
 const ACCENT = '#6C63FF';
 const CARD_BG = 'rgba(255,255,255,0.04)';
 const CARD_BORDER = 'rgba(255,255,255,0.07)';
@@ -170,7 +169,7 @@ export default function TripResultsScreen() {
   const destImage = destName ? getDestinationImage(destName, destCountry) : null;
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: theme.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
 
       {destImage ? (
@@ -325,7 +324,7 @@ export default function TripResultsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG },
+  root: { flex: 1 },
 
   heroWrap: { position: 'absolute', top: 0, left: 0, right: 0, height: 260 },
   heroImage: { width: '100%', height: '100%', opacity: 0.4 },
