@@ -18,6 +18,7 @@ import * as Linking from "expo-linking";
 import { Compass } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { isShareableUrl, processSharedUrl } from "@/lib/shareHandler";
+import { configurePurchases, logInPurchases } from "@/lib/revenuecat";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -219,9 +220,17 @@ function ShareHandler() {
 }
 
 function RootLayoutNav() {
-  const { isLoggedIn, isLoading, hasCompletedOnboarding } = useAuth();
+  const { isLoggedIn, isLoading, hasCompletedOnboarding, user } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+
+  // RevenueCat: configure once at startup, identify user when session is available
+  useEffect(() => {
+    const ok = configurePurchases();
+    if (ok && user?.id) {
+      void logInPurchases(user.id);
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     if (isLoading) return;

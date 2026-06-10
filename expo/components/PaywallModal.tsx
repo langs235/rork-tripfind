@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState, useCallback } from 'react';
 import {
   Modal,
   View,
@@ -8,10 +8,18 @@ import {
   ScrollView,
   Animated,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  purchasesSupported,
+  getOfferingPackages,
+  purchasePackage,
+  restorePurchases,
+  type PurchasesPackage,
+} from '@/lib/revenuecat';
 
 export type PaywallLimitType = 'detection' | 'trip' | 'cluster_trip' | 'reality_check';
 
@@ -50,7 +58,6 @@ const LIMIT_MESSAGES: Record<PaywallLimitType, { title: string; subtitle: string
   },
 };
 
-// TODO: wire handleUpgrade to RevenueCat purchase flow once SDK is integrated
 const BASIC_FEATURES = [
   '20 Reality Checks per month',
   '15 trip generations per month',
@@ -135,9 +142,100 @@ export default function PaywallModal({ visible, onClose, limitType, used, limit 
     outputRange: [ACCENT, SUCCESS, ACCENT],
   });
 
-  const handleUpgrade = (_tier: 'basic' | 'premium') => {
-    onClose();
+  // ── RevenueCat purchase flow ──
+  const [offerings, setOfferings] = useState<PurchasesPackage[]>([]);
+  const [offeringsLoading, setOfferingsLoading] = useState(false);
+  const [purchasing, setPurchasing] = useState(false);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!visible) {
+      setPurchaseError(null);
+      return;
+    }
+    if (!purchasesSupported) return;
+    setOfferingsLoading(true);
+    getOfferingPackages()
+      .then(setOfferings)
+      .catch((e) => console.warn('[PaywallModal] Failed to load offerings:', e))
+      .finally(() => setOfferingsLoading(false));
+  }, [visible]);
+
+  // Match a tier to a RevenueCat package: product identifier first
+  // (e.g. com.tripfind.basic_monthly), price heuristic as fallback.
+  const findPackage = useCallback((tier: 'basic' | 'premium'): PurchasesPackage | undefined => {
+    return (
+      offerings.find((p) => p.product.identifier.toLowerCase().includes(tier)) ??
+      offerings.find((p) =>
+        tier === 'basic' ? p.product.price < 7 : p.product.price >= 7,
+      ) ??
+      offerings[0]
+    );
+  }, [offerings]);
+
+  const handleUpgrade = async (tier: 'basic' | 'premium') => {
+    if (purchasing) return;
+    if (!purchasesSupported) {
+      setPurchaseError('Purchases are only available in the iOS and Android apps.');
+      return;
+    }
+    setPurchasing(true);
+    setPurchaseError(null);
+    try {
+      const pkg = findPackage(tier);
+      if (!pkg) {
+        setPurchaseError('No packages available. Please try again later.');
+        return;
+      }
+
+      const { customerInfo } = await purchasePackage(pkg);
+
+      const isActive =
+        customerInfo.entitlements.active['premium'] !== undefined ||
+        customerInfo.entitlements.active['basic'] !== undefined;
+
+      if (isActive) {
+        onClose();
+      } else {
+        setPurchaseError('Purchase completed but entitlement not found. Contact support.');
+      }
+    } catch (e) {
+      const err = e as { userCancelled?: boolean; message?: string };
+      if (!err.userCancelled) {
+        setPurchaseError(err.message ?? 'Purchase failed. Please try again.');
+      }
+    } finally {
+      setPurchasing(false);
+    }
   };
+
+  const handleRestore = async () => {
+    if (purchasing) return;
+    if (!purchasesSupported) {
+      setPurchaseError('Purchases are only available in the iOS and Android apps.');
+      return;
+    }
+    setPurchasing(true);
+    setPurchaseError(null);
+    try {
+      const customerInfo = await restorePurchases();
+      const isActive = Object.keys(customerInfo.entitlements.active).length > 0;
+      if (isActive) {
+        onClose();
+      } else {
+        setPurchaseError('No active subscription found to restore.');
+      }
+    } catch (e) {
+      const err = e as { message?: string };
+      setPurchaseError(err.message ?? 'Restore failed.');
+    } finally {
+      setPurchasing(false);
+    }
+  };
+
+  // Live store prices when offerings are loaded; fall back to defaults.
+  const basicPrice = findPackage('basic')?.product.priceString ?? '€4.99';
+  const premiumPrice = findPackage('premium')?.product.priceString ?? '€8.99';
 
   return (
     <Modal
@@ -230,7 +328,7 @@ export default function PaywallModal({ visible, onClose, limitType, used, limit 
                 <View>
                   <Text style={styles.cardName}>Basic</Text>
                   <Text style={styles.cardPrice}>
-                    <Text style={styles.cardPriceNum}>€4.99</Text>
+                    <Text style={styles.cardPriceNum}>{offeringsLoading ? '· · ·' : basicPrice}</Text>
                     <Text style={styles.cardPriceMuted}> / month</Text>
                   </Text>
                 </View>
@@ -290,7 +388,7 @@ export default function PaywallModal({ visible, onClose, limitType, used, limit 
                 <View>
                   <Text style={styles.cardName}>Premium</Text>
                   <Text style={styles.cardPrice}>
-                    <Text style={styles.cardPriceNum}>€8.99</Text>
+                    <Text style={styles.cardPriceNum}>{offeringsLoading ? '· · ·' : premiumPrice}</Text>
                     <Text style={styles.cardPriceMuted}> / month</Text>
                   </Text>
                 </View>
@@ -318,26 +416,46 @@ export default function PaywallModal({ visible, onClose, limitType, used, limit 
                 }}
               >
                 <TouchableOpacity
-                  onPress={() => handleUpgrade('premium')}
+                  onPress={() => void handleUpgrade('premium')}
                   activeOpacity={0.85}
+                  disabled={purchasing}
                 >
                   <LinearGradient
                     colors={[ACCENT, '#4F46E5']}
                     start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                     style={styles.premBtn}
                   >
-                    <Ionicons name="trophy-outline" size={17} color="#fff" />
-                    <Text style={styles.premBtnText}>Get Premium — €8.99/mo</Text>
+                    {purchasing ? (
+                      <ActivityIndicator size="small" color="#fff" />
+                    ) : (
+                      <>
+                        <Ionicons name="trophy-outline" size={17} color="#fff" />
+                        <Text style={styles.premBtnText}>Get Premium — {premiumPrice}/mo</Text>
+                      </>
+                    )}
                   </LinearGradient>
                 </TouchableOpacity>
               </Animated.View>
 
               <TouchableOpacity
                 style={styles.basicBtn}
-                onPress={() => handleUpgrade('basic')}
+                onPress={() => void handleUpgrade('basic')}
                 activeOpacity={0.8}
+                disabled={purchasing}
               >
-                <Text style={styles.basicBtnText}>Get Basic — €4.99/mo</Text>
+                {purchasing ? (
+                  <ActivityIndicator size="small" color="rgba(255,255,255,0.6)" />
+                ) : (
+                  <Text style={styles.basicBtnText}>Get Basic — {basicPrice}/mo</Text>
+                )}
+              </TouchableOpacity>
+
+              {purchaseError && (
+                <Text style={styles.purchaseError}>{purchaseError}</Text>
+              )}
+
+              <TouchableOpacity onPress={() => void handleRestore()} disabled={purchasing}>
+                <Text style={styles.restoreText}>Restore purchases</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.dismissBtn} onPress={onClose}>
@@ -478,4 +596,12 @@ const styles = StyleSheet.create({
   basicBtnText: { fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.6)' },
   dismissBtn: { alignItems: 'center', paddingVertical: 4 },
   dismissText: { fontSize: 12, color: 'rgba(255,255,255,0.25)' },
+  purchaseError: {
+    fontSize: 12, color: 'rgba(255,59,48,0.8)',
+    textAlign: 'center', marginTop: 4,
+  },
+  restoreText: {
+    fontSize: 12, color: 'rgba(167,139,250,0.6)',
+    textAlign: 'center', marginTop: 12,
+  },
 });
