@@ -3,6 +3,7 @@
 // and triggers synthetic trip generation when a cluster becomes trip-ready.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { generateTrip } from '../_shared/generateTrip.ts';
 
 const ALMOST_READY = 3;
 const TRIP_READY = 5;
@@ -160,16 +161,19 @@ async function triggerGeneration(
       .update({ generated_trip_request_id: newTrip.id, updated_at: new Date().toISOString() })
       .eq('id', cluster.id);
 
-    // Call process-trip Edge Function directly (fire-and-forget style via fetch).
-    const processUrl = `${Deno.env.get('SUPABASE_URL')}/functions/v1/process-trip`;
-    void fetch(processUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`,
-      },
-      body: JSON.stringify({ tripRequestId: newTrip.id }),
+    const result = await generateTrip({
+      tripRequestId: newTrip.id,
+      userId: cluster.user_id as string,
+      supabaseServiceClient: sb,
     });
+
+    if (!result.success) {
+      throw new Error(result.error ?? 'trip generation failed');
+    }
+
+    await sb.from('clusters')
+      .update({ status: 'generated', updated_at: new Date().toISOString() })
+      .eq('id', cluster.id);
   } catch (err) {
     console.error('[process-cluster] generation failed:', err);
     await sb.from('clusters')

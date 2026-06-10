@@ -4,8 +4,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from '../_shared/cors.ts';
-import { checkAndIncrementUsage } from '../_shared/usageGuard.ts';
-import { runOrchestrator } from './orchestrator.ts';
+import { generateTrip } from '../_shared/generateTrip.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -32,10 +31,10 @@ Deno.serve(async (req) => {
       return new Response('missing tripRequestId', { status: 400, headers: corsHeaders });
     }
 
-    // Fetch trip to get user_id and source type for limit routing
+    // Fetch trip to enforce BOLA guard
     const { data: tripRequest } = await supabase
       .from('trip_requests')
-      .select('user_id, created_from')
+      .select('user_id')
       .eq('id', tripRequestId)
       .single();
 
@@ -44,31 +43,25 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: corsHeaders });
     }
 
-    if (tripRequest) {
-      const isCluster = tripRequest.created_from === 'cluster';
+    const userId = tripRequest?.user_id ?? callerUser.id;
 
-      const usageCheck = await checkAndIncrementUsage(
-        supabase,
-        tripRequest.user_id,
-        isCluster ? 'cluster_trips_generated' : 'trips_generated',
-        isCluster ? 'cluster_trips_per_month' : 'trips_per_month',
+    const result = await generateTrip({ tripRequestId, userId, supabaseServiceClient: supabase });
+
+    if (result.blocked) {
+      return new Response(
+        JSON.stringify({ blocked: true, reason: result.error, tier: result.tier }),
+        { headers: corsHeaders },
       );
-
-      if (!usageCheck.allowed) {
-        await supabase
-          .from('trip_requests')
-          .update({ status: 'failed', failure_reason: 'monthly_limit_reached' })
-          .eq('id', tripRequestId);
-
-        return new Response(
-          JSON.stringify({ blocked: true, reason: usageCheck.reason, tier: usageCheck.tier }),
-          { headers: corsHeaders },
-        );
-      }
     }
 
-    const result = await runOrchestrator(tripRequestId);
-    return new Response(JSON.stringify({ ok: true, ...result }), { headers: corsHeaders });
+    if (!result.success) {
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
+        status: 500,
+        headers: corsHeaders,
+      });
+    }
+
+    return new Response(JSON.stringify({ ok: true }), { headers: corsHeaders });
   } catch (err) {
     console.error('[process-trip]', err);
     if (tripRequestId) {
