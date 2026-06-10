@@ -29,6 +29,9 @@ interface ExtendedEntry extends TripEntry {
   logistics_summary?: string | null;
   best_trip_format?: string | null;
   photo_url?: string | null;
+  // Set on Dream entries when a reality check exists for the same destination
+  // country (matched via cluster_key derivation, see savedItemsDb.ts).
+  checked_category?: Category | null;
 }
 
 // ── Design tokens ─────────────────────────────────────────────────────────────
@@ -108,6 +111,12 @@ const DB_CAT_MAP: Record<string, Category> = {
   dream:  'dreams',
 };
 
+// Must stay in sync with savedItemsDb.ts saveBundleToSupabase — cluster_key is
+// derived from country, so a reality check links to a Dream via this same key.
+function countryToClusterKey(country: string | null | undefined): string {
+  return (country ?? '').toLowerCase().replace(/\s+/g, '_');
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function getFallbackGradient(country: string): [string, string] {
   const c = (country ?? '').toLowerCase();
@@ -155,6 +164,21 @@ function StatRow({
   const dot = <Text style={[ts, { opacity: 0.3 }]}> · </Text>;
 
   if (cat === 'dreams') {
+    if (entry.checked_category) {
+      const cc = entry.checked_category;
+      const color = CAT_COLOR[cc];
+      const label = STATUS_CFG[cc].text;
+      return (
+        <View style={styles.statRow}>
+          <View style={styles.statItem}>
+            <Ionicons name="checkmark-circle-outline" size={sz} color={color} />
+            <Text style={[ts, { color }]}>
+              Checked · {label}{entry.reality_score != null ? ` ${entry.reality_score}/100` : ''}
+            </Text>
+          </View>
+        </View>
+      );
+    }
     return <Text style={[ts, { color: 'rgba(255,255,255,0.35)' }]}>Not checked yet</Text>;
   }
 
@@ -195,7 +219,8 @@ function HeroCard({ entry, cat, onPress }: { entry: ExtendedEntry; cat: Category
   const glowAnim  = useRef(new Animated.Value(0.5)).current;
   const isDoable  = cat === 'doable';
   const fallback  = getFallbackGradient(entry.destination_country ?? '');
-  const cta       = HERO_CTA[cat];
+  const isCheckedDream = cat === 'dreams' && !!entry.checked_category;
+  const cta       = isCheckedDream ? { ...HERO_CTA[cat], label: 'View' } : HERO_CTA[cat];
   const tint      = CAT_TINT[cat];
 
   useEffect(() => {
@@ -214,11 +239,11 @@ function HeroCard({ entry, cat, onPress }: { entry: ExtendedEntry; cat: Category
   return (
     <TouchableOpacity activeOpacity={1} onPressIn={pressIn} onPressOut={pressOut} onPress={onPress}>
       <Animated.View style={[styles.heroCard, { transform: [{ scale: pressScale }] }]}>
+        {/* Gradient always rendered so a failed image load degrades gracefully */}
+        <LinearGradient colors={fallback} start={{ x: 0.3, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         {entry.photo_url ? (
           <Image source={{ uri: entry.photo_url }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        ) : (
-          <LinearGradient colors={fallback} start={{ x: 0.3, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        )}
+        ) : null}
 
         <LinearGradient
           colors={['rgba(0,0,0,0.92)', 'rgba(0,0,0,0.3)', 'transparent']}
@@ -273,7 +298,8 @@ function CompactCard({ entry, cat, onPress }: { entry: ExtendedEntry; cat: Categ
   const pressScale = useRef(new Animated.Value(1)).current;
   const fallback   = getFallbackGradient(entry.destination_country ?? '');
   const accentBar  = CAT_COLOR[cat];
-  const cta        = COMPACT_CTA[cat];
+  const isCheckedDream = cat === 'dreams' && !!entry.checked_category;
+  const cta        = isCheckedDream ? { ...COMPACT_CTA[cat], label: 'View' } : COMPACT_CTA[cat];
   const scoreColor = cat !== 'dreams' ? CAT_COLOR[cat] : null;
 
   const compactTint = CAT_TINT_COMPACT[cat];
@@ -283,11 +309,11 @@ function CompactCard({ entry, cat, onPress }: { entry: ExtendedEntry; cat: Categ
   return (
     <TouchableOpacity activeOpacity={1} onPressIn={pressIn} onPressOut={pressOut} onPress={onPress}>
       <Animated.View style={[styles.compactCard, { transform: [{ scale: pressScale }] }]}>
+        {/* Gradient always rendered so a failed image load degrades gracefully */}
+        <LinearGradient colors={fallback} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
         {entry.photo_url ? (
           <Image source={{ uri: entry.photo_url }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        ) : (
-          <LinearGradient colors={fallback} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        )}
+        ) : null}
 
         <LinearGradient
           colors={['rgba(0,0,0,0.88)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.15)']}
@@ -430,103 +456,123 @@ export default function TripsScreen() {
 
     setFetchError(null);
 
-    // Dreams — from clusters
-    const { data: clusterData, error: clusterErr } = await supabase
-      .from('clusters')
-      .select('id, destination_name, destination_country, destination_emoji, cluster_key')
-      .eq('user_id', user.id)
-      .order('updated_at', { ascending: false })
-      .limit(100);
+    // Clusters (Dreams) and reality_checks load in parallel — reality_checks
+    // are needed to annotate Dreams with their checked status.
+    const [clusterRes, rcRes] = await Promise.all([
+      supabase
+        .from('clusters')
+        .select('id, destination_name, destination_country, destination_emoji, cluster_key')
+        .eq('user_id', user.id)
+        .order('updated_at', { ascending: false })
+        .limit(100),
+      supabase
+        .from('reality_checks')
+        .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id, logistics_summary, best_trip_format, media_input_id, media_inputs(storage_path)')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(50),
+    ]);
 
     if (guard.aborted) return;
 
-    if (clusterErr) {
-      console.warn('[Trips] clusters:', clusterErr.message);
+    // ── Checked trips ──
+    let checkedEntries: ExtendedEntry[] = [];
+    // Most recent reality check per destination country — links checks to Dreams.
+    const checkByCountryKey: Record<string, ExtendedEntry> = {};
+
+    if (rcRes.error) {
+      console.warn('[Trips] reality_checks:', rcRes.error.message);
+      setFetchError('Could not load checked trips. Pull to refresh.');
+      setCheckedTrips([]);
+    } else {
+      checkedEntries = (rcRes.data ?? []).map((rc: any) => {
+        const storagePath = rc.media_inputs?.storage_path ?? null;
+        const photoUrl = storagePath
+          ? supabase.storage.from('media').getPublicUrl(storagePath).data.publicUrl
+          : null;
+        if (!DB_CAT_MAP[rc.category]) {
+          console.warn('[Trips] Unexpected reality_check category:', rc.category);
+        }
+        return {
+          id: rc.id,
+          reality_check_id: rc.id,
+          destination_name: rc.destination_name,
+          destination_country: rc.destination_country,
+          destination_emoji: null,
+          // Raw singular DB value ('idea' | 'almost' | 'doable') — DB_CAT_MAP
+          // translates to the plural tab Category at filter time.
+          category: rc.category as TripCategory,
+          reality_score: rc.reality_score,
+          estimated_min_price: rc.estimated_min_price ?? undefined,
+          estimated_max_price: rc.estimated_max_price ?? undefined,
+          trip_request_id: rc.trip_request_id ?? undefined,
+          logistics_summary: rc.logistics_summary ?? null,
+          best_trip_format: rc.best_trip_format ?? null,
+          photo_url: photoUrl,
+        };
+      });
+      // rcData is ordered created_at DESC, so the first entry per key wins (latest check)
+      checkedEntries.forEach(e => {
+        const key = countryToClusterKey(e.destination_country);
+        if (key && !checkByCountryKey[key]) checkByCountryKey[key] = e;
+      });
+      setCheckedTrips(checkedEntries);
+    }
+
+    // ── Dreams ──
+    if (clusterRes.error) {
+      console.warn('[Trips] clusters:', clusterRes.error.message);
       setFetchError('Could not load your trips. Pull to refresh.');
       setDreams([]);
-    } else {
-      // Build a photo map via saved_items → media_inputs FK join
-      const clusterKeys = (clusterData ?? []).map(c => (c as any).cluster_key).filter(Boolean);
-      let photoMap: Record<string, string> = {};
-      if (clusterKeys.length > 0) {
-        const { data: siData, error: siErr } = await supabase
-          .from('saved_items')
-          .select('cluster_key, media_inputs(storage_path)')
-          .in('cluster_key', clusterKeys)
-          .eq('user_id', user.id)
-          .not('media_input_id', 'is', null)
-          .limit(clusterKeys.length * 3);
+      return;
+    }
 
-        if (guard.aborted) return;
+    const clusterData = clusterRes.data ?? [];
 
-        if (siErr) {
-          console.warn('[Trips] saved_items photo fetch:', siErr.message);
-        } else {
-          (siData ?? []).forEach((si: any) => {
-            if (si.cluster_key && !photoMap[si.cluster_key]) {
-              const sp = si.media_inputs?.storage_path;
-              if (sp) {
-                photoMap[si.cluster_key] = supabase.storage.from('media').getPublicUrl(sp).data.publicUrl;
-              }
+    // Build a photo map via saved_items → media_inputs FK join
+    const clusterKeys = clusterData.map(c => (c as any).cluster_key).filter(Boolean);
+    let photoMap: Record<string, string> = {};
+    if (clusterKeys.length > 0) {
+      const { data: siData, error: siErr } = await supabase
+        .from('saved_items')
+        .select('cluster_key, media_inputs(storage_path)')
+        .in('cluster_key', clusterKeys)
+        .eq('user_id', user.id)
+        .not('media_input_id', 'is', null)
+        .limit(clusterKeys.length * 3);
+
+      if (guard.aborted) return;
+
+      if (siErr) {
+        console.warn('[Trips] saved_items photo fetch:', siErr.message);
+      } else {
+        (siData ?? []).forEach((si: any) => {
+          if (si.cluster_key && !photoMap[si.cluster_key]) {
+            const sp = si.media_inputs?.storage_path;
+            if (sp) {
+              photoMap[si.cluster_key] = supabase.storage.from('media').getPublicUrl(sp).data.publicUrl;
             }
-          });
-        }
+          }
+        });
       }
-      setDreams((clusterData ?? []).map((c: any) => ({
+    }
+
+    setDreams(clusterData.map((c: any) => {
+      const check = checkByCountryKey[c.cluster_key] ?? null;
+      return {
         id: c.id,
         destination_name: c.destination_name,
         destination_country: c.destination_country,
         destination_emoji: c.destination_emoji,
         category: 'dream' as TripCategory,
-        photo_url: photoMap[c.cluster_key] ?? null,
-      })));
-    }
-
-    // Checked trips — reality_checks
-    const { data: rcData, error: rcErr } = await supabase
-      .from('reality_checks')
-      .select('id, destination_name, destination_country, reality_score, category, estimated_min_price, estimated_max_price, trip_request_id, logistics_summary, best_trip_format, media_input_id, media_inputs(storage_path)')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(50);
-
-    if (guard.aborted) return;
-
-    if (rcErr) {
-      console.warn('[Trips] reality_checks:', rcErr.message);
-      // Set a checked-trips-specific error but keep any dreams that loaded
-      setFetchError('Could not load checked trips. Pull to refresh.');
-      setCheckedTrips([]);
-      return;
-    }
-
-    const entries: ExtendedEntry[] = (rcData ?? []).map((rc: any) => {
-      const storagePath = rc.media_inputs?.storage_path ?? null;
-      const photoUrl = storagePath
-        ? supabase.storage.from('media').getPublicUrl(storagePath).data.publicUrl
-        : null;
-      const mappedCat = DB_CAT_MAP[rc.category] ?? rc.category;
-      if (!DB_CAT_MAP[rc.category]) {
-        console.warn('[Trips] Unexpected reality_check category:', rc.category);
-      }
-      return {
-        id: rc.id,
-        reality_check_id: rc.id,
-        destination_name: rc.destination_name,
-        destination_country: rc.destination_country,
-        destination_emoji: null,
-        category: mappedCat as TripCategory,
-        reality_score: rc.reality_score,
-        estimated_min_price: rc.estimated_min_price ?? undefined,
-        estimated_max_price: rc.estimated_max_price ?? undefined,
-        trip_request_id: rc.trip_request_id ?? undefined,
-        logistics_summary: rc.logistics_summary ?? null,
-        best_trip_format: rc.best_trip_format ?? null,
-        photo_url: photoUrl,
+        // Dream photo falls back to its reality check's photo if the cluster has none
+        photo_url: photoMap[c.cluster_key] ?? check?.photo_url ?? null,
+        checked_category: check ? DB_CAT_MAP[check.category as string] ?? null : null,
+        reality_score: check?.reality_score,
+        reality_check_id: check?.reality_check_id,
+        trip_request_id: check?.trip_request_id,
       };
-    });
-
-    setCheckedTrips(entries);
+    }));
   }, [user?.id]);
 
   // ── Focus effect: refresh data only ───────────────────────────────────────
@@ -552,7 +598,8 @@ export default function TripsScreen() {
   }, []);
 
   const handlePress = useCallback((item: ExtendedEntry, cat: Category) => {
-    if (cat === 'dreams') {
+    if (cat === 'dreams' && !item.checked_category) {
+      // Unchecked dream → run a reality check
       router.push({
         pathname: '/(tabs)/(trips)/reality-check',
         params: {
