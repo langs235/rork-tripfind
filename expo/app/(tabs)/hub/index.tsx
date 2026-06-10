@@ -382,7 +382,7 @@ export default function HubScreen() {
         <Text style={styles.headerTitle}>Hub</Text>
         <TouchableOpacity
           style={styles.profileBtn}
-          onPress={() => router.push('/(tabs)/profile')}
+          onPress={() => router.push('/(tabs)/hub/profile')}
           activeOpacity={0.7}
         >
           <Ionicons name="person-outline" size={18} color={theme.textSecondary} />
