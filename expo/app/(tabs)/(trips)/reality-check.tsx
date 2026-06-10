@@ -207,6 +207,7 @@ export default function RealityCheckScreen() {
     destination_lng: destLng,
     location_confidence: confidence,
     media_input_id: mediaId,
+    reality_check_id: existingCheckId,
   } = useLocalSearchParams<{
     destination_name: string;
     destination_city: string;
@@ -215,6 +216,9 @@ export default function RealityCheckScreen() {
     destination_lng: string;
     location_confidence: string;
     media_input_id: string;
+    // When set, the screen displays this existing check instead of running a
+    // new one (view mode — no credit is consumed).
+    reality_check_id: string;
   }>();
 
   const [loading, setLoading] = useState(true);
@@ -231,17 +235,21 @@ export default function RealityCheckScreen() {
   const inFlight = useRef(false);
   const hasRun = useRef(false);
 
+  // View mode: media_input_id comes from the stored check row, not the route
+  const [viewMediaId, setViewMediaId] = useState<string | null>(null);
+  const effectiveMediaId = mediaId || viewMediaId || '';
+
   // Fetch actual storage_path from media_inputs to construct correct public URL
   const [storagePath, setStoragePath] = useState<string | null>(null);
   useEffect(() => {
-    if (!mediaId) return;
+    if (!effectiveMediaId) return;
     supabase
       .from('media_inputs')
       .select('storage_path')
-      .eq('id', mediaId)
+      .eq('id', effectiveMediaId)
       .single()
       .then(({ data }) => setStoragePath(data?.storage_path ?? null));
-  }, [mediaId]);
+  }, [effectiveMediaId]);
 
   const photoUrl = getPhotoUrl(storagePath);
   const fallback = getFallbackGradient(destCountry || '');
@@ -344,12 +352,39 @@ export default function RealityCheckScreen() {
     }
   }, [user?.id, destName, destCity, destCountry, destLat, destLng, confidence, mediaId, router, refetch]);
 
+  // View mode: load the stored check instead of running a new one
+  const loadExistingCheck = useCallback(async () => {
+    if (!existingCheckId) return;
+    setLoading(true);
+    setError(null);
+    const { data, error: loadError } = await supabase
+      .from('reality_checks')
+      .select('*')
+      .eq('id', existingCheckId)
+      .single();
+    if (loadError || !data) {
+      console.error('[reality-check] load existing:', loadError);
+      setError('Could not load this trip. Please try again.');
+    } else {
+      setViewMediaId(data.media_input_id ?? null);
+      setRealityCheck(data as RealityCheckData);
+    }
+    setLoading(false);
+  }, [existingCheckId]);
+
   useEffect(() => {
+    if (!existingCheckId) return;
+    hasRun.current = true;
+    void loadExistingCheck();
+  }, [existingCheckId, loadExistingCheck]);
+
+  useEffect(() => {
+    if (existingCheckId) return;
     if (usage.loading) return;
     if (hasRun.current) return;
     hasRun.current = true;
     void runRealityCheck();
-  }, [usage.loading, runRealityCheck]);
+  }, [usage.loading, runRealityCheck, existingCheckId]);
 
   const handlePlan = useCallback(() => {
     if (!canGenerateTrip) {
@@ -359,14 +394,14 @@ export default function RealityCheckScreen() {
     router.push({
       pathname: '/(tabs)/(trips)/trip-filters',
       params: {
-        destinationName: destName,
-        destinationCountry: destCountry,
-        mediaId: mediaId ?? '',
+        destinationName: destName || realityCheck?.destination_name || '',
+        destinationCountry: destCountry || realityCheck?.destination_country || '',
+        mediaId: effectiveMediaId,
         source: 'reality_check',
         realityCheckId: realityCheck?.id ?? '',
       },
     });
-  }, [canGenerateTrip, router, destName, destCountry, mediaId, realityCheck?.id]);
+  }, [canGenerateTrip, router, destName, destCountry, effectiveMediaId, realityCheck]);
 
   const handleShare = useCallback(async () => {
     if (!realityCheck) return;
@@ -395,6 +430,10 @@ export default function RealityCheckScreen() {
         <TouchableOpacity
           style={styles.retryBtn}
           onPress={() => {
+            if (existingCheckId) {
+              void loadExistingCheck();
+              return;
+            }
             inFlight.current = false;
             hasRun.current = false;
             void runRealityCheck();

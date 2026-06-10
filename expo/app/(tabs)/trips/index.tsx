@@ -615,14 +615,19 @@ export default function TripsScreen() {
     } else if (item.trip_request_id) {
       router.push({ pathname: '/(tabs)/(trips)/trip-results', params: { tripRequestId: item.trip_request_id } });
     } else if (item.reality_check_id) {
+      // Checked but not yet planned → show the stored reality check result
+      // (view mode — does not run a new check or open the planning form).
       router.push({
-        pathname: '/(tabs)/(trips)/trip-filters',
+        pathname: '/(tabs)/(trips)/reality-check',
         params: {
-          destinationName:    item.destination_name,
-          destinationCountry: item.destination_country,
-          mediaId:            '',
-          source:             'reality_check',
-          realityCheckId:     item.reality_check_id,
+          reality_check_id:    item.reality_check_id,
+          destination_name:    item.destination_name,
+          destination_city:    '',
+          destination_country: item.destination_country ?? '',
+          destination_lat:     '',
+          destination_lng:     '',
+          location_confidence: '',
+          media_input_id:      '',
         },
       });
     }
