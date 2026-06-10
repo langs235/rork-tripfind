@@ -549,11 +549,13 @@ export default function FindScreen() {
         .select().single();
       if (insertError) throw insertError;
 
+      // process-location verifies the caller's JWT — must send the user token
+      const { data: sessionData } = await supabase.auth.getSession();
       fetch(`${SUPABASE_URL}/functions/v1/process-location`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Authorization': `Bearer ${sessionData?.session?.access_token ?? SUPABASE_ANON_KEY}`,
           'apikey': SUPABASE_ANON_KEY,
         },
         body: JSON.stringify({ mediaId: mediaRow.id }),
@@ -596,11 +598,13 @@ export default function FindScreen() {
         .select().single();
       if (error) throw error;
 
+      // process-location verifies the caller's JWT — must send the user token
+      const { data: sessionData } = await supabase.auth.getSession();
       fetch(`${SUPABASE_URL}/functions/v1/process-location`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Authorization': `Bearer ${sessionData?.session?.access_token ?? SUPABASE_ANON_KEY}`,
           'apikey': SUPABASE_ANON_KEY,
         },
         body: JSON.stringify({ mediaId: mediaRow.id }),

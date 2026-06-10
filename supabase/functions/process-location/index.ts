@@ -18,6 +18,17 @@ Deno.serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  // Verify caller JWT
+  const authHeader = req.headers.get('Authorization') ?? '';
+  const token = authHeader.replace('Bearer ', '');
+  if (!token) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
+  }
+  const { data: { user: callerUser }, error: authError } = await supabase.auth.getUser(token);
+  if (authError || !callerUser) {
+    return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
+  }
+
   let mediaId: string | undefined;
 
   try {
@@ -32,7 +43,14 @@ Deno.serve(async (req) => {
       .eq('id', mediaId)
       .single();
 
-    if (fetchErr || !media) throw new Error(`Media not found: ${fetchErr?.message}`);
+    if (fetchErr || !media) {
+      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: corsHeaders });
+    }
+
+    // BOLA guard — caller must own this media input
+    if (media.user_id !== callerUser.id) {
+      return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: corsHeaders });
+    }
 
     // Atomic claim — only proceed if still pending
     const { error: claimErr, count } = await supabase
@@ -184,7 +202,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     console.error('[process-location]', err);
     if (mediaId) await markFailed(mediaId);
-    return new Response(JSON.stringify({ error: String(err) }), { status: 500, headers: corsHeaders });
+    return new Response(JSON.stringify({ error: 'Internal server error' }), { status: 500, headers: corsHeaders });
   }
 });
 

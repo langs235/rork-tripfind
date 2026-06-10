@@ -165,12 +165,14 @@ export default function CreateScreen() {
 
       if (insertError) throw insertError;
 
-      // Trigger Edge Function via direct fetch (fire-and-forget)
+      // Trigger Edge Function via direct fetch (fire-and-forget).
+      // process-location verifies the caller's JWT — must send the user token.
+      const { data: sessionData } = await supabase.auth.getSession();
       fetch('https://tbxbmdlndvemiswbhygk.supabase.co/functions/v1/process-location', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
+          'Authorization': `Bearer ${sessionData?.session?.access_token ?? ''}`,
           'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
         },
         body: JSON.stringify({ mediaId: mediaRow.id }),
@@ -228,12 +230,14 @@ export default function CreateScreen() {
 
       if (insertError) throw insertError;
 
-      // Trigger Edge Function via direct fetch (fire-and-forget)
+      // Trigger Edge Function via direct fetch (fire-and-forget).
+      // process-location verifies the caller's JWT — must send the user token.
+      const { data: sessionData } = await supabase.auth.getSession();
       fetch('https://tbxbmdlndvemiswbhygk.supabase.co/functions/v1/process-location', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
+          'Authorization': `Bearer ${sessionData?.session?.access_token ?? ''}`,
           'apikey': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRieGJtZGxuZHZlbWlzd2JoeWdrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MTQ4NzMsImV4cCI6MjA4ODM5MDg3M30.lwTd9A5xaMeKi7ASNL3XkcXHudF-BqE2Vfu-BLaejGo',
         },
         body: JSON.stringify({ mediaId: mediaRow.id }),
