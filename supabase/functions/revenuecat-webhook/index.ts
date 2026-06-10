@@ -28,12 +28,15 @@ Deno.serve(async (req) => {
     const signature = req.headers.get('X-RevenueCat-Signature');
     const secret = Deno.env.get('REVENUECAT_WEBHOOK_SECRET');
 
-    if (secret && secret !== 'placeholder_secret_replace_when_ready') {
-      const isValid = verifySignature(body, signature, secret);
-      if (!isValid) {
-        console.error('[revenuecat-webhook] Invalid signature');
-        return new Response('Unauthorized', { status: 401 });
-      }
+    if (!secret) {
+      console.error('[revenuecat-webhook] REVENUECAT_WEBHOOK_SECRET is not configured');
+      return new Response('Webhook secret not configured', { status: 500 });
+    }
+
+    const isValid = verifySignature(body, signature, secret);
+    if (!isValid) {
+      console.error('[revenuecat-webhook] Invalid signature');
+      return new Response('Unauthorized', { status: 401 });
     }
 
     const event = JSON.parse(body);
