@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,231 +8,158 @@ import {
   RefreshControl,
   ActivityIndicator,
   Animated,
-  Dimensions,
-  Share,
-  Alert,
-  Platform,
+  FlatList,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { Theme } from '@/lib/theme';
-import CreateGroupModal from '@/components/CreateGroupModal';
 
 const ACCENT = '#6C63FF';
-const SUCCESS = '#00D4A0';
-const { width: W } = Dimensions.get('window');
 
-interface GroupTrip {
+interface UserProfile {
   id: string;
-  destination_name: string;
-  created_at: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
 }
 
-interface Group {
-  id: string;
-  name: string;
-  invite_code: string;
-  member_count: number;
-  created_at: string;
-  group_trips: GroupTrip[];
+interface FriendEntry {
+  friend: UserProfile;
 }
 
-const HOW_IT_WORKS = [
-  { num: '1', text: 'Create a group and invite your travel crew' },
-  { num: '2', text: 'Share a checked trip from your Doable or Almost list' },
-  { num: '3', text: "Everyone votes — TripFind finds your group's best match" },
-];
+function getInitials(displayName: string | null, username: string): string {
+  const name = displayName?.trim() || username;
+  const parts = name.split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return name.slice(0, 2).toUpperCase();
+}
 
-function GroupCard({
-  group,
-  onOpen,
-  animVal,
-  theme,
-}: {
-  group: Group;
-  onOpen: (g: Group) => void;
-  animVal: Animated.Value;
-  theme: Theme;
-}) {
-  const initials = group.name.slice(0, 2).toUpperCase();
-  const translateY = animVal.interpolate({ inputRange: [0, 1], outputRange: [14, 0] });
-  const tripCount = group.group_trips?.length ?? 0;
-
+function FriendAvatar({ profile, onPress }: { profile: UserProfile; onPress: () => void }) {
+  const initials = getInitials(profile.display_name, profile.username);
   return (
-    <Animated.View style={{ opacity: animVal, transform: [{ translateY }], marginBottom: 12 }}>
-      <TouchableOpacity
-        style={[styles.groupCard, { backgroundColor: theme.cardBg, borderColor: theme.cardBorder }]}
-        onPress={() => onOpen(group)}
-        activeOpacity={0.82}
-      >
-        <View style={styles.cardTopRow}>
-          <Text style={[styles.groupName, { color: theme.textPrimary }]} numberOfLines={1}>{group.name}</Text>
-          <View style={styles.memberChip}>
-            <Text style={styles.memberChipText}>
-              {group.member_count} {group.member_count === 1 ? 'member' : 'members'}
-            </Text>
-          </View>
-        </View>
-
-        <Text style={[styles.tripCount, { color: theme.textMuted }]}>
-          {tripCount > 0 ? `${tripCount} trip${tripCount > 1 ? 's' : ''} shared` : 'No trips yet'}
-        </Text>
-
-        <View style={styles.cardBottomRow}>
-          <View style={styles.avatarsWrap}>
-            <View style={[styles.avatar, { backgroundColor: theme.iconWrapBg, borderColor: theme.background }]}>
-              <Text style={[styles.avatarText, { color: theme.textPrimary }]}>{initials}</Text>
-            </View>
-          </View>
-          <TouchableOpacity style={styles.viewGroupBtn} onPress={() => onOpen(group)} activeOpacity={0.8}>
-            <Text style={styles.viewGroupBtnText}>View group</Text>
-          </TouchableOpacity>
-        </View>
-      </TouchableOpacity>
-    </Animated.View>
+    <TouchableOpacity style={avatarStyles.wrap} onPress={onPress} activeOpacity={0.8}>
+      <View style={avatarStyles.circle}>
+        <Text style={avatarStyles.text}>{initials}</Text>
+      </View>
+      <Text style={avatarStyles.name} numberOfLines={1}>
+        {profile.display_name || profile.username}
+      </Text>
+    </TouchableOpacity>
   );
 }
+
+const avatarStyles = StyleSheet.create({
+  wrap: { alignItems: 'center', width: 60, marginRight: 14 },
+  circle: {
+    width: 50, height: 50, borderRadius: 25,
+    backgroundColor: 'rgba(108,99,255,0.15)',
+    borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
+    alignItems: 'center', justifyContent: 'center', marginBottom: 6,
+  },
+  text: { fontSize: 16, fontWeight: '700', color: ACCENT },
+  name: { fontSize: 11, color: 'rgba(167,139,250,0.7)', textAlign: 'center' },
+});
 
 function createStyles(theme: Theme) {
   return StyleSheet.create({
     root: { flex: 1, backgroundColor: theme.background },
     orb1: {
-      position: 'absolute', width: 300, height: 300, borderRadius: 150,
-      backgroundColor: theme.orb1, top: -80, right: -60,
+      position: 'absolute', width: 320, height: 320, borderRadius: 160,
+      backgroundColor: theme.orb1, top: -100, right: -80, opacity: 0.35,
     },
     orb2: {
-      position: 'absolute', width: 200, height: 200, borderRadius: 100,
-      backgroundColor: theme.orb2, bottom: 200, left: -40,
+      position: 'absolute', width: 220, height: 220, borderRadius: 110,
+      backgroundColor: theme.orb2, bottom: 180, left: -60, opacity: 0.25,
     },
     header: {
-      flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-      paddingHorizontal: 24, paddingBottom: 8,
+      flexDirection: 'row', alignItems: 'center',
+      justifyContent: 'space-between', paddingHorizontal: 24, paddingBottom: 8,
     },
     headerTitle: { fontSize: 26, fontWeight: '800', color: theme.textPrimary, letterSpacing: -0.5 },
-    profileBtn: {
-      width: 36, height: 36, borderRadius: 12,
+    headerRight: { flexDirection: 'row', gap: 10 },
+    iconBtn: {
+      width: 38, height: 38, borderRadius: 13,
       alignItems: 'center', justifyContent: 'center',
-      backgroundColor: theme.cardBg,
-      borderWidth: 1, borderColor: theme.cardBorder,
+      backgroundColor: theme.cardBg, borderWidth: 1, borderColor: theme.cardBorder,
     },
     scroll: { flex: 1 },
     scrollContent: { paddingHorizontal: 20, paddingTop: 16 },
-    actionsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-    createBtn: {
-      flex: 1, height: 50, borderRadius: 16, overflow: 'hidden',
-      shadowColor: ACCENT,
-      shadowOffset: { width: 0, height: 6 },
-      shadowOpacity: 0.4, shadowRadius: 20, elevation: 6,
+    profileCard: {
+      borderRadius: 20, padding: 20,
+      backgroundColor: theme.cardBg, borderWidth: 1, borderColor: theme.cardBorder,
+      marginBottom: 16, alignItems: 'center',
     },
-    createBtnGradient: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-    createBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
-    inviteBtn: {
+    avatarWrap: {
+      width: 80, height: 80, borderRadius: 40,
+      backgroundColor: 'rgba(108,99,255,0.15)',
+      borderWidth: 2, borderColor: 'rgba(108,99,255,0.35)',
+      alignItems: 'center', justifyContent: 'center', marginBottom: 12,
+    },
+    avatarText: { fontSize: 28, fontWeight: '800', color: ACCENT },
+    displayName: { fontSize: 18, fontWeight: '700', color: theme.textPrimary, marginBottom: 4 },
+    username: { fontSize: 14, color: 'rgba(167,139,250,0.6)', marginBottom: 16 },
+    statsRow: { flexDirection: 'row', gap: 24 },
+    statItem: { alignItems: 'center' },
+    statValue: { fontSize: 20, fontWeight: '800', color: theme.textPrimary },
+    statLabel: { fontSize: 11, color: 'rgba(167,139,250,0.6)', marginTop: 2 },
+    actionRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+    actionBtn: {
       flex: 1, height: 50, borderRadius: 16,
-      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-      backgroundColor: 'rgba(108,99,255,0.1)',
-      borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
     },
-    inviteBtnText: { fontSize: 14, fontWeight: '600', color: '#a78bfa' },
-    bannerWrap: { marginBottom: 20 },
-    banner: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
-      padding: 12, paddingHorizontal: 16, borderRadius: 16,
-      backgroundColor: 'rgba(0,212,160,0.07)',
-      borderWidth: 1, borderColor: 'rgba(0,212,160,0.18)',
-      overflow: 'hidden',
+    actionBtnGradient: {
+      flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+      borderRadius: 16,
     },
-    bannerShine: { position: 'absolute', top: 0, bottom: 0, width: W * 0.6 },
-    bannerIconWrap: {
-      width: 36, height: 36, borderRadius: 11,
-      alignItems: 'center', justifyContent: 'center',
-      backgroundColor: 'rgba(0,212,160,0.15)',
-    },
-    bannerTextWrap: { flex: 1 },
-    bannerTitle: { fontSize: 13, fontWeight: '700', color: '#fff', marginBottom: 2 },
-    bannerSub: { fontSize: 11, color: 'rgba(0,212,160,0.7)' },
-    centerWrap: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
-    emptyWrap: { alignItems: 'center', paddingTop: 32, paddingHorizontal: 8 },
-    emptyIconOuter: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
-    emptyIconInner: {
-      width: 80, height: 80, borderRadius: 24,
-      alignItems: 'center', justifyContent: 'center',
-      backgroundColor: 'rgba(108,99,255,0.1)',
-      borderWidth: 1, borderColor: 'rgba(108,99,255,0.2)',
-    },
-    ring1: {
-      position: 'absolute', width: 100, height: 100, borderRadius: 34,
-      borderWidth: 1, borderColor: 'rgba(108,99,255,0.12)',
-    },
-    ring2: {
-      position: 'absolute', width: 120, height: 120, borderRadius: 44,
-      borderWidth: 1, borderColor: 'rgba(108,99,255,0.06)',
-    },
-    emptyTitle: {
-      fontSize: 20, fontWeight: '800', color: theme.textPrimary,
-      letterSpacing: -0.5, marginBottom: 10, textAlign: 'center',
-    },
-    emptySub: {
-      fontSize: 14, color: theme.textSecondary,
-      textAlign: 'center', lineHeight: 22, marginBottom: 24,
-    },
-    stepsWrap: { width: '100%', gap: 8 },
-    stepRow: {
-      flexDirection: 'row', alignItems: 'center', gap: 12,
-      padding: 12, paddingHorizontal: 14, borderRadius: 14,
-      backgroundColor: theme.settingsBg,
-      borderWidth: 1, borderColor: theme.settingsBorder,
-    },
-    stepNumBadge: {
-      width: 26, height: 26, borderRadius: 8,
-      alignItems: 'center', justifyContent: 'center',
-      backgroundColor: 'rgba(108,99,255,0.15)',
+    actionBtnText: { fontSize: 14, fontWeight: '700', color: '#fff' },
+    outlineBtn: {
+      flex: 1, height: 50, borderRadius: 16,
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7,
+      backgroundColor: 'rgba(108,99,255,0.08)',
       borderWidth: 1, borderColor: 'rgba(108,99,255,0.25)',
     },
-    stepNum: { fontSize: 12, fontWeight: '800', color: ACCENT },
-    stepText: { flex: 1, fontSize: 13, color: theme.textSecondary, lineHeight: 18 },
-    // GroupCard styles (static layout, colors via inline)
-    groupCard: {
-      borderRadius: 20, padding: 16, paddingHorizontal: 18,
-      borderWidth: 1, overflow: 'hidden',
-    },
-    cardTopRow: {
+    outlineBtnText: { fontSize: 14, fontWeight: '600', color: '#a78bfa' },
+    sectionHeader: {
       flexDirection: 'row', alignItems: 'center',
-      justifyContent: 'space-between', marginBottom: 4,
+      justifyContent: 'space-between', marginBottom: 12,
     },
-    groupName: { fontSize: 16, fontWeight: '700', flex: 1, marginRight: 8 },
-    memberChip: {
-      paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
-      backgroundColor: 'rgba(108,99,255,0.12)',
-      borderWidth: 1, borderColor: 'rgba(108,99,255,0.25)',
+    sectionTitle: { fontSize: 16, fontWeight: '700', color: theme.textPrimary },
+    seeAllText: { fontSize: 13, color: 'rgba(108,99,255,0.7)', fontWeight: '600' },
+    friendsRow: { marginBottom: 20 },
+    emptyFriends: {
+      paddingVertical: 20, alignItems: 'center',
     },
-    memberChipText: { fontSize: 11, fontWeight: '600', color: '#a78bfa' },
-    tripCount: { fontSize: 12 },
-    cardBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
-    avatarsWrap: { flexDirection: 'row' },
-    avatar: {
-      width: 28, height: 28, borderRadius: 14,
-      alignItems: 'center', justifyContent: 'center',
-      borderWidth: 2,
+    emptyFriendsText: { fontSize: 13, color: theme.textMuted, textAlign: 'center' },
+    emptyFriendsAction: { marginTop: 10, fontSize: 13, color: '#a78bfa', fontWeight: '600' },
+    tripItem: {
+      flexDirection: 'row', alignItems: 'center',
+      borderRadius: 14, padding: 14, marginBottom: 10,
+      backgroundColor: theme.cardBg, borderWidth: 1, borderColor: theme.cardBorder,
     },
-    avatarText: { fontSize: 11, fontWeight: '700' },
-    viewGroupBtn: {
-      marginLeft: 'auto',
-      paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999,
-      backgroundColor: 'rgba(108,99,255,0.15)',
-      borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)',
+    tripIcon: {
+      width: 42, height: 42, borderRadius: 12,
+      backgroundColor: 'rgba(108,99,255,0.1)',
+      alignItems: 'center', justifyContent: 'center', marginRight: 12,
     },
-    viewGroupBtnText: { fontSize: 12, fontWeight: '600', color: '#a78bfa' },
-    notLoggedInWrap: {
-      flex: 1, alignItems: 'center', justifyContent: 'center',
-      paddingHorizontal: 28, gap: 12,
-    },
+    tripInfo: { flex: 1 },
+    tripDest: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, marginBottom: 3 },
+    tripMeta: { fontSize: 12, color: theme.textMuted },
+    emptyTrips: { paddingVertical: 24, alignItems: 'center' },
+    emptyTripsText: { fontSize: 13, color: theme.textMuted },
+    centerWrap: { paddingVertical: 40, alignItems: 'center' },
   });
+}
+
+interface Trip {
+  id: string;
+  destination_name: string;
+  created_at: string;
+  status: string;
 }
 
 export default function HubScreen() {
@@ -240,312 +167,240 @@ export default function HubScreen() {
   const { user } = useAuth();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-
   const styles = useMemo(() => createStyles(theme), [theme]);
 
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [friends, setFriends] = useState<FriendEntry[]>([]);
+  const [friendCount, setFriendCount] = useState(0);
+  const [trips, setTrips] = useState<Trip[]>([]);
+  const [tripCount, setTripCount] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [showCreate, setShowCreate] = useState(false);
 
   const orb1Anim = useRef(new Animated.Value(1)).current;
   const orb2Anim = useRef(new Animated.Value(1)).current;
-  const headerAnim = useRef(new Animated.Value(0)).current;
-  const actionsAnim = useRef(new Animated.Value(0)).current;
-  const bannerAnim = useRef(new Animated.Value(0)).current;
-  const emptyAnim = useRef(new Animated.Value(0)).current;
-  const shineAnim = useRef(new Animated.Value(0)).current;
-  const ring1Anim = useRef(new Animated.Value(0.5)).current;
-  const ring2Anim = useRef(new Animated.Value(0.5)).current;
-  const cardAnims = useRef(Array.from({ length: 20 }, () => new Animated.Value(0))).current;
 
   useEffect(() => {
     Animated.loop(Animated.sequence([
-      Animated.timing(orb1Anim, { toValue: 1.2, duration: 4000, useNativeDriver: true }),
-      Animated.timing(orb1Anim, { toValue: 1, duration: 4000, useNativeDriver: true }),
+      Animated.timing(orb1Anim, { toValue: 1.15, duration: 5000, useNativeDriver: true }),
+      Animated.timing(orb1Anim, { toValue: 1, duration: 5000, useNativeDriver: true }),
     ])).start();
     Animated.loop(Animated.sequence([
-      Animated.timing(orb2Anim, { toValue: 1.3, duration: 5000, useNativeDriver: true }),
-      Animated.timing(orb2Anim, { toValue: 1, duration: 5000, useNativeDriver: true }),
+      Animated.timing(orb2Anim, { toValue: 1.2, duration: 7000, useNativeDriver: true }),
+      Animated.timing(orb2Anim, { toValue: 1, duration: 7000, useNativeDriver: true }),
     ])).start();
-
-    Animated.stagger(50, [
-      Animated.timing(headerAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
-      Animated.timing(actionsAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
-      Animated.timing(bannerAnim, { toValue: 1, duration: 300, useNativeDriver: true }),
-      Animated.timing(emptyAnim, { toValue: 1, duration: 400, useNativeDriver: true }),
-    ]).start();
-
-    Animated.loop(
-      Animated.timing(shineAnim, { toValue: 1, duration: 2500, useNativeDriver: true })
-    ).start();
-
-    Animated.loop(Animated.sequence([
-      Animated.timing(ring1Anim, { toValue: 1, duration: 2000, useNativeDriver: true }),
-      Animated.timing(ring1Anim, { toValue: 0.5, duration: 2000, useNativeDriver: true }),
-    ])).start();
-    const ring2Timer = setTimeout(() => {
-      Animated.loop(Animated.sequence([
-        Animated.timing(ring2Anim, { toValue: 1, duration: 2000, useNativeDriver: true }),
-        Animated.timing(ring2Anim, { toValue: 0.5, duration: 2000, useNativeDriver: true }),
-      ])).start();
-    }, 400);
-    return () => clearTimeout(ring2Timer);
   }, []);
 
-  const fetchGroups = useCallback(async () => {
+  const fetchData = useCallback(async () => {
     if (!user?.id) return;
-    const { data, error } = await supabase
-      .from('group_members')
-      .select('groups(id, name, invite_code, member_count, created_at, group_trips(id, destination_name, created_at))')
-      .eq('user_id', user.id)
-      .order('joined_at', { ascending: false });
 
-    if (!error && data) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const fetched = (data as any[]).map((m) => m.groups).filter(Boolean) as Group[];
-      setGroups(fetched);
-      fetched.forEach((_, i) => {
-        cardAnims[i].setValue(0);
-        setTimeout(() => {
-          Animated.timing(cardAnims[i], { toValue: 1, duration: 350, useNativeDriver: true }).start();
-        }, 200 + i * 60);
-      });
+    const [profileRes, friendsRes, tripsRes] = await Promise.all([
+      supabase
+        .from('user_profiles')
+        .select('id, username, display_name, avatar_url')
+        .eq('id', user.id)
+        .maybeSingle(),
+      supabase
+        .from('friendships')
+        .select('requester_id, addressee_id, user_profiles!friendships_addressee_id_fkey(id, username, display_name, avatar_url), requester_profile:user_profiles!friendships_requester_id_fkey(id, username, display_name, avatar_url)')
+        .or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`)
+        .eq('status', 'accepted')
+        .limit(20),
+      supabase
+        .from('trip_requests')
+        .select('id, destination_name, created_at, status')
+        .eq('user_id', user.id)
+        .eq('status', 'completed')
+        .order('created_at', { ascending: false })
+        .limit(5),
+    ]);
+
+    if (profileRes.data) {
+      setProfile(profileRes.data as UserProfile);
+    } else {
+      setProfile({ id: user.id, username: user.email?.split('@')[0] ?? 'you', display_name: user.fullName || null, avatar_url: null });
     }
-  }, [user?.id]);
+
+    if (friendsRes.data) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mapped: FriendEntry[] = (friendsRes.data as any[]).map((f) => {
+        const friend = f.requester_id === user.id
+          ? (f.user_profiles as UserProfile)
+          : (f.requester_profile as UserProfile);
+        return { friend };
+      }).filter((f) => f.friend != null);
+      setFriends(mapped);
+      setFriendCount(mapped.length);
+    }
+
+    if (tripsRes.data) {
+      setTrips(tripsRes.data as Trip[]);
+      setTripCount(tripsRes.data.length);
+    }
+  }, [user?.id, user?.email, user?.fullName]);
 
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id) { setLoading(false); return; }
     setLoading(true);
-    fetchGroups().finally(() => setLoading(false));
-  }, [fetchGroups, user?.id]);
+    fetchData().finally(() => setLoading(false));
+  }, [fetchData, user?.id]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await fetchGroups();
+    await fetchData();
     setRefreshing(false);
-  }, [fetchGroups]);
+  }, [fetchData]);
 
-  const handleGroupCreated = useCallback(async (groupId: string, groupName: string) => {
-    setShowCreate(false);
-    await fetchGroups();
-    router.push({ pathname: '/(tabs)/hub/[id]', params: { id: groupId, name: groupName } });
-  }, [fetchGroups, router]);
-
-  const handleOpenGroup = useCallback((group: Group) => {
-    if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    router.push({ pathname: '/(tabs)/hub/[id]', params: { id: group.id, name: group.name } });
-  }, [router]);
-
-  const handleInvite = useCallback(async () => {
-    if (!user?.id) return;
-    const code = user.id.replace(/-/g, '').substring(0, 8);
-
-    await supabase.from('referrals').upsert(
-      { referrer_id: user.id, invite_code: code },
-      { onConflict: 'invite_code', ignoreDuplicates: true }
-    );
-
-    if (Platform.OS === 'web') {
-      Alert.alert('Invite link', `tripfind.app/invite/${code}`);
-      return;
-    }
-    await Share.share({
-      title: 'Join TripFind',
-      message: `Join me on TripFind — the app that tells you if a trip actually works! Use my code ${code} to get a free Reality Check.\nhttps://tripfind.app/invite/${code}`,
-    });
-  }, [user?.id]);
-
-  const shineTranslate = shineAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-W * 0.6, W * 1.6],
-  });
-  const ring1Scale = ring1Anim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
-  const ring2Scale = ring2Anim.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
+  const displayName = profile?.display_name || profile?.username || user?.fullName || 'You';
+  const username = profile?.username ? `@${profile.username}` : '';
+  const initials = profile
+    ? getInitials(profile.display_name, profile.username)
+    : (user?.fullName?.slice(0, 2).toUpperCase() ?? '?');
 
   return (
     <View style={styles.root}>
       <Animated.View style={[styles.orb1, { transform: [{ scale: orb1Anim }] }]} />
       <Animated.View style={[styles.orb2, { transform: [{ scale: orb2Anim }] }]} />
 
-      {/* Header */}
-      <Animated.View
-        style={[
-          styles.header,
-          { paddingTop: insets.top + 8 },
-          {
-            opacity: headerAnim,
-            transform: [{ translateY: headerAnim.interpolate({ inputRange: [0, 1], outputRange: [-16, 0] }) }],
-          },
-        ]}
-      >
+      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Text style={styles.headerTitle}>Hub</Text>
-        <TouchableOpacity
-          style={styles.profileBtn}
-          onPress={() => router.push('/(tabs)/hub/profile')}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="person-outline" size={18} color={theme.textSecondary} />
-        </TouchableOpacity>
-      </Animated.View>
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => router.push('/(tabs)/hub/messages')}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="chatbubbles-outline" size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => router.push('/(tabs)/hub/profile')}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="settings-outline" size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      </View>
 
-      {!user ? (
-        <View style={styles.notLoggedInWrap}>
-          <View style={styles.emptyIconInner}>
-            <Ionicons name="people-outline" size={36} color="rgba(108,99,255,0.5)" />
-          </View>
-          <Text style={styles.emptyTitle}>Decide with friends</Text>
-          <Text style={styles.emptySub}>
-            Sign in to create groups, share trips, and vote together.
-          </Text>
+      {loading ? (
+        <View style={styles.centerWrap}>
+          <ActivityIndicator color={ACCENT} />
         </View>
       ) : (
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 80 }]}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 90 }]}
           showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ACCENT} />
-          }
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ACCENT} />}
         >
-          {/* Action buttons */}
-          <Animated.View
-            style={[
-              styles.actionsRow,
-              {
-                opacity: actionsAnim,
-                transform: [{ translateY: actionsAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
-              },
-            ]}
-          >
+          {/* Profile card */}
+          <View style={styles.profileCard}>
+            <View style={styles.avatarWrap}>
+              <Text style={styles.avatarText}>{initials}</Text>
+            </View>
+            <Text style={styles.displayName}>{displayName}</Text>
+            {username ? <Text style={styles.username}>{username}</Text> : null}
+            <View style={styles.statsRow}>
+              <View style={styles.statItem}>
+                <Text style={styles.statValue}>{tripCount}</Text>
+                <Text style={styles.statLabel}>Trips</Text>
+              </View>
+              <View style={styles.statItem}>
+                <Text style={styles.statValue}>{friendCount}</Text>
+                <Text style={styles.statLabel}>Friends</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Actions */}
+          <View style={styles.actionRow}>
             <TouchableOpacity
-              style={styles.createBtn}
-              onPress={() => {
-                if (Platform.OS !== 'web') void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                setShowCreate(true);
-              }}
+              style={styles.actionBtn}
+              onPress={() => router.push('/(tabs)/hub/friends')}
               activeOpacity={0.8}
             >
               <LinearGradient
                 colors={['#6C63FF', '#4F46E5']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
-                style={styles.createBtnGradient}
+                style={styles.actionBtnGradient}
               >
-                <Ionicons name="add-outline" size={16} color="#fff" />
-                <Text style={styles.createBtnText}>Create group</Text>
+                <Ionicons name="person-add-outline" size={16} color="#fff" />
+                <Text style={styles.actionBtnText}>Friends</Text>
               </LinearGradient>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.inviteBtn} onPress={() => void handleInvite()} activeOpacity={0.8}>
-              <Ionicons name="gift-outline" size={16} color="#a78bfa" />
-              <Text style={styles.inviteBtnText}>Invite · get 1 check</Text>
-            </TouchableOpacity>
-          </Animated.View>
-
-          {/* Referral banner */}
-          <Animated.View
-            style={[
-              styles.bannerWrap,
-              {
-                opacity: bannerAnim,
-                transform: [{ translateY: bannerAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
-              },
-            ]}
-          >
-            <TouchableOpacity style={styles.banner} onPress={() => void handleInvite()} activeOpacity={0.8}>
-              <Animated.View style={[styles.bannerShine, { transform: [{ translateX: shineTranslate }] }]}>
-                <LinearGradient
-                  colors={['transparent', 'rgba(0,212,160,0.06)', 'transparent']}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={{ flex: 1 }}
-                />
-              </Animated.View>
-              <View style={styles.bannerIconWrap}>
-                <Ionicons name="person-add-outline" size={18} color={SUCCESS} />
-              </View>
-              <View style={styles.bannerTextWrap}>
-                <Text style={styles.bannerTitle}>Invite friends, travel together</Text>
-                <Text style={styles.bannerSub}>Each friend you invite = 1 free check</Text>
-              </View>
-              <Ionicons name="chevron-forward-outline" size={16} color="rgba(0,212,160,0.5)" />
-            </TouchableOpacity>
-          </Animated.View>
-
-          {loading ? (
-            <View style={styles.centerWrap}>
-              <ActivityIndicator color={ACCENT} />
-            </View>
-          ) : groups.length === 0 ? (
-            <Animated.View
-              style={[
-                styles.emptyWrap,
-                {
-                  opacity: emptyAnim,
-                  transform: [{ translateY: emptyAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
-                },
-              ]}
+            <TouchableOpacity
+              style={styles.outlineBtn}
+              onPress={() => router.push('/(tabs)/hub/messages')}
+              activeOpacity={0.8}
             >
-              <View style={styles.emptyIconOuter}>
-                <Animated.View style={[styles.ring2, { opacity: ring2Anim, transform: [{ scale: ring2Scale }] }]} />
-                <Animated.View style={[styles.ring1, { opacity: ring1Anim, transform: [{ scale: ring1Scale }] }]} />
-                <View style={styles.emptyIconInner}>
-                  <Ionicons name="people-outline" size={36} color="rgba(108,99,255,0.5)" />
-                </View>
-              </View>
+              <Ionicons name="chatbubble-outline" size={16} color="#a78bfa" />
+              <Text style={styles.outlineBtnText}>Messages</Text>
+            </TouchableOpacity>
+          </View>
 
-              <Text style={styles.emptyTitle}>No groups yet</Text>
-              <Text style={styles.emptySub}>
-                {'Create a group, share a checked trip,\nand vote together. TripFind finds\nyour best match.'}
-              </Text>
+          {/* Friends row */}
+          <View style={styles.friendsRow}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Friends</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/hub/friends')} activeOpacity={0.7}>
+                <Text style={styles.seeAllText}>See all</Text>
+              </TouchableOpacity>
+            </View>
 
-              <View style={styles.stepsWrap}>
-                {HOW_IT_WORKS.map((step) => (
-                  <View key={step.num} style={styles.stepRow}>
-                    <View style={styles.stepNumBadge}>
-                      <Text style={styles.stepNum}>{step.num}</Text>
-                    </View>
-                    <Text style={styles.stepText}>{step.text}</Text>
-                  </View>
-                ))}
+            {friends.length === 0 ? (
+              <View style={styles.emptyFriends}>
+                <Text style={styles.emptyFriendsText}>No friends yet</Text>
+                <TouchableOpacity onPress={() => router.push('/(tabs)/hub/friends')} activeOpacity={0.7}>
+                  <Text style={styles.emptyFriendsAction}>Find friends →</Text>
+                </TouchableOpacity>
               </View>
-            </Animated.View>
-          ) : (
-            groups.map((group, i) => (
-              <GroupCard
-                key={group.id}
-                group={group}
-                onOpen={handleOpenGroup}
-                animVal={cardAnims[Math.min(i, 19)]}
-                theme={theme}
+            ) : (
+              <FlatList
+                data={friends}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyExtractor={(item) => item.friend.id}
+                renderItem={({ item }) => (
+                  <FriendAvatar
+                    profile={item.friend}
+                    onPress={() => router.push('/(tabs)/hub/messages')}
+                  />
+                )}
               />
-            ))
-          )}
+            )}
+          </View>
+
+          {/* Recent trips */}
+          <View>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Recent Trips</Text>
+            </View>
+
+            {trips.length === 0 ? (
+              <View style={styles.emptyTrips}>
+                <Text style={styles.emptyTripsText}>No completed trips yet</Text>
+              </View>
+            ) : (
+              trips.map((trip) => (
+                <View key={trip.id} style={styles.tripItem}>
+                  <View style={styles.tripIcon}>
+                    <Ionicons name="airplane-outline" size={20} color={ACCENT} />
+                  </View>
+                  <View style={styles.tripInfo}>
+                    <Text style={styles.tripDest} numberOfLines={1}>{trip.destination_name}</Text>
+                    <Text style={styles.tripMeta}>
+                      {new Date(trip.created_at).toLocaleDateString()}
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color="rgba(108,99,255,0.4)" />
+                </View>
+              ))
+            )}
+          </View>
         </ScrollView>
       )}
-
-      <CreateGroupModal
-        visible={showCreate}
-        onClose={() => setShowCreate(false)}
-        onCreated={handleGroupCreated}
-      />
     </View>
   );
 }
-
-// Static layout styles shared by GroupCard (colors injected via props)
-const styles = StyleSheet.create({
-  groupCard: { borderRadius: 20, padding: 16, paddingHorizontal: 18, borderWidth: 1, overflow: 'hidden' },
-  cardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  groupName: { fontSize: 16, fontWeight: '700', flex: 1, marginRight: 8 },
-  memberChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(108,99,255,0.12)', borderWidth: 1, borderColor: 'rgba(108,99,255,0.25)' },
-  memberChipText: { fontSize: 11, fontWeight: '600', color: '#a78bfa' },
-  tripCount: { fontSize: 12 },
-  cardBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 12 },
-  avatarsWrap: { flexDirection: 'row' },
-  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
-  avatarText: { fontSize: 11, fontWeight: '700' },
-  viewGroupBtn: { marginLeft: 'auto', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(108,99,255,0.15)', borderWidth: 1, borderColor: 'rgba(108,99,255,0.3)' },
-  viewGroupBtnText: { fontSize: 12, fontWeight: '600', color: '#a78bfa' },
-});

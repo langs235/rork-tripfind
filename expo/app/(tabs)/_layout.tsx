@@ -1,10 +1,11 @@
 import { Tabs, useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Platform, View, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/lib/supabase";
 import AuthInterceptSheet from "@/components/AuthInterceptSheet";
 
 const ACTIVE = '#6C63FF';
@@ -17,12 +18,14 @@ function TabIcon({
   color,
   focused,
   isLocked,
+  badge,
 }: {
   name: IoniconsName;
   nameActive: IoniconsName;
   color: string;
   focused: boolean;
   isLocked?: boolean;
+  badge?: boolean;
 }) {
   return (
     <View style={styles.iconCol}>
@@ -33,17 +36,72 @@ function TabIcon({
             <Ionicons name="lock-closed" size={7} color="rgba(255,255,255,0.4)" />
           </View>
         )}
+        {badge && !isLocked && (
+          <View style={styles.unreadDot} />
+        )}
       </View>
       <View style={[styles.dot, { backgroundColor: focused ? ACTIVE : 'transparent' }]} />
     </View>
   );
 }
 
+function useHubUnread(userId: string | undefined): boolean {
+  const [hasUnread, setHasUnread] = useState(false);
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+
+  useEffect(() => {
+    if (!userId) { setHasUnread(false); return; }
+
+    const checkUnread = async () => {
+      const { data: members } = await supabase
+        .from('conversation_members')
+        .select('conversation_id, last_read_at')
+        .eq('user_id', userId);
+      if (!members || members.length === 0) { setHasUnread(false); return; }
+
+      const convIds = members.map((m) => (m as { conversation_id: string }).conversation_id);
+      const memberMap: Record<string, string> = {};
+      for (const m of members as { conversation_id: string; last_read_at: string }[]) {
+        memberMap[m.conversation_id] = m.last_read_at;
+      }
+
+      const { data: msgs } = await supabase
+        .from('messages')
+        .select('conversation_id, created_at')
+        .in('conversation_id', convIds)
+        .neq('sender_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(50);
+
+      const found = (msgs ?? []).some((m) => {
+        const lastRead = memberMap[(m as { conversation_id: string }).conversation_id];
+        return lastRead && new Date((m as { created_at: string }).created_at) > new Date(lastRead);
+      });
+      setHasUnread(found);
+    };
+
+    void checkUnread();
+
+    const ch = supabase
+      .channel(`hub-unread-${userId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => {
+        void checkUnread();
+      })
+      .subscribe();
+
+    channelRef.current = ch;
+    return () => { void supabase.removeChannel(ch); };
+  }, [userId]);
+
+  return hasUnread;
+}
+
 export default function TabLayout() {
   const { theme, isDark } = useTheme();
-  const { isLoggedIn } = useAuth();
+  const { isLoggedIn, user } = useAuth();
   const router = useRouter();
   const [showIntercept, setShowIntercept] = useState(false);
+  const hubUnread = useHubUnread(isLoggedIn ? user?.id : undefined);
 
   return (
     <>
@@ -121,6 +179,7 @@ export default function TabLayout() {
                 color={color}
                 focused={focused}
                 isLocked={!isLoggedIn}
+                badge={hubUnread}
               />
             ),
           }}
@@ -185,6 +244,17 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.15)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  unreadDot: {
+    position: 'absolute',
+    top: 1,
+    right: 1,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#6C63FF',
+    borderWidth: 1.5,
+    borderColor: '#07070D',
   },
   dot: {
     width: 4,
