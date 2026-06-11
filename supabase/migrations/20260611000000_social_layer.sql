@@ -3,7 +3,8 @@
 -- conversations, conversation_members, messages
 -- ─────────────────────────────────────────────
 
--- ── user_profiles ────────────────────────────
+-- ── Tables (created first; policies follow once all tables exist) ──
+
 CREATE TABLE IF NOT EXISTS public.user_profiles (
   id           UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   username     TEXT UNIQUE NOT NULL,
@@ -14,34 +15,13 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
   updated_at   TIMESTAMPTZ DEFAULT NOW()
 );
 
-ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "user_profiles_select_authenticated"
-  ON public.user_profiles FOR SELECT
-  TO authenticated
-  USING (true);
-
-CREATE POLICY "user_profiles_insert_own"
-  ON public.user_profiles FOR INSERT
-  TO authenticated
-  WITH CHECK (id = auth.uid());
-
-CREATE POLICY "user_profiles_update_own"
-  ON public.user_profiles FOR UPDATE
-  TO authenticated
-  USING (id = auth.uid())
-  WITH CHECK (id = auth.uid());
-
-CREATE POLICY "user_profiles_delete_own"
-  ON public.user_profiles FOR DELETE
-  TO authenticated
-  USING (id = auth.uid());
-
--- ── friendships ──────────────────────────────
+-- FKs reference user_profiles (not auth.users) so PostgREST can resolve
+-- embedded joins like user_profiles!friendships_requester_id_fkey.
+-- Deletion still cascades from auth.users through user_profiles.
 CREATE TABLE IF NOT EXISTS public.friendships (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  requester_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  addressee_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  requester_id UUID NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+  addressee_id UUID NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
   status       TEXT NOT NULL DEFAULT 'pending'
                  CHECK (status IN ('pending', 'accepted', 'declined', 'blocked')),
   created_at   TIMESTAMPTZ DEFAULT NOW(),
@@ -49,30 +29,6 @@ CREATE TABLE IF NOT EXISTS public.friendships (
   UNIQUE (requester_id, addressee_id)
 );
 
-ALTER TABLE public.friendships ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "friendships_select_parties"
-  ON public.friendships FOR SELECT
-  TO authenticated
-  USING (requester_id = auth.uid() OR addressee_id = auth.uid());
-
-CREATE POLICY "friendships_insert_requester"
-  ON public.friendships FOR INSERT
-  TO authenticated
-  WITH CHECK (requester_id = auth.uid());
-
-CREATE POLICY "friendships_update_addressee"
-  ON public.friendships FOR UPDATE
-  TO authenticated
-  USING (addressee_id = auth.uid())
-  WITH CHECK (addressee_id = auth.uid());
-
-CREATE POLICY "friendships_delete_parties"
-  ON public.friendships FOR DELETE
-  TO authenticated
-  USING (requester_id = auth.uid() OR addressee_id = auth.uid());
-
--- ── conversations ─────────────────────────────
 CREATE TABLE IF NOT EXISTS public.conversations (
   id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   type       TEXT NOT NULL DEFAULT 'dm' CHECK (type IN ('dm', 'group')),
@@ -83,8 +39,107 @@ CREATE TABLE IF NOT EXISTS public.conversations (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
-ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS public.conversation_members (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id UUID NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
+  user_id         UUID NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+  joined_at       TIMESTAMPTZ DEFAULT NOW(),
+  last_read_at    TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (conversation_id, user_id)
+);
 
+CREATE TABLE IF NOT EXISTS public.messages (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id UUID NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
+  sender_id       UUID NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+  content         TEXT NOT NULL,
+  message_type    TEXT DEFAULT 'text' CHECK (message_type IN ('text', 'trip_share', 'system')),
+  trip_payload    JSONB,
+  created_at      TIMESTAMPTZ DEFAULT NOW(),
+  edited_at       TIMESTAMPTZ
+);
+
+-- Retarget FKs to user_profiles if the tables were previously created
+-- pointing at auth.users (PostgREST embeds need FKs to user_profiles).
+ALTER TABLE public.friendships
+  DROP CONSTRAINT IF EXISTS friendships_requester_id_fkey,
+  ADD CONSTRAINT friendships_requester_id_fkey
+    FOREIGN KEY (requester_id) REFERENCES public.user_profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.friendships
+  DROP CONSTRAINT IF EXISTS friendships_addressee_id_fkey,
+  ADD CONSTRAINT friendships_addressee_id_fkey
+    FOREIGN KEY (addressee_id) REFERENCES public.user_profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.conversation_members
+  DROP CONSTRAINT IF EXISTS conversation_members_user_id_fkey,
+  ADD CONSTRAINT conversation_members_user_id_fkey
+    FOREIGN KEY (user_id) REFERENCES public.user_profiles(id) ON DELETE CASCADE;
+ALTER TABLE public.messages
+  DROP CONSTRAINT IF EXISTS messages_sender_id_fkey,
+  ADD CONSTRAINT messages_sender_id_fkey
+    FOREIGN KEY (sender_id) REFERENCES public.user_profiles(id) ON DELETE CASCADE;
+
+-- ── RLS ──────────────────────────────────────
+
+ALTER TABLE public.user_profiles        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.friendships          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.conversations        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.conversation_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.messages             ENABLE ROW LEVEL SECURITY;
+
+-- user_profiles
+DROP POLICY IF EXISTS "user_profiles_select_authenticated" ON public.user_profiles;
+CREATE POLICY "user_profiles_select_authenticated"
+  ON public.user_profiles FOR SELECT
+  TO authenticated
+  USING (true);
+
+DROP POLICY IF EXISTS "user_profiles_insert_own" ON public.user_profiles;
+CREATE POLICY "user_profiles_insert_own"
+  ON public.user_profiles FOR INSERT
+  TO authenticated
+  WITH CHECK (id = auth.uid());
+
+DROP POLICY IF EXISTS "user_profiles_update_own" ON public.user_profiles;
+CREATE POLICY "user_profiles_update_own"
+  ON public.user_profiles FOR UPDATE
+  TO authenticated
+  USING (id = auth.uid())
+  WITH CHECK (id = auth.uid());
+
+DROP POLICY IF EXISTS "user_profiles_delete_own" ON public.user_profiles;
+CREATE POLICY "user_profiles_delete_own"
+  ON public.user_profiles FOR DELETE
+  TO authenticated
+  USING (id = auth.uid());
+
+-- friendships
+DROP POLICY IF EXISTS "friendships_select_parties" ON public.friendships;
+CREATE POLICY "friendships_select_parties"
+  ON public.friendships FOR SELECT
+  TO authenticated
+  USING (requester_id = auth.uid() OR addressee_id = auth.uid());
+
+DROP POLICY IF EXISTS "friendships_insert_requester" ON public.friendships;
+CREATE POLICY "friendships_insert_requester"
+  ON public.friendships FOR INSERT
+  TO authenticated
+  WITH CHECK (requester_id = auth.uid());
+
+DROP POLICY IF EXISTS "friendships_update_addressee" ON public.friendships;
+CREATE POLICY "friendships_update_addressee"
+  ON public.friendships FOR UPDATE
+  TO authenticated
+  USING (addressee_id = auth.uid())
+  WITH CHECK (addressee_id = auth.uid());
+
+DROP POLICY IF EXISTS "friendships_delete_parties" ON public.friendships;
+CREATE POLICY "friendships_delete_parties"
+  ON public.friendships FOR DELETE
+  TO authenticated
+  USING (requester_id = auth.uid() OR addressee_id = auth.uid());
+
+-- conversations
+DROP POLICY IF EXISTS "conversations_select_members" ON public.conversations;
 CREATE POLICY "conversations_select_members"
   ON public.conversations FOR SELECT
   TO authenticated
@@ -96,64 +151,47 @@ CREATE POLICY "conversations_select_members"
     )
   );
 
+DROP POLICY IF EXISTS "conversations_insert_authenticated" ON public.conversations;
 CREATE POLICY "conversations_insert_authenticated"
   ON public.conversations FOR INSERT
   TO authenticated
   WITH CHECK (created_by = auth.uid());
 
+DROP POLICY IF EXISTS "conversations_update_creator" ON public.conversations;
 CREATE POLICY "conversations_update_creator"
   ON public.conversations FOR UPDATE
   TO authenticated
   USING (created_by = auth.uid())
   WITH CHECK (created_by = auth.uid());
 
--- ── conversation_members ──────────────────────
-CREATE TABLE IF NOT EXISTS public.conversation_members (
-  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  conversation_id UUID NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
-  user_id         UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  joined_at       TIMESTAMPTZ DEFAULT NOW(),
-  last_read_at    TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE (conversation_id, user_id)
-);
-
-ALTER TABLE public.conversation_members ENABLE ROW LEVEL SECURITY;
-
+-- conversation_members
+DROP POLICY IF EXISTS "conv_members_select_self" ON public.conversation_members;
 CREATE POLICY "conv_members_select_self"
   ON public.conversation_members FOR SELECT
   TO authenticated
   USING (user_id = auth.uid());
 
+DROP POLICY IF EXISTS "conv_members_insert_authenticated" ON public.conversation_members;
 CREATE POLICY "conv_members_insert_authenticated"
   ON public.conversation_members FOR INSERT
   TO authenticated
   WITH CHECK (true);
 
+DROP POLICY IF EXISTS "conv_members_update_self" ON public.conversation_members;
 CREATE POLICY "conv_members_update_self"
   ON public.conversation_members FOR UPDATE
   TO authenticated
   USING (user_id = auth.uid())
   WITH CHECK (user_id = auth.uid());
 
+DROP POLICY IF EXISTS "conv_members_delete_self" ON public.conversation_members;
 CREATE POLICY "conv_members_delete_self"
   ON public.conversation_members FOR DELETE
   TO authenticated
   USING (user_id = auth.uid());
 
--- ── messages ─────────────────────────────────
-CREATE TABLE IF NOT EXISTS public.messages (
-  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  conversation_id UUID NOT NULL REFERENCES public.conversations(id) ON DELETE CASCADE,
-  sender_id       UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  content         TEXT NOT NULL,
-  message_type    TEXT DEFAULT 'text' CHECK (message_type IN ('text', 'trip_share', 'system')),
-  trip_payload    JSONB,
-  created_at      TIMESTAMPTZ DEFAULT NOW(),
-  edited_at       TIMESTAMPTZ
-);
-
-ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
-
+-- messages
+DROP POLICY IF EXISTS "messages_select_members" ON public.messages;
 CREATE POLICY "messages_select_members"
   ON public.messages FOR SELECT
   TO authenticated
@@ -165,6 +203,7 @@ CREATE POLICY "messages_select_members"
     )
   );
 
+DROP POLICY IF EXISTS "messages_insert_members" ON public.messages;
 CREATE POLICY "messages_insert_members"
   ON public.messages FOR INSERT
   TO authenticated
@@ -177,6 +216,7 @@ CREATE POLICY "messages_insert_members"
     )
   );
 
+DROP POLICY IF EXISTS "messages_update_sender" ON public.messages;
 CREATE POLICY "messages_update_sender"
   ON public.messages FOR UPDATE
   TO authenticated
@@ -184,9 +224,24 @@ CREATE POLICY "messages_update_sender"
   WITH CHECK (sender_id = auth.uid());
 
 -- ── Enable realtime on messages & conversations ──
-ALTER PUBLICATION supabase_realtime ADD TABLE public.messages;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.conversations;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.conversation_members;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.messages;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END;
+$$;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.conversations;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END;
+$$;
+DO $$
+BEGIN
+  ALTER PUBLICATION supabase_realtime ADD TABLE public.conversation_members;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END;
+$$;
 
 -- ── Indexes ──────────────────────────────────
 CREATE INDEX IF NOT EXISTS idx_friendships_requester ON public.friendships (requester_id);

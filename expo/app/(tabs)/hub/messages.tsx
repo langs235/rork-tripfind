@@ -83,7 +83,7 @@ function createStyles(theme: Theme) {
     avatarText: { fontSize: 17, fontWeight: '700', color: ACCENT },
     convInfo: { flex: 1 },
     convName: { fontSize: 15, fontWeight: '600', color: theme.textPrimary, marginBottom: 3 },
-    lastMsg: { fontSize: 13, color: theme.textMuted, numberOfLines: 1 } as never,
+    lastMsg: { fontSize: 13, color: theme.textMuted },
     convMeta: { alignItems: 'flex-end', gap: 6 },
     timeText: { fontSize: 11, color: theme.textMuted },
     unreadBadge: {
