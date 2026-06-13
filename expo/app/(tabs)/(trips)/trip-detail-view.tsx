@@ -32,6 +32,7 @@ import {
   Plus,
   Search,
   X,
+  RefreshCw,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '@/lib/supabase';
@@ -46,6 +47,25 @@ import ShareTripModal, { ShareTripData } from '@/components/ShareTripModal';
 import type { TripBundle, ItineraryDay, ActivityItem } from '@/types/supabase';
 import { useQuery } from '@tanstack/react-query';
 import { discoverApi } from '@/api/discover';
+import { useUsage } from '@/hooks/useUsage';
+import PaywallModal from '@/components/PaywallModal';
+
+const PRICE_COOLDOWN_MS = 60 * 60 * 1000;   // 1 hour per-trip refresh cooldown
+const PRICE_STALE_MS = 48 * 60 * 60 * 1000; // show "last checked" label past 48h
+
+function relativeTimeAgo(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
+  const weeks = Math.floor(days / 7);
+  return weeks === 1 ? 'last week' : `${weeks} weeks ago`;
+}
 
 const CONFETTI_COLORS = ['#FFD700', '#FF6B6B', '#4ECDC4', '#45B7D1', '#96CEB4', '#6B4EFF', '#FFEAA7'];
 
@@ -437,6 +457,13 @@ export default function TripDetailViewScreen() {
   const { colors, isDarkMode, appSettings } = useAppSettings();
   const { user } = useAuth();
   const currency = appSettings.currency ?? 'EUR';
+  const { usage } = useUsage(user?.id);
+
+  // Price refresh state
+  const [pricesCheckedAt, setPricesCheckedAt] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
+  const [pricePaywallVisible, setPricePaywallVisible] = useState(false);
 
   const [bundle, setBundle] = useState<TripBundle | null>(null);
   const [tripRequest, setTripRequest] = useState<{ departure_airport?: string; filter_start_date?: string; filter_end_date?: string } | null>(null);
@@ -492,6 +519,9 @@ export default function TripDetailViewScreen() {
           }
         }
         setBundle(data);
+        if (data) {
+          setPricesCheckedAt((data as { prices_checked_at?: string }).prices_checked_at ?? null);
+        }
         if (data && user) {
           const [saved, savedDb, reqRes] = await Promise.all([
             isTripSaved(user.id, data.trip_request_id),
@@ -593,6 +623,57 @@ export default function TripDetailViewScreen() {
     );
   }, [bundle, bookedActivityIds]);
 
+  const handleRefreshPrices = useCallback(async () => {
+    if (!bundle || !user || refreshing) return;
+
+    // Client-side cooldown check (server enforces the authoritative one).
+    const lastMs = pricesCheckedAt ? new Date(pricesCheckedAt).getTime() : 0;
+    const remaining = PRICE_COOLDOWN_MS - (Date.now() - lastMs);
+    if (lastMs > 0 && remaining > 0) {
+      setRefreshNote(`Available again in ${Math.ceil(remaining / 60000)}m`);
+      return;
+    }
+
+    setRefreshing(true);
+    setRefreshNote(null);
+    try {
+      const { data, error: fnError } = await supabase.functions.invoke('refresh-trip-prices', {
+        body: { tripRequestId: bundle.trip_request_id },
+      });
+      if (fnError) throw fnError;
+
+      if (data?.blocked) { setPricePaywallVisible(true); return; }
+      if (data?.cooldown) {
+        setRefreshNote(`Available again in ${data.retry_after_minutes ?? 60}m`);
+        return;
+      }
+      if (data?.ok) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const mine = (data.bundles as any[] | undefined)?.find((b) => b.id === bundle.id);
+        if (mine) {
+          setBundle((prev) => prev ? {
+            ...prev,
+            total_price_eur: mine.total_price_eur ?? prev.total_price_eur,
+            per_person_eur: mine.per_person_eur ?? prev.per_person_eur,
+            transport_title: mine.transport_title ?? prev.transport_title,
+            transport_price_eur: mine.transport_price_eur ?? prev.transport_price_eur,
+            stay_title: mine.stay_title ?? prev.stay_title,
+            stay_price_eur: mine.stay_price_eur ?? prev.stay_price_eur,
+          } : prev);
+        }
+        setPricesCheckedAt(data.prices_checked_at ?? new Date().toISOString());
+        if (Platform.OS !== 'web') {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+      }
+    } catch (err) {
+      console.error('[TripDetail] refresh prices failed:', err);
+      Alert.alert('Refresh failed', 'Could not refresh prices. Please try again.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [bundle, user, refreshing, pricesCheckedAt]);
+
   if (loading) {
     return (
       <View style={[styles.container, { backgroundColor: colors.backgroundColor }]}>
@@ -622,6 +703,13 @@ export default function TripDetailViewScreen() {
   }
 
   const accent = BUNDLE_ACCENT[bundle.bundle_type] ?? '#6B4EFF';
+
+  // Price refresh derived state
+  const lastCheckedMs = pricesCheckedAt ? new Date(pricesCheckedAt).getTime() : 0;
+  const cooldownRemainingMs = lastCheckedMs > 0 ? PRICE_COOLDOWN_MS - (Date.now() - lastCheckedMs) : 0;
+  const inCooldown = cooldownRemainingMs > 0;
+  const pricesStale = lastCheckedMs > 0 && (Date.now() - lastCheckedMs) > PRICE_STALE_MS;
+  const refreshDisabled = refreshing || inCooldown;
 
   const shareData: ShareTripData | null = bundle ? {
     id: bundleId ?? '',
@@ -721,6 +809,53 @@ export default function TripDetailViewScreen() {
                 {BUNDLE_LABEL[bundle.bundle_type]?.split(' ')[1] ?? 'Trip'}
               </Text>
             </View>
+          </View>
+
+          {/* 1b. Price refresh row */}
+          <View style={styles.refreshRow}>
+            <View style={styles.refreshInfo}>
+              {pricesStale && pricesCheckedAt ? (
+                <Text style={[styles.refreshStaleText, { color: sectionLabel }]} numberOfLines={1}>
+                  Prices last checked {relativeTimeAgo(pricesCheckedAt)}
+                </Text>
+              ) : refreshNote ? (
+                <Text style={[styles.refreshStaleText, { color: accent }]} numberOfLines={1}>
+                  {refreshNote}
+                </Text>
+              ) : (
+                <Text style={[styles.refreshStaleText, { color: sectionLabel }]} numberOfLines={1}>
+                  {pricesCheckedAt ? `Prices updated ${relativeTimeAgo(pricesCheckedAt)}` : 'Live prices'}
+                </Text>
+              )}
+            </View>
+            <TouchableOpacity
+              style={[
+                styles.refreshBtn,
+                { borderColor: accent },
+                refreshDisabled && styles.refreshBtnDisabled,
+              ]}
+              onPress={() => void handleRefreshPrices()}
+              disabled={refreshDisabled}
+              activeOpacity={0.75}
+            >
+              {refreshing ? (
+                <ActivityIndicator size="small" color={accent} />
+              ) : (
+                <RefreshCw size={14} color={inCooldown ? sectionLabel : accent} />
+              )}
+              <Text
+                style={[
+                  styles.refreshBtnText,
+                  { color: inCooldown ? sectionLabel : accent },
+                ]}
+              >
+                {refreshing
+                  ? 'Refreshing…'
+                  : inCooldown
+                    ? `Available in ${Math.ceil(cooldownRemainingMs / 60000)}m`
+                    : 'Refresh prices'}
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* 2. Why this fits you (max 3 lines) */}
@@ -1054,6 +1189,15 @@ export default function TripDetailViewScreen() {
 
       {/* Confetti burst */}
       {showConfetti ? <ConfettiBurst /> : null}
+
+      <PaywallModal
+        visible={pricePaywallVisible}
+        onClose={() => setPricePaywallVisible(false)}
+        limitType="trip"
+        currentTier={usage.tier}
+        used={usage.trips_generated}
+        limit={usage.trips_limit ?? 0}
+      />
     </View>
   );
 }
@@ -1121,6 +1265,27 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   accentBadgeText: { fontSize: 13, fontWeight: '700' as const },
+
+  refreshRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: -4,
+  },
+  refreshInfo: { flex: 1 },
+  refreshStaleText: { fontSize: 12 },
+  refreshBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1.5,
+  },
+  refreshBtnDisabled: { opacity: 0.55 },
+  refreshBtnText: { fontSize: 13, fontWeight: '600' as const },
 
   card: {
     borderRadius: 18,

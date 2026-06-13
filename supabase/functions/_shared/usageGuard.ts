@@ -96,3 +96,50 @@ async function incrementUsage(
     p_field: field,
   });
 }
+
+// Read-only availability check — does NOT increment. Use when the credit should
+// only be consumed after the operation succeeds (caller increments via
+// incrementUsageField on success).
+export async function checkUsageAvailable(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  usageField: UsageField,
+  limitField: LimitField,
+): Promise<{ allowed: boolean; tier: string; used: number; limit: number | null }> {
+  if (WHITELISTED_USER_IDS.includes(userId)) {
+    return { allowed: true, tier: 'whitelisted', used: 0, limit: null };
+  }
+
+  const { data: sub } = await supabase
+    .from('user_subscriptions')
+    .select('tier')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  const tier = ((sub?.tier as string) || 'free') as keyof typeof TIER_LIMITS;
+  const limits = TIER_LIMITS[tier] ?? TIER_LIMITS.free;
+  const limit = limits[limitField];
+
+  const month = getCurrentMonth();
+  const { data: usage } = await supabase
+    .from('user_monthly_usage')
+    .select(usageField)
+    .eq('user_id', userId)
+    .eq('usage_month', month)
+    .maybeSingle();
+
+  const used = (usage?.[usageField] as number) ?? 0;
+
+  if (limit === null) return { allowed: true, tier, used, limit: null };
+  return { allowed: used < limit, tier, used, limit };
+}
+
+// Increment a usage counter directly (use after a successful operation that was
+// gated by checkUsageAvailable). Whitelisted users are still tracked.
+export async function incrementUsageField(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  field: UsageField,
+): Promise<void> {
+  await incrementUsage(supabase, userId, field);
+}
