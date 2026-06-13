@@ -511,6 +511,27 @@ export default function TripsScreen() {
           photo_url: photoUrl,
         };
       });
+      // Backfill the routing link for checks whose trip_request_id was lost by an
+      // earlier un-awaited write. Match a completed trip_request by destination so
+      // the card opens the existing bundle instead of re-running generation.
+      const unlinked = checkedEntries.filter(e => !e.trip_request_id);
+      if (unlinked.length > 0) {
+        const { data: reqs } = await supabase
+          .from('trip_requests')
+          .select('id, destination_name, destination_country')
+          .eq('user_id', user.id)
+          .eq('status', 'completed')
+          .order('created_at', { ascending: false });
+        if (!guard.aborted && reqs && reqs.length > 0) {
+          for (const e of unlinked) {
+            const match = reqs.find(r =>
+              r.destination_name === e.destination_name &&
+              (r.destination_country ?? '') === (e.destination_country ?? ''));
+            if (match) e.trip_request_id = match.id as string;
+          }
+        }
+      }
+
       // rcData is ordered created_at DESC, so the first entry per key wins (latest check)
       checkedEntries.forEach(e => {
         const key = countryToClusterKey(e.destination_country);

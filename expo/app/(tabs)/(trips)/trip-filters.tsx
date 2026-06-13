@@ -215,6 +215,31 @@ export default function TripFiltersScreen() {
     if (!destinationName?.trim()) { Alert.alert('Missing destination', 'Please go back and select a destination.'); return; }
     if (!canGenerateTrip) { setPaywallVisible(true); return; }
 
+    // Existence guard: if this reality check was already planned into a completed
+    // trip that still has bundles, open those instead of re-running the full
+    // generation pipeline. Prevents the "tap Go → regenerate an existing trip" bug.
+    if (realityCheckId?.trim()) {
+      const { data: rc } = await supabase
+        .from('reality_checks')
+        .select('trip_request_id')
+        .eq('id', realityCheckId.trim())
+        .maybeSingle();
+      const existingReqId = (rc?.trip_request_id as string | null) ?? null;
+      if (existingReqId) {
+        const { count } = await supabase
+          .from('trip_bundles')
+          .select('id', { count: 'exact', head: true })
+          .eq('trip_request_id', existingReqId);
+        if ((count ?? 0) > 0) {
+          router.replace({
+            pathname: '/(tabs)/(trips)/trip-results',
+            params: { tripRequestId: existingReqId },
+          });
+          return;
+        }
+      }
+    }
+
     setIsSubmitting(true);
     try {
       if (departureAirport.trim()) await AsyncStorage.setItem(AIRPORT_KEY, departureAirport.trim());
@@ -258,7 +283,9 @@ export default function TripFiltersScreen() {
       if (error) throw error;
 
       if (realityCheckId?.trim()) {
-        void supabase.from('reality_checks').update({ trip_request_id: tripRequest.id }).eq('id', realityCheckId.trim());
+        // Awaited (was fire-and-forget): this link is what lets My Trips route a
+        // checked trip straight to its existing bundle instead of re-generating.
+        await supabase.from('reality_checks').update({ trip_request_id: tripRequest.id }).eq('id', realityCheckId.trim());
       }
 
       fetch('https://tbxbmdlndvemiswbhygk.supabase.co/functions/v1/process-trip', {
