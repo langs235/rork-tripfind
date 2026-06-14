@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Share,
   Dimensions,
+  ImageBackground,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
@@ -67,6 +68,8 @@ export default function TripResultsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
 
   useEffect(() => {
     if (!tripRequestId) {
@@ -76,7 +79,9 @@ export default function TripResultsScreen() {
     }
 
     const fetchData = async () => {
-      const [bundlesRes, requestRes] = await Promise.all([
+      // Fetch bundles, trip request details, and the originating photo in parallel.
+      // The photo path lives in reality_checks → media_inputs via FK embed.
+      const [bundlesRes, requestRes, rcRes] = await Promise.all([
         supabase
           .from('trip_bundles')
           .select('*')
@@ -87,6 +92,11 @@ export default function TripResultsScreen() {
           .select('destination_name, destination_country, filter_start_date, filter_end_date, filter_budget_eur, filter_vibe, filter_pace, activities_enabled, departure_airport, created_from')
           .eq('id', tripRequestId)
           .single(),
+        supabase
+          .from('reality_checks')
+          .select('media_inputs(storage_path)')
+          .eq('trip_request_id', tripRequestId)
+          .maybeSingle(),
       ]);
 
       if (bundlesRes.error) {
@@ -101,6 +111,15 @@ export default function TripResultsScreen() {
 
       if (requestRes.data) {
         setTripRequest(requestRes.data as Record<string, unknown>);
+      }
+
+      // Resolve the public photo URL from the originating media input.
+      const storagePath = (rcRes.data as any)?.media_inputs?.storage_path ?? null;
+      if (storagePath) {
+        const { data: urlData } = supabase.storage.from('media').getPublicUrl(storagePath as string);
+        const resolved = urlData?.publicUrl ?? null;
+        setPhotoUrl(resolved);
+        if (__DEV__) console.log('[TripResults] background photo URL:', resolved);
       }
 
       setLoading(false);
@@ -189,21 +208,43 @@ export default function TripResultsScreen() {
   const destName = bundle.destination_name ?? '';
   const destCountry = bundle.destination_country ?? '';
 
+  const hasPhoto = !!photoUrl && !photoLoadFailed;
+
   return (
     <View style={styles.root}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Dynamic per-bundle background gradient */}
-      <LinearGradient
-        colors={[meta.gradientStart, BG] as [string, string]}
-        locations={[0, 0.55]}
-        style={StyleSheet.absoluteFill}
-      />
+      {/* Background layer — photo when available, gradient fallback otherwise */}
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        {hasPhoto ? (
+          <>
+            <ImageBackground
+              source={{ uri: photoUrl! }}
+              style={StyleSheet.absoluteFill}
+              resizeMode="cover"
+              onError={() => setPhotoLoadFailed(true)}
+            />
+            {/* Dark overlay for text legibility */}
+            <View style={[StyleSheet.absoluteFill, styles.photoDarkOverlay]} />
+            {/* Subtle bundle-type tint on top of the dark layer */}
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: meta.typeColor + '18' }]} />
+          </>
+        ) : (
+          <LinearGradient
+            colors={[meta.gradientStart, BG] as [string, string]}
+            locations={[0, 0.55]}
+            style={StyleSheet.absoluteFill}
+          />
+        )}
+      </View>
 
-      {/* Glow orb */}
+      {/* Glow orb — slightly less opaque over a photo so it doesn't fight the image */}
       <View
         pointerEvents="none"
-        style={[styles.glowOrb, { backgroundColor: meta.typeColor }]}
+        style={[
+          styles.glowOrb,
+          { backgroundColor: meta.typeColor + (hasPhoto ? '0f' : '1a') },
+        ]}
       />
 
       {/* Top bar */}
@@ -255,7 +296,7 @@ export default function TripResultsScreen() {
           <Text style={styles.tripSummary} numberOfLines={2}>{bundle.trip_summary}</Text>
         ) : null}
 
-        {/* Cost breakdown card */}
+        {/* Cost breakdown card — darker glass when photo is behind it */}
         {(showTransport || showStay) ? (
           <View style={styles.breakdownCard}>
             {showTransport ? (
@@ -381,14 +422,16 @@ const styles = StyleSheet.create({
   retryBtn: { backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 13, borderRadius: 12, marginTop: 8 },
   retryBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 
+  photoDarkOverlay: { backgroundColor: 'rgba(7,7,13,0.72)' },
+
   glowOrb: {
     position: 'absolute',
-    top: -(SCREEN_W * 0.5),
-    left: SCREEN_W * 0.1,
-    width: SCREEN_W * 0.8,
-    height: SCREEN_W * 0.8,
-    borderRadius: SCREEN_W * 0.4,
-    opacity: 0.18,
+    top: -80,
+    left: '50%',
+    marginLeft: -130,
+    width: 260,
+    height: 260,
+    borderRadius: 130,
   },
 
   topBar: {
@@ -451,11 +494,12 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
 
+  // Semi-transparent dark glass — works over both photo and gradient backgrounds
   breakdownCard: {
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(7,7,13,0.55)',
     paddingVertical: 4,
   },
   breakdownRow: {
