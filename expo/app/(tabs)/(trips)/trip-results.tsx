@@ -1,57 +1,56 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Image,
+  Share,
+  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams, Stack } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
-import { getDestinationImage } from '@/lib/destinationImage';
 import type { TripBundle } from '@/types/supabase';
 import { useTheme } from '@/contexts/ThemeContext';
 
+const BG = '#07070D';
 const ACCENT = '#6C63FF';
-const CARD_BG = 'rgba(255,255,255,0.04)';
-const CARD_BORDER = 'rgba(255,255,255,0.07)';
+const { width: SCREEN_W } = Dimensions.get('window');
 
 const BUNDLE_META: Record<string, {
   label: string;
-  tagline: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  accentColor: string;
-  badgeBg: string;
-  badgeBorder: string;
+  typeColor: string;
+  typeBg: string;
+  typeBorder: string;
+  gradientStart: string;
+  ctaTextColor: string;
 }> = {
   cheapest: {
     label: 'Cheapest',
-    tagline: 'Best price, great experience',
-    icon: 'cash-outline',
-    accentColor: '#00D4A0',
-    badgeBg: 'rgba(0,212,160,0.12)',
-    badgeBorder: 'rgba(0,212,160,0.25)',
+    typeColor: '#00D4A0',
+    typeBg: 'rgba(0,212,160,0.12)',
+    typeBorder: 'rgba(0,212,160,0.25)',
+    gradientStart: '#0a3028',
+    ctaTextColor: '#07070D',
   },
   'best-fit': {
     label: 'Best Fit',
-    tagline: 'Matched to your preferences',
-    icon: 'star-outline',
-    accentColor: '#6C63FF',
-    badgeBg: 'rgba(108,99,255,0.12)',
-    badgeBorder: 'rgba(108,99,255,0.25)',
+    typeColor: '#a78bfa',
+    typeBg: 'rgba(167,139,250,0.12)',
+    typeBorder: 'rgba(167,139,250,0.25)',
+    gradientStart: '#1e1040',
+    ctaTextColor: '#fff',
   },
   'best-value': {
     label: 'Best Value',
-    tagline: 'Quality meets affordability',
-    icon: 'trophy-outline',
-    accentColor: '#FF9500',
-    badgeBg: 'rgba(255,149,0,0.12)',
-    badgeBorder: 'rgba(255,149,0,0.25)',
+    typeColor: '#FF9500',
+    typeBg: 'rgba(255,149,0,0.12)',
+    typeBorder: 'rgba(255,149,0,0.25)',
+    gradientStart: '#2d1800',
+    ctaTextColor: '#07070D',
   },
 };
 
@@ -59,7 +58,7 @@ const ORDER: TripBundle['bundle_type'][] = ['cheapest', 'best-fit', 'best-value'
 
 export default function TripResultsScreen() {
   const router = useRouter();
-  const { theme } = useTheme();
+  useTheme();
   const { tripRequestId } = useLocalSearchParams<{ tripRequestId: string }>();
   const insets = useSafeAreaInsets();
 
@@ -67,6 +66,7 @@ export default function TripResultsScreen() {
   const [tripRequest, setTripRequest] = useState<Record<string, unknown> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [activeIdx, setActiveIdx] = useState(0);
 
   useEffect(() => {
     if (!tripRequestId) {
@@ -109,11 +109,24 @@ export default function TripResultsScreen() {
     void fetchData();
   }, [tripRequestId]);
 
+  const available = bundles.filter((b) => !b.is_unavailable);
+
+  const handleShare = useCallback(async (bundle: TripBundle) => {
+    try {
+      const title = bundle.trip_title ?? `${bundle.destination_name} Trip`;
+      await Share.share({
+        message: `${title} — €${bundle.total_price_eur} total (${bundle.destination_name}, ${bundle.destination_country})`,
+      });
+    } catch {
+      // user cancelled
+    }
+  }, []);
+
   if (loading) {
     return (
-      <View style={[styles.root, { backgroundColor: theme.background }]}>
+      <View style={styles.root}>
         <Stack.Screen options={{ headerShown: false }} />
-        <View style={styles.loadingCenter}>
+        <View style={styles.centered}>
           <ActivityIndicator size="large" color={ACCENT} />
           <Text style={styles.loadingText}>Loading your trips…</Text>
         </View>
@@ -123,9 +136,9 @@ export default function TripResultsScreen() {
 
   if (error || bundles.length === 0) {
     return (
-      <View style={[styles.root, { backgroundColor: theme.background }]}>
+      <View style={styles.root}>
         <Stack.Screen options={{ headerShown: false }} />
-        <View style={styles.loadingCenter}>
+        <View style={styles.centered}>
           <Ionicons name="alert-circle-outline" size={48} color="rgba(255,255,255,0.3)" />
           <Text style={styles.errorTitle}>No trips found</Text>
           <Text style={styles.errorBody}>
@@ -143,16 +156,16 @@ export default function TripResultsScreen() {
   if (allUnavailable) {
     const reason = bundles[0]?.unavailable_reason ?? 'No combinations matched your filters.';
     return (
-      <View style={[styles.root, { backgroundColor: theme.background }]}>
+      <View style={styles.root}>
         <Stack.Screen options={{ headerShown: false }} />
         <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
             <Ionicons name="arrow-back-outline" size={20} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.topTitle}>No Trips Available</Text>
           <View style={{ width: 44 }} />
         </View>
-        <View style={styles.loadingCenter}>
+        <View style={styles.centered}>
           <Ionicons name="alert-circle-outline" size={48} color="rgba(108,99,255,0.6)" />
           <Text style={[styles.errorTitle, { marginTop: 12 }]}>No matches found</Text>
           <Text style={styles.errorBody}>{reason}</Text>
@@ -164,47 +177,172 @@ export default function TripResultsScreen() {
     );
   }
 
-  const destName = bundles[0]?.destination_name ?? '';
-  const destCountry = bundles[0]?.destination_country ?? '';
-  const destImage = destName ? getDestinationImage(destName, destCountry) : null;
+  const safeIdx = Math.min(activeIdx, available.length - 1);
+  const bundle = available[safeIdx];
+  const meta = BUNDLE_META[bundle.bundle_type] ?? BUNDLE_META['best-fit'];
+
+  const showTransport =
+    !!bundle.transport_title &&
+    bundle.transport_title !== 'UNKNOWN' &&
+    bundle.transport_from_iata !== 'UNKNOWN';
+  const showStay = !!bundle.stay_title && bundle.stay_title !== 'UNKNOWN';
+  const destName = bundle.destination_name ?? '';
+  const destCountry = bundle.destination_country ?? '';
 
   return (
-    <View style={[styles.root, { backgroundColor: theme.background }]}>
+    <View style={styles.root}>
       <Stack.Screen options={{ headerShown: false }} />
 
-      {destImage ? (
-        <View style={styles.heroWrap}>
-          <Image source={{ uri: destImage }} style={styles.heroImage} />
-          <LinearGradient
-            colors={['rgba(7,7,13,0)', 'rgba(7,7,13,0.75)', theme.background] as [string, string, string]}
-            style={styles.heroFade}
-          />
-        </View>
-      ) : null}
+      {/* Dynamic per-bundle background gradient */}
+      <LinearGradient
+        colors={[meta.gradientStart, BG] as [string, string]}
+        locations={[0, 0.55]}
+        style={StyleSheet.absoluteFill}
+      />
 
+      {/* Glow orb */}
+      <View
+        pointerEvents="none"
+        style={[styles.glowOrb, { backgroundColor: meta.typeColor }]}
+      />
+
+      {/* Top bar */}
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.iconBtn}>
           <Ionicons name="arrow-back-outline" size={20} color="#fff" />
         </TouchableOpacity>
         <View style={styles.topCenter}>
-          <Text style={styles.topTitle}>Your Trip Options</Text>
-          {destName ? (
-            <Text style={styles.topSub}>{destName}, {destCountry}</Text>
-          ) : null}
+          <Text style={styles.topTitle}>{destName}</Text>
+          {destCountry ? <Text style={styles.topSub}>{destCountry}</Text> : null}
         </View>
         <TouchableOpacity
-          style={styles.compareBtn}
-          onPress={() => router.push({ pathname: '/(tabs)/(trips)/trip-compare', params: { tripRequestId } })}
+          style={styles.iconBtn}
+          onPress={() =>
+            router.push({
+              pathname: '/(tabs)/(trips)/trip-compare',
+              params: { tripRequestId },
+            })
+          }
         >
           <Ionicons name="git-compare-outline" size={18} color="#fff" />
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {tripRequest ? (
+      {/* Card content — fills remaining space, pinned to bottom */}
+      <View style={styles.content}>
+        {/* Type badge */}
+        <View style={[styles.typeBadge, { backgroundColor: meta.typeBg, borderColor: meta.typeBorder }]}>
+          <Text style={[styles.typeLabel, { color: meta.typeColor }]}>{meta.label}</Text>
+        </View>
+
+        {/* Price hero */}
+        <Text style={styles.priceHero}>
+          €{bundle.total_price_eur?.toLocaleString() ?? '—'}
+        </Text>
+        {bundle.per_person_eur ? (
+          <Text style={styles.perPerson}>
+            €{bundle.per_person_eur.toLocaleString()} per person
+          </Text>
+        ) : null}
+
+        {/* Trip title */}
+        {bundle.trip_title ? (
+          <Text style={styles.tripTitle} numberOfLines={2}>{bundle.trip_title}</Text>
+        ) : null}
+
+        {/* Trip summary */}
+        {bundle.trip_summary ? (
+          <Text style={styles.tripSummary} numberOfLines={2}>{bundle.trip_summary}</Text>
+        ) : null}
+
+        {/* Cost breakdown card */}
+        {(showTransport || showStay) ? (
+          <View style={styles.breakdownCard}>
+            {showTransport ? (
+              <View style={styles.breakdownRow}>
+                <Ionicons name="airplane-outline" size={15} color="rgba(255,255,255,0.5)" />
+                <Text style={styles.breakdownLabel} numberOfLines={1}>{bundle.transport_title}</Text>
+                <Text style={[styles.breakdownPrice, { color: meta.typeColor }]}>
+                  {bundle.transport_price_eur != null
+                    ? `€${bundle.transport_price_eur.toLocaleString()}`
+                    : '—'}
+                </Text>
+              </View>
+            ) : null}
+            {showTransport && showStay ? <View style={styles.breakdownSep} /> : null}
+            {showStay ? (
+              <View style={styles.breakdownRow}>
+                <Ionicons name="bed-outline" size={15} color="rgba(255,255,255,0.5)" />
+                <Text style={styles.breakdownLabel} numberOfLines={1}>{bundle.stay_title}</Text>
+                <Text style={[styles.breakdownPrice, { color: meta.typeColor }]}>
+                  {bundle.stay_price_eur != null
+                    ? `€${bundle.stay_price_eur.toLocaleString()}`
+                    : '—'}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* CTA row */}
+        <View style={styles.ctaRow}>
           <TouchableOpacity
-            style={styles.adjustBanner}
-            onPress={() => router.push({
+            style={[styles.ctaMain, { backgroundColor: meta.typeColor }]}
+            onPress={() =>
+              router.push({
+                pathname: '/(tabs)/(trips)/trip-detail-view',
+                params: { bundleId: bundle.id },
+              })
+            }
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.ctaMainText, { color: meta.ctaTextColor }]}>
+              View full itinerary
+            </Text>
+            <Ionicons name="chevron-forward" size={18} color={meta.ctaTextColor} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.ctaShare}
+            onPress={() => void handleShare(bundle)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="share-outline" size={20} color="#fff" />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Type switcher tabs */}
+      <View style={styles.tabsWrap}>
+        {available.map((b, idx) => {
+          const m = BUNDLE_META[b.bundle_type] ?? BUNDLE_META['best-fit'];
+          const isActive = idx === safeIdx;
+          return (
+            <TouchableOpacity
+              key={b.id}
+              style={[
+                styles.tab,
+                isActive && { backgroundColor: m.typeColor, borderColor: m.typeColor },
+              ]}
+              onPress={() => setActiveIdx(idx)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.tabLabel, isActive && styles.tabLabelActive]}>
+                {m.label}
+              </Text>
+              <Text style={[styles.tabPrice, isActive && styles.tabPriceActive]}>
+                €{b.total_price_eur?.toLocaleString()}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {/* Adjust filters */}
+      {tripRequest ? (
+        <TouchableOpacity
+          style={styles.adjustRow}
+          onPress={() =>
+            router.push({
               pathname: '/(tabs)/(trips)/trip-filters',
               params: {
                 destinationName: tripRequest.destination_name as string,
@@ -218,234 +356,172 @@ export default function TripResultsScreen() {
                 activitiesEnabled: String(tripRequest.activities_enabled ?? true),
                 departureAirport: (tripRequest.departure_airport as string) ?? '',
               },
-            })}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="options-outline" size={16} color={ACCENT} />
-            <Text style={styles.adjustBannerText}>Not happy with these options? Adjust your filters</Text>
-            <Ionicons name="chevron-forward" size={16} color={ACCENT} />
-          </TouchableOpacity>
-        ) : null}
+            })
+          }
+          activeOpacity={0.7}
+        >
+          <Ionicons name="options-outline" size={14} color="rgba(255,255,255,0.35)" />
+          <Text style={styles.adjustText}>Adjust filters</Text>
+          <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.35)" />
+        </TouchableOpacity>
+      ) : null}
 
-        {bundles.map((bundle) => {
-          if (bundle.is_unavailable) return null;
-          const meta = BUNDLE_META[bundle.bundle_type] ?? BUNDLE_META['best-fit'];
-          return (
-            <TouchableOpacity
-              key={bundle.id}
-              style={styles.bundleCard}
-              onPress={() =>
-                router.push({
-                  pathname: '/(tabs)/(trips)/trip-detail-view',
-                  params: { bundleId: bundle.id },
-                })
-              }
-              activeOpacity={0.8}
-            >
-              <View style={styles.cardTopRow}>
-                <View style={[styles.badge, { backgroundColor: meta.badgeBg, borderColor: meta.badgeBorder }]}>
-                  <Ionicons name={meta.icon} size={13} color={meta.accentColor} />
-                  <Text style={[styles.badgeLabel, { color: meta.accentColor }]}>{meta.label}</Text>
-                </View>
-                <Text style={styles.cardTagline}>{meta.tagline}</Text>
-              </View>
-
-              {bundle.trip_title ? (
-                <Text style={styles.tripTitle}>{bundle.trip_title}</Text>
-              ) : null}
-
-              {bundle.trip_summary ? (
-                <Text style={styles.tripSummary} numberOfLines={2}>{bundle.trip_summary}</Text>
-              ) : null}
-
-              <View style={styles.priceRow}>
-                <Ionicons name="cash-outline" size={16} color={meta.accentColor} />
-                <Text style={styles.priceTotal}>€{bundle.total_price_eur?.toLocaleString()}</Text>
-                {bundle.per_person_eur ? (
-                  <Text style={styles.pricePer}>· €{bundle.per_person_eur.toLocaleString()} / person</Text>
-                ) : null}
-              </View>
-
-              <View style={styles.detailsGrid}>
-                {bundle.transport_title ? (
-                  <View style={styles.detailPill}>
-                    <Ionicons name="airplane-outline" size={13} color="rgba(255,255,255,0.5)" />
-                    <Text style={styles.detailText} numberOfLines={1}>{bundle.transport_title}</Text>
-                    {bundle.transport_price_eur ? (
-                      <Text style={[styles.detailPrice, { color: meta.accentColor }]}>
-                        €{bundle.transport_price_eur}
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : null}
-                {bundle.stay_title ? (
-                  <View style={styles.detailPill}>
-                    <Ionicons name="bed-outline" size={13} color="rgba(255,255,255,0.5)" />
-                    <Text style={styles.detailText} numberOfLines={1}>{bundle.stay_title}</Text>
-                    {bundle.stay_price_eur ? (
-                      <Text style={[styles.detailPrice, { color: meta.accentColor }]}>
-                        €{bundle.stay_price_eur}
-                      </Text>
-                    ) : null}
-                  </View>
-                ) : null}
-              </View>
-
-              {bundle.route_status === 'calculated' && bundle.route_plan?.summary ? (
-                <TouchableOpacity
-                  style={styles.routeSummary}
-                  onPress={(e) => {
-                    e.stopPropagation();
-                    router.push({ pathname: '/(tabs)/(trips)/route-plan', params: { bundleId: bundle.id } });
-                  }}
-                  activeOpacity={0.75}
-                >
-                  <Ionicons name="navigate-outline" size={13} color={ACCENT} />
-                  <Text style={styles.routeText}>
-                    {`🚌 Leave ${bundle.route_plan.summary.must_leave_home_by}  ✈️  🏨 Arrive ${bundle.route_plan.summary.arrives_hotel_at}`}
-                  </Text>
-                  {bundle.route_plan.summary.total_ground_cost_eur > 0 ? (
-                    <Text style={styles.routePrice}>€{bundle.route_plan.summary.total_ground_cost_eur.toFixed(0)}</Text>
-                  ) : null}
-                  <Ionicons name="chevron-forward" size={13} color={ACCENT} />
-                </TouchableOpacity>
-              ) : null}
-
-              <View style={[styles.cardCta, { borderColor: meta.accentColor }]}>
-                <Text style={[styles.ctaText, { color: meta.accentColor }]}>View full itinerary</Text>
-                <Ionicons name="chevron-forward" size={16} color={meta.accentColor} />
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <View style={{ height: insets.bottom + 8 }} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: BG },
 
-  heroWrap: { position: 'absolute', top: 0, left: 0, right: 0, height: 260 },
-  heroImage: { width: '100%', height: '100%', opacity: 0.4 },
-  heroFade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 140 },
-
-  loadingCenter: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 40 },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16, padding: 40 },
   loadingText: { fontSize: 15, color: 'rgba(255,255,255,0.5)' },
   errorTitle: { fontSize: 20, fontWeight: '700', color: '#fff', textAlign: 'center' },
   errorBody: { fontSize: 14, color: 'rgba(255,255,255,0.5)', textAlign: 'center', lineHeight: 20 },
   retryBtn: { backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 13, borderRadius: 12, marginTop: 8 },
   retryBtnText: { color: '#fff', fontSize: 15, fontWeight: '600' },
 
+  glowOrb: {
+    position: 'absolute',
+    top: -(SCREEN_W * 0.5),
+    left: SCREEN_W * 0.1,
+    width: SCREEN_W * 0.8,
+    height: SCREEN_W * 0.8,
+    borderRadius: SCREEN_W * 0.4,
+    opacity: 0.18,
+  },
+
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingBottom: 12,
+    paddingBottom: 8,
   },
-  backBtn: {
+  iconBtn: {
     width: 40, height: 40, borderRadius: 13,
     alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.08)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
   },
-  compareBtn: {
-    width: 40, height: 40, borderRadius: 13,
-    alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-  },
-  topCenter: { alignItems: 'center' },
+  topCenter: { alignItems: 'center', flex: 1, paddingHorizontal: 8 },
   topTitle: { fontSize: 17, fontWeight: '700', color: '#fff' },
   topSub: { fontSize: 12, color: 'rgba(255,255,255,0.45)', marginTop: 2 },
 
-  scroll: { paddingHorizontal: 18, paddingBottom: 60, gap: 16, paddingTop: 8 },
-
-  adjustBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    backgroundColor: 'rgba(108,99,255,0.08)',
-    borderColor: 'rgba(108,99,255,0.2)',
-  },
-  adjustBannerText: { flex: 1, fontSize: 13, fontWeight: '500', color: ACCENT },
-
-  bundleCard: {
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
+  content: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 8,
+    justifyContent: 'flex-end',
+    paddingBottom: 16,
     gap: 12,
-    backgroundColor: CARD_BG,
-    borderColor: CARD_BORDER,
   },
-  cardTopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+
+  typeBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: 20,
     borderWidth: 1,
   },
-  badgeLabel: { fontSize: 13, fontWeight: '700' },
-  cardTagline: { fontSize: 12, color: 'rgba(255,255,255,0.4)' },
+  typeLabel: { fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
 
-  tripTitle: { fontSize: 19, fontWeight: '700', color: '#fff', letterSpacing: -0.3 },
-  tripSummary: { fontSize: 13, color: 'rgba(255,255,255,0.55)', lineHeight: 19 },
-
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+  priceHero: {
+    fontSize: 58,
+    fontWeight: '900',
+    color: '#fff',
+    letterSpacing: -2,
+    lineHeight: 62,
   },
-  priceTotal: { fontSize: 22, fontWeight: '800', color: '#fff' },
-  pricePer: { fontSize: 13, color: 'rgba(255,255,255,0.4)' },
-
-  detailsGrid: { gap: 8 },
-  detailPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+  perPerson: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.45)',
+    marginTop: -4,
   },
-  detailText: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.6)' },
-  detailPrice: { fontSize: 13, fontWeight: '600' },
 
-  routeSummary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
+  tripTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#fff',
+    letterSpacing: -0.3,
+  },
+  tripSummary: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.55)',
+    lineHeight: 19,
+  },
+
+  breakdownCard: {
+    borderRadius: 16,
     borderWidth: 1,
-    backgroundColor: 'rgba(108,99,255,0.08)',
-    borderColor: 'rgba(108,99,255,0.2)',
+    borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    paddingVertical: 4,
   },
-  routeText: { flex: 1, fontSize: 12, fontWeight: '500', color: 'rgba(196,181,253,0.9)' },
-  routePrice: { fontSize: 12, fontWeight: '600', color: 'rgba(255,255,255,0.4)' },
+  breakdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  breakdownSep: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    marginHorizontal: 14,
+  },
+  breakdownLabel: { flex: 1, fontSize: 13, color: 'rgba(255,255,255,0.6)' },
+  breakdownPrice: { fontSize: 13, fontWeight: '600' },
 
-  cardCta: {
+  ctaRow: { flexDirection: 'row', gap: 10 },
+  ctaMain: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    marginTop: 4,
+    paddingVertical: 15,
+    borderRadius: 16,
   },
-  ctaText: { fontSize: 14, fontWeight: '600' },
+  ctaMainText: { fontSize: 15, fontWeight: '700' },
+  ctaShare: {
+    width: 52, height: 52,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+
+  tabsWrap: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingTop: 4,
+  },
+  tab: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    gap: 2,
+  },
+  tabLabel: { fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.7)' },
+  tabLabelActive: { color: '#07070D' },
+  tabPrice: { fontSize: 11, color: 'rgba(255,255,255,0.45)' },
+  tabPriceActive: { color: '#07070D' },
+
+  adjustRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 14,
+    paddingBottom: 4,
+  },
+  adjustText: { fontSize: 13, color: 'rgba(255,255,255,0.35)' },
 });
