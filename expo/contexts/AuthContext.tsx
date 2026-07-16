@@ -62,6 +62,20 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
       const everLoggedIn = await AsyncStorage.getItem(HAS_EVER_LOGGED_IN_KEY);
       setHasEverLoggedIn(everLoggedIn === 'true');
       setIsLoading(false);
+    }).catch(async () => {
+      // Offline / network failure while loading the initial session. Don't hang
+      // on the splash — fall back to any locally cached onboarding state and let
+      // the app render. onAuthStateChange will pick the session up once the
+      // network returns.
+      try {
+        const onboarding = await AsyncStorage.getItem(ONBOARDING_KEY);
+        setHasCompletedOnboarding(onboarding === 'true');
+        const everLoggedIn = await AsyncStorage.getItem(HAS_EVER_LOGGED_IN_KEY);
+        setHasEverLoggedIn(everLoggedIn === 'true');
+      } catch {
+        // AsyncStorage unavailable — nothing more we can do; still stop loading.
+      }
+      setIsLoading(false);
     });
 
     // Listen for auth state changes
