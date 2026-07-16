@@ -502,7 +502,10 @@ export default function FindScreen() {
       .then(({ data }) => {
         if (!data || data.length === 0) { setRecentDests(PLACEHOLDER_DESTINATIONS); return; }
         setRecentDests(data.map(r => ({ name: r.destination_name, flag: countryFlag(r.destination_country) })));
-      });
+      })
+      // Offline / network failure — fall back to placeholders instead of letting
+      // the rejection surface as an unhandled "Network request failed".
+      .catch(() => setRecentDests(PLACEHOLDER_DESTINATIONS));
   }, [user?.id]);
 
   // ── Existing logic (unchanged) ────────────────────────────────────────────
