@@ -80,43 +80,50 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
 
     // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (event === 'SIGNED_IN' && session?.user) {
-        // Register for push notifications — store in user_metadata AND push_tokens table.
-        registerForPushNotifications().then((pushToken) => {
-          if (pushToken) {
-            void supabase.auth.updateUser({ data: { push_token: pushToken } });
-            void supabase.from('push_tokens').upsert(
-              { user_id: session.user.id, token: pushToken, platform: getPlatform() },
-              { onConflict: 'user_id,token' },
-            );
-          }
-        });
-      }
-      if (event === 'TOKEN_REFRESHED' && !session) {
-        // Refresh failed — clear session
-        await supabase.auth.signOut();
-        await AsyncStorage.removeItem(ONBOARDING_KEY);
-        setIsLoggedIn(false);
-        setUser(null);
-        setToken(null);
-        setHasCompletedOnboarding(false);
-        return;
-      }
-      if (session?.user) {
-        setIsLoggedIn(true);
-        setUser(mapSupabaseUser(session.user));
-        setToken(session.access_token);
-        // Sync onboarding state from Supabase user_metadata
-        if (session.user.user_metadata?.onboarding_completed === true) {
-          await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
-          setHasCompletedOnboarding(true);
+      try {
+        if (event === 'SIGNED_IN' && session?.user) {
+          // Register for push notifications — store in user_metadata AND push_tokens
+          // table. Every network call here is best-effort: swallow failures so an
+          // offline sign-in can't surface an unhandled "Network request failed".
+          registerForPushNotifications().then((pushToken) => {
+            if (pushToken) {
+              supabase.auth.updateUser({ data: { push_token: pushToken } }).catch(() => {});
+              supabase.from('push_tokens').upsert(
+                { user_id: session.user.id, token: pushToken, platform: getPlatform() },
+                { onConflict: 'user_id,token' },
+              ).then(undefined, () => {});
+            }
+          }).catch(() => {});
         }
-      } else {
-        // Batch ALL auth-state resets together so the redirect effect fires once
-        setIsLoggedIn(false);
-        setUser(null);
-        setToken(null);
-        setHasCompletedOnboarding(false);
+        if (event === 'TOKEN_REFRESHED' && !session) {
+          // Refresh failed — clear session
+          await supabase.auth.signOut();
+          await AsyncStorage.removeItem(ONBOARDING_KEY);
+          setIsLoggedIn(false);
+          setUser(null);
+          setToken(null);
+          setHasCompletedOnboarding(false);
+          return;
+        }
+        if (session?.user) {
+          setIsLoggedIn(true);
+          setUser(mapSupabaseUser(session.user));
+          setToken(session.access_token);
+          // Sync onboarding state from Supabase user_metadata
+          if (session.user.user_metadata?.onboarding_completed === true) {
+            await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
+            setHasCompletedOnboarding(true);
+          }
+        } else {
+          // Batch ALL auth-state resets together so the redirect effect fires once
+          setIsLoggedIn(false);
+          setUser(null);
+          setToken(null);
+          setHasCompletedOnboarding(false);
+        }
+      } catch {
+        // Auth-state handling hit a network/storage failure (e.g. signOut while
+        // offline). Don't let it bubble up as an unhandled rejection.
       }
     });
 
