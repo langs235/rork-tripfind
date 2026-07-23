@@ -137,7 +137,7 @@ export const [UserPreferencesProvider, useUserPreferences] = createContextHook((
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user?.id) {
           const { error } = await supabase.from('user_profiles').upsert({
-            user_id: session.user.id,
+            id: session.user.id,
             mobility: newPreferences.mobility,
             overnight_ok: newPreferences.overnightOk,
             travel_bio: newPreferences.travelBio || null,

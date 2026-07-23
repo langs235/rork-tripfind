@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
     const { data: profile } = await supabase
       .from('user_profiles')
       .select('mobility, overnight_ok, travel_bio')
-      .eq('user_id', trip.user_id)
+      .eq('id', trip.user_id)
       .single();
 
     const ctx = buildContext(trip as Record<string, unknown>, profile ?? null);
