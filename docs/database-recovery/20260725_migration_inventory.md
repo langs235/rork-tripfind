@@ -18,7 +18,7 @@ repository at the base commit below.
 
 - **Base `main` commit:** `badbe872e6914291effbfab4e8d0c19e91a1ce6f`
 - **Inventory branch:** `db-recovery-inventory`
-- **Migration files under `supabase/migrations/` (exact lexical execution order — 31 files):**
+- **Migration files under `supabase/migrations/` (exact lexical execution order — 32 files):**
 
 ```
 001_create_trip_reviews.sql
@@ -77,7 +77,7 @@ first* apply the failures are ordering/schema only.
 | 9 | `20240107000000_booked_activity_ids.sql` | — | ALTER | `trip_requests` | ✅ | safe |
 | 10 | `20240108000000_bundle_user_note.sql` | — | ALTER | `trip_bundles` | ✅ | safe |
 | 11 | `20240109000000_user_privacy_settings.sql` | `user_privacy_settings` (+1 policy) | — | `auth.users` | ✅ | safe |
-| 12 | `20240110000000_orchestration_inputs.sql` | **`user_profiles` (`user_id` PK)** (+1 policy) | ALTER `trip_requests` | `auth.users` | ✅ | **schema conflict source** (defines `user_profiles` with `user_id` PK; incompatible with #30) |
+| 12 | `20240110000000_orchestration_inputs.sql` | **`user_profiles` (`user_id` PK)** (+1 policy) | ALTER `trip_requests` | `auth.users` | ✅ | **schema conflict source** (defines `user_profiles` with `user_id` PK; incompatible with #31) |
 | 13 | `20240111000000_airports.sql` | `airports` (no RLS) | — | — | ✅ | security concern (no RLS on this table) |
 | 14 | `20240111000001_airports_seed.sql` | — (INSERT seed) | — | `airports` | ✅ | safe |
 | 15 | `20240112000000_cache.sql` | `api_cache` (no RLS) | — | — | ✅ | security concern (no RLS) |
@@ -89,7 +89,7 @@ first* apply the failures are ordering/schema only.
 | 21 | `20240117000000_saved_items.sql` | `saved_items` (+1 policy, 3 idx) | — | `auth.users`, `trip_bundles`, `trip_requests` | ✅ | safe (unguarded idx non-idempotent) |
 | 22 | `20240118000000_clusters.sql` | `clusters`, `push_tokens` (+4 policies) | — | `auth.users`, `trip_requests` | ✅ | **security concern** (`WITH CHECK (true)` policy) |
 | 23 | `20240119000000_saved_items_share.sql` | — | ALTER `saved_items` | `media_inputs`, `saved_items` | ✅ | safe |
-| 24 | `20240120000000_freemium_tables.sql` | `user_monthly_usage`, `user_subscriptions`, fn `create_default_subscription`, fn `increment_usage`, trigger `on_auth_user_created` | — | `auth.users` | ✅ | **security concern** (unqualified `SECURITY DEFINER` — the hotfix subject; `WITH CHECK (true)`; trigger-name source of #30 conflict) |
+| 24 | `20240120000000_freemium_tables.sql` | `user_monthly_usage`, `user_subscriptions`, fn `create_default_subscription`, fn `increment_usage`, trigger `on_auth_user_created` | — | `auth.users` | ✅ | **security concern** (unqualified `SECURITY DEFINER` — the hotfix subject; `WITH CHECK (true)`; trigger-name source of #31 conflict) |
 | 25 | `20240121000000_booking_stay_columns.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
 | 26 | `20240122000000_skyscanner_transport_columns.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
 | 27 | `20240123000000_reality_checks.sql` | `reality_checks` (+1 policy) | — | `auth.users`, `media_inputs`, `trip_requests` | ✅ | safe |
