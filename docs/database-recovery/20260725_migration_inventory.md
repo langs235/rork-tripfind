@@ -68,16 +68,16 @@ first* apply the failures are ordering/schema only.
 |--|----------|-----------------|---------------------------|---------------|------------------|---------------------|
 | 1 | `001_create_trip_reviews.sql` | `trip_reviews` (+4 policies) | — | `auth.users`, `trip_requests`, `trip_bundles` | ❌ `trip_requests`/`trip_bundles` created later (`20240101`) | **ordering defect** (+ duplicate: `trip_reviews` also created in `20240101`) |
 | 2 | `002_add_profile_preference_columns.sql` | — | ALTER `trip_requests` (+4 cols) | `trip_requests` | ❌ created later (`20240101`) | **ordering defect** |
-| 3 | `20240101000000_initial_schema.sql` | `media_inputs`, `trip_requests`, `trip_bundles`, `trip_reviews` (+policies) | `alter publication` | `auth.users` | ✅ | requires verification (re-creates `trip_reviews`; bare policies non-idempotent) |
-| 4 | `20240102000000_door_to_door_route.sql` | — (idx) | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
+| 3 | `20240101000000_initial_schema.sql` | extension `pgcrypto` (line 5); `media_inputs`, `trip_requests`, `trip_bundles`, `trip_reviews` (+policies) | — | `auth.users` | ✅ | reapplication hazard + verification (re-creates `trip_reviews`; bare `create policy` non-idempotent). The realtime `alter publication … add table` appears only as a **commented-out** line (162) → not executed, so **no** publication reapplication hazard here |
+| 4 | `20240102000000_door_to_door_route.sql` | — (index `trip_bundles_route_status_idx`, guarded) | ALTER `trip_requests`, ALTER `trip_bundles` | `trip_requests`, `trip_bundles` | ✅ | safe |
 | 5 | `20240103000000_confirmed_detections.sql` | `confirmed_detections` (+2 policies) | — | `auth.users`, `media_inputs` | ✅ | safe (bare policies non-idempotent) |
-| 6 | `20240104000000_reference_examples.sql` | — | ALTER | prior table | ✅ | safe |
+| 6 | `20240104000000_reference_examples.sql` | — | ALTER `media_inputs` | `media_inputs` | ✅ | safe |
 | 7 | `20240105000000_trip_request_extras.sql` | — | ALTER `trip_requests` | `trip_requests` | ✅ | safe |
 | 8 | `20240106000000_rebundle_requests.sql` | `rebundle_requests` (+1 policy) | — | `auth.users`, `trip_requests` | ✅ | safe |
-| 9 | `20240107000000_booked_activity_ids.sql` | — | ALTER | `trip_requests` | ✅ | safe |
-| 10 | `20240108000000_bundle_user_note.sql` | — | ALTER | `trip_bundles` | ✅ | safe |
+| 9 | `20240107000000_booked_activity_ids.sql` | — | ALTER `trip_requests` | `trip_requests` | ✅ | safe |
+| 10 | `20240108000000_bundle_user_note.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
 | 11 | `20240109000000_user_privacy_settings.sql` | `user_privacy_settings` (+1 policy) | — | `auth.users` | ✅ | safe |
-| 12 | `20240110000000_orchestration_inputs.sql` | **`user_profiles` (`user_id` PK)** (+1 policy) | ALTER `trip_requests` | `auth.users` | ✅ | **schema conflict source** (defines `user_profiles` with `user_id` PK; incompatible with #31) |
+| 12 | `20240110000000_orchestration_inputs.sql` | **`user_profiles` (`user_id` PK)** (+1 policy) | ALTER `trip_requests`, ALTER `trip_bundles` | `auth.users`, `trip_requests`, `trip_bundles` | ✅ | **schema conflict source** (defines `user_profiles` with `user_id` PK; incompatible with #31) |
 | 13 | `20240111000000_airports.sql` | `airports` (no RLS) | — | — | ✅ | security concern (no RLS on this table) |
 | 14 | `20240111000001_airports_seed.sql` | — (INSERT seed) | — | `airports` | ✅ | safe |
 | 15 | `20240112000000_cache.sql` | `api_cache` (no RLS) | — | — | ✅ | security concern (no RLS) |
@@ -87,17 +87,17 @@ first* apply the failures are ordering/schema only.
 | 19 | `20240115000001_trip_requests_failure_reason.sql` | — | ALTER `trip_requests` | `trip_requests` | ✅ | safe |
 | 20 | `20240116000000_trip_bundles_timing.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
 | 21 | `20240117000000_saved_items.sql` | `saved_items` (+1 policy, 3 idx) | — | `auth.users`, `trip_bundles`, `trip_requests` | ✅ | safe (unguarded idx non-idempotent) |
-| 22 | `20240118000000_clusters.sql` | `clusters`, `push_tokens` (+4 policies) | — | `auth.users`, `trip_requests` | ✅ | **security concern** (`WITH CHECK (true)` policy) |
+| 22 | `20240118000000_clusters.sql` | `clusters`, `push_tokens` (+4 policies) | ALTER `trip_requests` | `auth.users`, `trip_requests` | ✅ | authorization note: owner policies scope to `auth.uid()`; the `USING/WITH CHECK (true)` policies are declared **`TO service_role`** (expected privileged backend access), **not** exposure to `authenticated` users |
 | 23 | `20240119000000_saved_items_share.sql` | — | ALTER `saved_items` | `media_inputs`, `saved_items` | ✅ | safe |
-| 24 | `20240120000000_freemium_tables.sql` | `user_monthly_usage`, `user_subscriptions`, fn `create_default_subscription`, fn `increment_usage`, trigger `on_auth_user_created` | — | `auth.users` | ✅ | **security concern** (unqualified `SECURITY DEFINER` — the hotfix subject; `WITH CHECK (true)`; trigger-name source of #31 conflict) |
+| 24 | `20240120000000_freemium_tables.sql` | `user_monthly_usage`, `user_subscriptions`, fn `create_default_subscription`, fn `increment_usage`, trigger `on_auth_user_created` | existing-user subscription **backfill** `INSERT INTO user_subscriptions SELECT id,'free' FROM auth.users` (lines 50–51) | `auth.users` | ✅ | **security concern** (genuine risks: `create_default_subscription` & `increment_usage` are `SECURITY DEFINER`, reference unqualified objects, set no hardened `search_path`; `increment_usage` takes caller-supplied `p_user_id` not bound to `auth.uid()`; trigger-name conflict with #31). The `USING/WITH CHECK (true)` policies are **`TO service_role`** (expected privileged), not authenticated exposure; the `authenticated` read policies scope to `auth.uid()` |
 | 25 | `20240121000000_booking_stay_columns.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
 | 26 | `20240122000000_skyscanner_transport_columns.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
-| 27 | `20240123000000_reality_checks.sql` | `reality_checks` (+1 policy) | — | `auth.users`, `media_inputs`, `trip_requests` | ✅ | safe |
-| 28 | `20240124000000_reality_check_claim.sql` | fn `claim_reality_check_credit` | — | `reality_checks`, `user_monthly_usage` | ✅ | requires verification (`SECURITY DEFINER`) |
+| 27 | `20240123000000_reality_checks.sql` | `reality_checks` (+1 policy) | ALTER `user_monthly_usage` (add `reality_checks_used`, lines 49–50) | `auth.users`, `media_inputs`, `trip_requests`, `user_monthly_usage` | ✅ | safe |
+| 28 | `20240124000000_reality_check_claim.sql` | fn `claim_reality_check_credit` (`LANGUAGE plpgsql`, **not** `SECURITY DEFINER`) | ALTER `reality_checks.created_at` → `timestamptz`, `SET NOT NULL`, `SET DEFAULT now()` (lines 20–23) | `reality_checks`, `user_monthly_usage` | ✅ | function: safe (invoker rights). Separately classify the `created_at` type/NOT-NULL/DEFAULT mutation — a schema change requiring verification against existing rows |
 | 29 | `20240125000000_groups.sql` | `groups`, `group_members`, `group_trips`, `group_votes`, `referrals` (+9 policies) | — | `auth.users`, `groups`, `reality_checks`, `trip_requests` | ✅ (intra-file order) | **security concern** (self-join RLS gaps) |
 | 30 | `20240126000000_groups_rpcs.sql` | fn `create_group`, `join_group_by_code`, `complete_referral` | — | groups tables | ✅ | **security concern** (`SECURITY DEFINER` acting on caller-supplied `p_user_id`) |
 | 31 | `20260611000000_social_layer.sql` | **`user_profiles` (`id` PK)**, `friendships`, `conversations`, `conversation_members`, `messages`, fn `create_user_profile` (+18 policies) | `DROP/CREATE TRIGGER on_auth_user_created`; `DROP POLICY …`; `ALTER PUBLICATION` | **`user_profiles(id)`** | ❌ `user_profiles` already exists with `user_id` PK (#12) → no `id` column | **schema conflict + ordering defect + security concern** (FK to `user_profiles(id)` fails; `conversation_members` INSERT `WITH CHECK (true)`; trigger replacement; email-derived username) |
-| 32 | `20260613000000_trip_bundle_price_refresh.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
+| 32 | `20260613000000_trip_bundle_price_refresh.sql` | — | ALTER `trip_bundles` (add `prices_checked_at`, line 5) **and** data backfill `UPDATE trip_bundles SET prices_checked_at = COALESCE(…)` (lines 9–11) | `trip_bundles` | ✅ | safe (distinguish the `ALTER TABLE` add-column from the existing-row `UPDATE` backfill) |
 
 ## Confirmed reproducibility blockers
 
@@ -118,10 +118,11 @@ database in lexical order, the chain fails in this sequence:
    `ALTER TABLE trip_requests ADD COLUMN …` while `trip_requests` is still created
    later (`20240101`). Second ordering failure.
 
-3. **Duplicate object creation: `trip_reviews`.** Created in both `001` (line 2) and
-   `20240101` (line ~125), plus overlapping RLS policies on it. Both use
-   `CREATE TABLE IF NOT EXISTS`, so the second is a no-op, but the two files carry
-   different policy sets on the same table — a latent conflict/ambiguity.
+3. **Duplicate object creation: `trip_reviews`.** Created in both `001` (line 2:
+   `CREATE TABLE IF NOT EXISTS trip_reviews`) and `20240101` (line 125:
+   `create table if not exists trip_reviews`), plus overlapping RLS policies. Both
+   use `CREATE TABLE IF NOT EXISTS`, so the second is a no-op, but the two files
+   carry different policy sets on the same table — a latent conflict/ambiguity.
 
 4. **Conflicting `user_profiles` shapes (schema conflict).**
    - `20240110000000_orchestration_inputs.sql` creates `user_profiles` with a
@@ -162,21 +163,28 @@ database in lexical order, the chain fails in this sequence:
    (symptom `relation "user_subscriptions" does not exist`, `SQLSTATE 42P01`). The
    **repository migration still contains the vulnerable definition**; per that audit
    record the fix was applied manually to production and has **not** been reconciled
-   into the repo chain. `increment_usage` (same file) and the groups RPCs
-   (`20240126`) are also `SECURITY DEFINER` with unqualified references — flagged
-   *requires verification*.
+   into the repo chain. Other `SECURITY DEFINER` functions with the same
+   unqualified-reference / no-hardened-`search_path` pattern (`increment_usage`,
+   `increment_trip_generation`, `create_group`, `join_group_by_code`,
+   `complete_referral`) are documented, verified, in **Security & authorization
+   findings** below.
 
 7. **Social/chat RLS and privacy concerns (`20260611`).**
-   - `conversation_members` INSERT policy is `WITH CHECK (true)` — any authenticated
-     user could insert membership rows and thereby read/write arbitrary
-     conversations (a private-message exposure), **if** the social layer were
-     deployed.
-   - `create_user_profile()` derives the username from the email local-part
-     (`SPLIT_PART(NEW.email, '@', 1)`) — a privacy concern for user-visible handles.
+   - `conversation_members` INSERT policy is `WITH CHECK (true)` scoped `TO authenticated`
+     — any authenticated user could insert membership rows and thereby read/write
+     arbitrary conversations (a private-message exposure), **if** the social layer
+     were deployed. (Detailed with `create_user_profile` in **Security &
+     authorization findings** below.)
 
-8. **Broadly permissive RLS elsewhere.** `WITH CHECK (true)` also appears in
-   `20240118` (clusters/push_tokens) and `20240120`. `airports` (`20240111`) and
-   `api_cache` (`20240112`) enable no RLS at all.
+8. **Service-role policies vs no-RLS (corrected — not "broadly permissive").** The
+   `USING/WITH CHECK (true)` policies in `20240118` (clusters/push_tokens) and
+   `20240120` (`user_monthly_usage`/`user_subscriptions`) are declared
+   **`TO service_role`** — expected privileged backend access, **not** access
+   granted to `authenticated` users (the parallel `authenticated` policies scope to
+   `auth.uid()`). The genuine no-RLS cases are `airports` (`20240111`) and
+   `api_cache` (`20240112`), which enable no RLS at all (reference/cache data —
+   assess exposure explicitly). This is an authorization/security note, not a
+   clean-reset blocker.
 
 9. **Non-idempotent migrations (repair hazard, not a clean-first-apply blocker).**
    Almost every policy is a bare `CREATE POLICY` with no `DROP POLICY IF EXISTS`
@@ -184,6 +192,78 @@ database in lexical order, the chain fails in this sequence:
    indexes are unguarded. Re-applying any of these against an existing database
    fails with "already exists". Only `20260611` is written idempotently
    (`DROP POLICY IF EXISTS` before each `CREATE POLICY`, `18/18`).
+
+## Classification key
+
+Findings are separated into four kinds:
+- **confirmed clean-reset blocker** — fails a from-empty apply (blockers 1–5).
+- **reapplication / idempotency hazard** — safe on first apply, fails on re-run
+  (bare `CREATE POLICY`, unguarded indexes — blocker 9).
+- **authorization / security concern** — deployed behavior weakens authz/RLS/privacy
+  (below).
+- **production unknown** — cannot be confirmed from the repository (see Explicit
+  unknowns).
+
+## Security & authorization findings
+
+All confirmed by reading the migrations at base `main`.
+
+### Unsafe `SECURITY DEFINER` functions
+
+| Function (migration) | SECURITY DEFINER | caller-supplied identity | bound to `auth.uid()`? | unqualified objects | hardened `search_path`? |
+|---|---|---|---|---|---|
+| `create_default_subscription` (`20240120`) | yes | — (uses `NEW.id`) | n/a (trigger) | `user_subscriptions` | **no** (the hotfix subject) |
+| `increment_usage` (`20240120`) | yes | `p_user_id` | **no** | `user_monthly_usage` (dynamic `EXECUTE format`) | **no** |
+| `increment_trip_generation` (`20240113`) | yes | `p_user_id` | **no** | `user_usage` | **no** |
+| `create_group` (`20240126`) | yes | `p_user_id` | **no** | `groups`, `group_members` | **no** |
+| `join_group_by_code` (`20240126`) | yes | `p_user_id` | **no** | `groups`, `group_members` | **no** |
+| `complete_referral` (`20240126`) | yes | `p_referred_id` | **no** | `referrals`, `user_monthly_usage` | **no** |
+
+`claim_reality_check_credit` (`20240124`) is **`LANGUAGE plpgsql` without
+`SECURITY DEFINER`** (invoker rights) — deliberately **not** listed above.
+
+Because the group RPCs run `SECURITY DEFINER` on a caller-supplied
+`p_user_id`/invite code with no `auth.uid()` binding, a caller could act as another
+user (create a group as, or complete a referral for, an arbitrary id).
+Authorization concern; not a clean-reset blocker.
+
+### `group_members` RLS (`20240125`)
+
+- **Unauthorized self-join:** `members_insert` is
+  `FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid())` (lines 80–81) — it
+  checks only that the caller inserts *their own* id, **not** any invitation or
+  existing authorization. Any authenticated user can insert themselves into an
+  arbitrary `group_id`.
+- **RLS recursion risk:** `members_read`
+  (`USING (group_id IN (SELECT group_id FROM group_members WHERE user_id = auth.uid()))`,
+  lines 77–78) is a policy **on `group_members` that queries `group_members`
+  itself** — a potential PostgreSQL RLS infinite-recursion / runtime risk. Related
+  policies (`group_members_read` on `groups` line 69–70, `group_trips_read` line
+  84–85, `votes_read` line 94+) depend on the same membership subquery and inherit
+  the risk.
+
+### `create_user_profile` (`20260611`)
+
+- `SECURITY DEFINER` (line 258).
+- `SET search_path = public` (line 259) — **not** a hardened *empty* `search_path`
+  (`SET search_path = ''`), so it is less strict than the production hotfix applied
+  to `create_default_subscription`.
+- **Email-local-part fallback** for username and display name
+  (`SPLIT_PART(NEW.email, '@', 1)` — lines 270 & 299 in the trigger, 330 & 359 in the
+  backfill) — a privacy concern for user-visible handles.
+- **Concurrency-racy allocation:** the check-then-insert username loop
+  (`SELECT 1 … WHERE username = final_username`, line 287) is not atomic.
+- **`ON CONFLICT (id) DO NOTHING`** (line 302) handles only an `id` collision; it
+  does **not** handle a `username` unique-constraint collision.
+
+### `trip_reviews` public read
+
+`trip_reviews` has a `SELECT USING (true)` policy in **both** `001`
+("Anyone can read trip reviews", lines 19–20) and `20240101`
+("Reviews are publicly readable", lines 145–147) — i.e. reviews are readable by any
+`authenticated` caller. This is at odds with the project's private-by-default
+requirement. It **may be intentional product behavior** (public reviews); it needs
+an explicit product/security decision rather than being assumed either way.
 
 ## Current-main application expectations
 
@@ -212,13 +292,27 @@ per the accuracy requirements.
   - → `main` code simultaneously expects a `user_profiles` with **both** an `id`
     key (social) **and** a `user_id` key (orchestration). No single repo migration
     produces such a table.
-- **RPCs/functions invoked:** `increment_usage`, `increment_trip_generation`,
-  `claim_reality_check_credit`, `create_group`, `join_group_by_code`,
-  `complete_referral` (called from app/edge code and defined in migrations).
-- **Storage buckets referenced by app code:** `media`
-  (`supabase.storage.from('media')`, 8 usages) and `avatars`
-  (`supabase.storage.from('avatars')`, 14 usages). *(The `my-bucket` string is only
-  in `node_modules/@supabase/storage-js/README.md`, not app code.)*
+- **RPCs — actively invoked from current app / Edge Function code:**
+  - `create_group` — `expo/components/CreateGroupModal.tsx:43`
+  - `complete_referral` — `expo/app/invite/[code].tsx:30`
+  - `claim_reality_check_credit` — `supabase/functions/process-reality-check/index.ts:170`
+  - `increment_usage` — `supabase/functions/process-reality-check/index.ts:182`, `supabase/functions/_shared/usageGuard.ts:93`
+  - `increment_trip_generation` — `supabase/functions/_shared/rate-limit.ts:64`
+- **RPCs — defined in migrations but no active caller found:**
+  - `join_group_by_code` (`20240126`) — no `.rpc('join_group_by_code')` call exists
+    in app or Edge Function code.
+- **`user_places` — read/inserted by app code but absent from the migration chain:**
+  inserted at `expo/app/(tabs)/profile/upload-place.tsx:101`
+  (`.from('user_places').insert({ … })`) and read at `expo/api/discover.ts:433`
+  (`.from('user_places')`). **No migration under `supabase/migrations/` creates
+  `user_places`.** Its production existence, schema, and RLS are an **explicit
+  unknown** requiring controlled verification (see Explicit unknowns).
+- **Storage buckets referenced by active app code:** only **`media`**
+  (`supabase.storage.from('media')`, 8 active calls). **No** active
+  `supabase.storage.from('avatars')` call was found — the `avatars` string in app
+  code refers to `avatar_url` fields / UI, which are **not** evidence of an
+  `avatars` storage bucket. *(The `my-bucket` string is only in
+  `node_modules/@supabase/storage-js/README.md`, not app code.)*
 - **Database types:** `expo/types/supabase.ts` is **hand-written**, not
   Supabase-generated — so it is an app-authored expectation, not a schema dump.
 
@@ -258,24 +352,29 @@ per the accuracy requirements.
   serve as the canonical starting point. The baseline must be derived from the
   actual production schema, not from patching the legacy files.
 
-## Recovery plan (later phases — not implemented here)
+## Recovery plan (later phases — proposed, not implemented here)
 
-1. **Collect production-derived schema evidence** using a controlled, approved,
-   read-only method (e.g. an authorized `supabase db dump`/schema export run by the
-   maintainer against production), capturing tables, columns, constraints, indexes,
-   functions, triggers, RLS policies, extensions, and storage buckets.
-2. **Create and review a canonical baseline** outside the broken legacy chain,
-   built from that production evidence — reviewed before any use.
-3. **Reconcile migration history** (e.g. baseline + `migration repair`) **only
-   after** a full backup and staging validation, never casually.
-4. **Validate a clean preview/staging database from zero** — the baseline plus new
-   forward migrations must reset cleanly and reproducibly.
-5. **Reimplement necessary profile/social/security changes** as isolated,
-   idempotent forward migrations on top of the baseline (canonical `user_profiles`,
-   secure `conversation_members` policy, hardened `SECURITY DEFINER` search_path,
-   distinct trigger names, non-email usernames).
-6. **Only then consider production rollout**, through the controlled process with
-   backup and monitoring.
+1. **Collect controlled, read-only production-derived schema evidence** (an
+   authorized `supabase db dump` / schema export run by the maintainer against
+   production): tables, columns, constraints, indexes, functions, triggers, RLS
+   policies, extensions, storage buckets, and the `user_places` question.
+2. **Design a canonical baseline** from that evidence.
+3. **Exclude the broken legacy chain from future execution** by **moving the legacy
+   migration files out of the active `supabase/migrations/` path into a clearly
+   non-executable archive outside `supabase/`** (e.g. `docs/database-recovery/legacy-migrations/`),
+   preserving Git history (`git mv`) and auditability.
+4. **Add the canonical baseline and any required isolated forward security
+   migrations** (canonical `user_profiles`; secure `conversation_members` policy;
+   hardened `SECURITY DEFINER` `search_path` + `auth.uid()` binding; distinct
+   trigger names; non-email usernames; `group_members` authorization/recursion fix).
+5. **Validate the complete new chain from zero** in an isolated local / preview /
+   staging environment.
+6. **Review the resulting schema and data behavior.**
+7. **Take verified backups and prepare rollback procedures.**
+8. **Only after successful clean validation and explicit approval**, consider
+   migration-history reconciliation. **`migration repair` must not happen before
+   clean baseline validation.**
+9. **Only then consider controlled production rollout**, with backup and monitoring.
 
 ## Explicit unknowns (cannot be confirmed from the repository alone)
 
@@ -288,10 +387,12 @@ per the accuracy requirements.
 - Which trigger(s) are actually attached to `auth.users` in production today.
 - The **actual applied migration history** recorded in production
   (`supabase_migrations.schema_migrations`).
-- Whether storage buckets `media` and `avatars` exist in production and their access
-  policies.
-- Installed **extensions** (e.g. `pgcrypto`/`gen_random_uuid`) and other
-  session/database settings the migrations assume.
+- Whether a **`user_places`** table exists in production (no migration creates it),
+  and its schema/RLS.
+- Whether the `media` storage bucket exists in production and its access policies
+  (and whether any `avatars` bucket exists, since no active code call references one).
+- Installed **extensions** (`pgcrypto` is created by `20240101`; confirm production
+  state) and other session/database settings the migrations assume.
 - Actual RLS enablement/policy state per table in production.
 - Row counts / data volumes relevant to a safe backfill or rewrite.
 
