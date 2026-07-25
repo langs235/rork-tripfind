@@ -33,9 +33,12 @@ The fix pins `set search_path = ''` and fully qualifies the table as
 
 - The production fix was **applied manually to production before this PR**.
 - This PR **does not apply or deploy** the fix. It is an audit record only.
-- This record is stored **outside `supabase/`** deliberately, to avoid triggering
-  Supabase database automation (the Supabase GitHub integration treats files under
-  `supabase/` as database changes and spins up preview/migration runs).
+- This record is stored **outside `supabase/`** so it cannot be mistaken for
+  executable Supabase SQL or a migration. This placement does **not** prevent the
+  Supabase Preview integration from running: that integration currently runs on
+  **every PR push** and fails on the pre-existing migration-ordering problem in
+  `001_create_trip_reviews.sql` (which references `trip_requests` before it is
+  created). That preview failure is **unrelated to this documentation record**.
 - The SQL below should later be **incorporated into the controlled,
   production-derived database baseline** as part of the database recovery work — it
   is not a standalone migration.
