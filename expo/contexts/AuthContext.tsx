@@ -49,6 +49,12 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         setIsLoggedIn(true);
         setUser(mapSupabaseUser(session.user));
         setToken(session.access_token);
+        // A real restored session means the user has logged in before — record it
+        // so hasEverLoggedIn survives restarts. Sessions created via email-link
+        // confirmation never pass through the credential login/register writers, so
+        // this is the only place the flag gets set for that flow on cold start.
+        await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
+        setHasEverLoggedIn(true);
         // Sync onboarding from Supabase user_metadata (cross-device)
         if (session.user.user_metadata?.onboarding_completed === true) {
           await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
@@ -109,6 +115,12 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           setIsLoggedIn(true);
           setUser(mapSupabaseUser(session.user));
           setToken(session.access_token);
+          // A real session here (including one created via email-link/deep-link
+          // confirmation) means the user has logged in — record it so
+          // hasEverLoggedIn is correct after restart and after a later logout.
+          // The null-session confirmation-required signup path does NOT reach here.
+          await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
+          setHasEverLoggedIn(true);
           // Sync onboarding state from Supabase user_metadata
           if (session.user.user_metadata?.onboarding_completed === true) {
             await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
