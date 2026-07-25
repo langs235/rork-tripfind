@@ -68,6 +68,10 @@ export default function AuthWallScreen() {
   const [isLoading, setIsLoading]     = useState(false);
   const [error, setError]             = useState('');
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  // Set to the normalized submitted email when a signup succeeds but requires email
+  // confirmation (no active session). Drives the "Check your email" state; keeps the
+  // user in the auth-wall flow so pendingMedia is preserved for post-confirmation login.
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
 
   // ── Orb animations ──────────────────────────────────────────────────────────
   const orb1S = useRef(new Animated.Value(1)).current;
@@ -193,6 +197,14 @@ export default function AuthWallScreen() {
           setError(res.error ?? 'Sign up failed. Please try again.');
           return;
         }
+        if (res.requiresEmailConfirmation) {
+          // Account created but no session yet. Stay in the auth-wall flow and show
+          // the confirmation state. Do NOT route to onboarding, do NOT sign in, and
+          // do NOT clear pendingMedia — it must survive until the user confirms and
+          // signs in so the existing post-login media processing can run.
+          setConfirmationEmail(trimEmail);
+          return;
+        }
         router.replace('/(onboarding)/travel-style');
       } else {
         const res = await loginWithCredentials(trimEmail, trimPassword);
@@ -229,7 +241,61 @@ export default function AuthWallScreen() {
     focusedField === field && styles.inputWrapFocused,
   ];
 
+  // Return this same auth wall to sign-in mode (rather than the generic login route)
+  // so the special pending-media processing after sign-in still applies. Preserves
+  // the submitted email, clears the password, and keeps pendingMedia intact.
+  const handleBackToSignIn = () => {
+    setConfirmationEmail(null);
+    setMode('signin');
+    setPassword('');
+    setError('');
+  };
+
   // ── Render ───────────────────────────────────────────────────────────────────
+
+  // Confirmation-required success state: account created, awaiting email confirmation.
+  if (confirmationEmail) {
+    return (
+      <View style={styles.root}>
+        <StatusBar barStyle="light-content" backgroundColor="#07070D" />
+        <LinearGradient
+          colors={['#07070D', '#0d0b1e', '#07070D']}
+          start={{ x: 0.3, y: 0 }}
+          end={{ x: 0.7, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <SafeAreaView style={styles.confirmSafe}>
+          <View style={styles.confirmCard}>
+            <View style={styles.confirmIcon}>
+              <Ionicons name="mail-unread-outline" size={30} color="#6C63FF" />
+            </View>
+            <Text style={styles.title}>Check your email</Text>
+            <Text style={styles.confirmBody} testID="auth-wall-confirmation-message">
+              We sent a confirmation link to{' '}
+              <Text style={styles.confirmEmail}>{confirmationEmail}</Text>. Confirm your
+              email, then sign in to continue.
+            </Text>
+            <TouchableOpacity
+              style={[styles.submitBtn, styles.confirmBtn]}
+              onPress={handleBackToSignIn}
+              activeOpacity={0.85}
+              testID="auth-wall-back-to-sign-in"
+            >
+              <LinearGradient
+                colors={['#6C63FF', '#4F46E5']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.submitGrad}
+              >
+                <Ionicons name="arrow-back-outline" size={17} color="#fff" />
+                <Text style={styles.submitText}>Back to sign in</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -684,4 +750,29 @@ const styles = StyleSheet.create({
   toggleRow:  { alignItems: 'center' },
   toggleText: { fontSize: 13, color: 'rgba(255,255,255,0.3)', textAlign: 'center' },
   toggleLink: { fontSize: 13, fontWeight: '700', color: '#6C63FF' },
+
+  // Confirmation-required success state
+  confirmSafe: { flex: 1, justifyContent: 'center', paddingHorizontal: 32 },
+  confirmCard: { alignItems: 'center' },
+  confirmIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: 'rgba(108,99,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(108,99,255,0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  confirmBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: 'rgba(255,255,255,0.55)',
+    textAlign: 'center',
+    marginTop: 10,
+    marginBottom: 28,
+  },
+  confirmEmail: { color: '#fff', fontWeight: '600' },
+  confirmBtn: { alignSelf: 'stretch' },
 });

@@ -49,6 +49,12 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
         setIsLoggedIn(true);
         setUser(mapSupabaseUser(session.user));
         setToken(session.access_token);
+        // A real restored session means the user has logged in before — record it
+        // so hasEverLoggedIn survives restarts. Sessions created via email-link
+        // confirmation never pass through the credential login/register writers, so
+        // this is the only place the flag gets set for that flow on cold start.
+        await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
+        setHasEverLoggedIn(true);
         // Sync onboarding from Supabase user_metadata (cross-device)
         if (session.user.user_metadata?.onboarding_completed === true) {
           await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
@@ -109,6 +115,12 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
           setIsLoggedIn(true);
           setUser(mapSupabaseUser(session.user));
           setToken(session.access_token);
+          // A real session here (including one created via email-link/deep-link
+          // confirmation) means the user has logged in — record it so
+          // hasEverLoggedIn is correct after restart and after a later logout.
+          // The null-session confirmation-required signup path does NOT reach here.
+          await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
+          setHasEverLoggedIn(true);
           // Sync onboarding state from Supabase user_metadata
           if (session.user.user_metadata?.onboarding_completed === true) {
             await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
@@ -144,18 +156,35 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     password: string,
     fullName?: string,
   ): Promise<AuthResponse> => {
+    const normalizedEmail = email.trim();
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: normalizedEmail,
       password,
       options: { data: { full_name: fullName ?? '' } },
     });
     if (error) return { success: false, error: error.message };
     if (!data.user) return { success: false, error: 'Registration failed. Please try again.' };
+
+    // A real new account: clear any stale onboarding flag.
     await AsyncStorage.removeItem(ONBOARDING_KEY);
     setHasCompletedOnboarding(false);
-    await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
-    setHasEverLoggedIn(true);
-    return { success: true, user: mapSupabaseUser(data.user), token: data.session?.access_token };
+
+    // With Supabase email confirmation enabled, signUp returns a user but NO
+    // session until the emailed link is confirmed. Only treat this as an active
+    // login when a session actually exists. Do not set logged-in state manually —
+    // onAuthStateChange remains the source of truth once a session appears.
+    const hasSession = !!data.session;
+    if (hasSession) {
+      await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
+      setHasEverLoggedIn(true);
+    }
+
+    return {
+      success: true,
+      user: mapSupabaseUser(data.user),
+      token: data.session?.access_token,
+      requiresEmailConfirmation: !hasSession,
+    };
   }, []);
 
   const logout = useCallback(async () => {

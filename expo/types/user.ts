@@ -51,4 +51,10 @@ export interface AuthResponse {
   message?: string;
   error?: string;
   errorCode?: 'INVALID_CREDENTIALS' | 'USER_EXISTS' | 'USER_NOT_FOUND' | 'WEAK_PASSWORD' | 'INVALID_EMAIL' | 'NETWORK_ERROR' | 'UNKNOWN';
+  /**
+   * True when signUp created the account but returned no active session (Supabase
+   * email confirmation is enabled). The account exists; the user must confirm via
+   * the emailed link before an authenticated session is available.
+   */
+  requiresEmailConfirmation?: boolean;
 }

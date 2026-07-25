@@ -43,6 +43,9 @@ export default function RegisterScreen() {
   const [focusedField, setFocusedField]     = useState<'email' | 'password' | null>(null);
   const [fieldErrors, setFieldErrors]       = useState<{ email?: string; password?: string }>({});
   const [touched, setTouched]               = useState<{ email: boolean; password: boolean }>({ email: false, password: false });
+  // Set to the normalized submitted email when signup succeeds but requires email
+  // confirmation (no active session yet). Drives the "Check your email" success view.
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
 
   // Animations
   const shakeAnimation = useRef(new Animated.Value(0)).current;
@@ -191,7 +194,13 @@ export default function RegisterScreen() {
     try {
       const response = await registerWithCredentials(email.trim(), password, undefined);
       if (response.success) {
-        router.replace('/(onboarding)/travel-style');
+        if (response.requiresEmailConfirmation) {
+          // Account created but no session yet — show the confirmation view instead
+          // of routing to onboarding (which requires an authenticated session).
+          setConfirmationEmail(email.trim());
+        } else {
+          router.replace('/(onboarding)/travel-style');
+        }
       } else {
         setError(response.error || 'Registration failed. Please try again.');
         shake();
@@ -205,6 +214,51 @@ export default function RegisterScreen() {
   };
 
   // ─── Render ──────────────────────────────────────────────────────────────────
+
+  // Confirmation-required success view: account created, awaiting email confirmation.
+  if (confirmationEmail) {
+    return (
+      <View style={styles.container}>
+        <StatusBar barStyle="light-content" backgroundColor="#07070D" />
+        <LinearGradient
+          colors={['#07070D', '#0d0b1e', '#07070D']}
+          start={{ x: 0.3, y: 0 }}
+          end={{ x: 0.7, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <SafeAreaView style={styles.safeArea}>
+          <View style={styles.confirmWrap}>
+            <View style={styles.confirmIcon}>
+              <Ionicons name="mail-unread-outline" size={30} color="#6C63FF" />
+            </View>
+            <Text style={styles.brand}>✦ TRIPFIND</Text>
+            <Text style={styles.title}>Check your email</Text>
+            <Text style={styles.confirmBody} testID="confirmation-message">
+              We sent a confirmation link to{' '}
+              <Text style={styles.confirmEmail}>{confirmationEmail}</Text>. Confirm your
+              email, then sign in to continue.
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.replace('/(auth)/login')}
+              activeOpacity={0.85}
+              style={styles.confirmBtnWrap}
+              testID="back-to-sign-in-button"
+            >
+              <LinearGradient
+                colors={['#6C63FF', '#4F46E5']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.submitBtn}
+              >
+                <Ionicons name="arrow-back-outline" size={18} color="#fff" />
+                <Text style={styles.submitBtnText}>Back to sign in</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -645,4 +699,33 @@ const styles = StyleSheet.create({
   signInRow: { flexDirection: 'row', alignItems: 'center' },
   signInText: { fontSize: 14, color: 'rgba(255,255,255,0.35)' },
   signInLink: { fontSize: 14, fontWeight: '700', color: '#6C63FF' },
+
+  // Confirmation-required success view
+  confirmWrap: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 32,
+  },
+  confirmIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: 'rgba(108,99,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(108,99,255,0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  confirmBody: {
+    fontSize: 15,
+    lineHeight: 22,
+    color: 'rgba(255,255,255,0.55)',
+    textAlign: 'center',
+    marginTop: 10,
+    marginBottom: 28,
+  },
+  confirmEmail: { color: '#fff', fontWeight: '600' },
+  confirmBtnWrap: { alignSelf: 'stretch' },
 });
