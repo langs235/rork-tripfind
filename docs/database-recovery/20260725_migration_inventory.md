@@ -93,7 +93,7 @@ first* apply the failures are ordering/schema only.
 | 25 | `20240121000000_booking_stay_columns.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
 | 26 | `20240122000000_skyscanner_transport_columns.sql` | — | ALTER `trip_bundles` | `trip_bundles` | ✅ | safe |
 | 27 | `20240123000000_reality_checks.sql` | `reality_checks` (+1 policy) | ALTER `user_monthly_usage` (add `reality_checks_used`, lines 49–50) | `auth.users`, `media_inputs`, `trip_requests`, `user_monthly_usage` | ✅ | safe |
-| 28 | `20240124000000_reality_check_claim.sql` | fn `claim_reality_check_credit` (`LANGUAGE plpgsql`, **not** `SECURITY DEFINER`) | ALTER `reality_checks.created_at` → `timestamptz`, `SET NOT NULL`, `SET DEFAULT now()` (lines 20–23) | `reality_checks`, `user_monthly_usage` | ✅ | function: safe (invoker rights). Separately classify the `created_at` type/NOT-NULL/DEFAULT mutation — a schema change requiring verification against existing rows |
+| 28 | `20240124000000_reality_check_claim.sql` | fn `claim_reality_check_credit` (`LANGUAGE plpgsql`, **not** `SECURITY DEFINER`) | ALTER `reality_checks.created_at` → `timestamptz`, `SET NOT NULL`, `SET DEFAULT now()` (lines 20–23) | `reality_checks`, `user_monthly_usage` | ✅ | function: not a `SECURITY DEFINER` privilege-escalation concern; execution permissions and resulting access still depend on the caller role, grants, and applicable RLS. Separately classify the `created_at` type/NOT-NULL/DEFAULT mutation — a schema change requiring verification against existing rows |
 | 29 | `20240125000000_groups.sql` | `groups`, `group_members`, `group_trips`, `group_votes`, `referrals` (+9 policies) | — | `auth.users`, `groups`, `reality_checks`, `trip_requests` | ✅ (intra-file order) | **security concern** (self-join RLS gaps) |
 | 30 | `20240126000000_groups_rpcs.sql` | fn `create_group`, `join_group_by_code`, `complete_referral` | — | groups tables | ✅ | **security concern** (`SECURITY DEFINER` acting on caller-supplied `p_user_id`) |
 | 31 | `20260611000000_social_layer.sql` | **`user_profiles` (`id` PK)**, `friendships`, `conversations`, `conversation_members`, `messages`, fn `create_user_profile` (+18 policies) | `DROP/CREATE TRIGGER on_auth_user_created`; `DROP POLICY …`; `ALTER PUBLICATION` | **`user_profiles(id)`** | ❌ `user_profiles` already exists with `user_id` PK (#12) → no `id` column | **schema conflict + ordering defect + security concern** (FK to `user_profiles(id)` fails; `conversation_members` INSERT `WITH CHECK (true)`; trigger replacement; email-derived username) |
@@ -101,8 +101,21 @@ first* apply the failures are ordering/schema only.
 
 ## Confirmed reproducibility blockers
 
-These are confirmed by reading the repository. On a clean apply from an empty
-database in lexical order, the chain fails in this sequence:
+These are confirmed by reading the repository. They are **not** all execution
+failures. On a clean apply from an empty database in lexical order:
+
+- **#1** is the **first confirmed clean-reset execution failure** (an ordering defect).
+- **#2** is **another execution-order failure** that would occur once #1 is corrected.
+- **#3** (duplicate `trip_reviews`) is a **schema/policy ambiguity**, not an execution
+  failure — both table definitions use `IF NOT EXISTS` and the policy names differ,
+  so nothing aborts.
+- **#4** is a **conditional later execution failure**: the `user_profiles(id)` foreign
+  keys fail only after the earlier ordering defects (#1, #2) are corrected and the
+  chain reaches `20260611`.
+- **#5** **executes successfully** but is a **destructive behavioral conflict** — the
+  `on_auth_user_created` replacement removes subscription provisioning as written.
+- **#6–#9** are hotfix-related, authorization/security, and idempotency findings — not
+  clean-reset execution failures.
 
 1. **`001_create_trip_reviews.sql` references tables before they exist.**
    Lines 5–6:
@@ -140,9 +153,11 @@ database in lexical order, the chain fails in this sequence:
    - `20240120` creates `TRIGGER on_auth_user_created … EXECUTE FUNCTION create_default_subscription()`.
    - `20260611` does `DROP TRIGGER IF EXISTS on_auth_user_created` then
      `CREATE TRIGGER on_auth_user_created … EXECUTE FUNCTION create_user_profile()`.
-     Same trigger name → the social migration **replaces** the subscription
-     provisioning trigger with the profile provisioning trigger, silently dropping
-     automatic subscription-row creation on signup (as written in the repo).
+     These statements **execute successfully** — this is **not** an execution failure;
+     it is a **destructive behavioral conflict**. Same trigger name → the social
+     migration **replaces** the subscription provisioning trigger with the profile
+     provisioning trigger, silently dropping automatic subscription-row creation on
+     signup (as written in the repo).
 
 6. **Unqualified `SECURITY DEFINER` object reference (the production-hotfix subject).**
    `20240120000000_freemium_tables.sql` defines:
@@ -195,12 +210,21 @@ database in lexical order, the chain fails in this sequence:
 
 ## Classification key
 
-Findings are separated into four kinds:
-- **confirmed clean-reset blocker** — fails a from-empty apply (blockers 1–5).
+Findings are separated by kind (they are **not** all execution failures):
+- **clean-reset execution failure** — aborts a from-empty apply at that statement
+  (**#1**; then **#2** once #1 is corrected).
+- **conditional later execution failure** — aborts only after the earlier ordering
+  defects are corrected and the chain reaches it (**#4** — the `user_profiles(id)`
+  foreign keys).
+- **duplicate / schema-policy ambiguity** — executes without aborting but leaves
+  divergent/ambiguous definitions (**#3** — `trip_reviews`).
+- **destructive behavioral conflict** — executes successfully but changes behavior
+  harmfully (**#5** — replacing `on_auth_user_created` drops subscription provisioning
+  as written).
 - **reapplication / idempotency hazard** — safe on first apply, fails on re-run
-  (bare `CREATE POLICY`, unguarded indexes — blocker 9).
+  (**#9** — bare `CREATE POLICY`, unguarded indexes).
 - **authorization / security concern** — deployed behavior weakens authz/RLS/privacy
-  (below).
+  (**#6**, **#7**, **#8**, and the Security & authorization findings section).
 - **production unknown** — cannot be confirmed from the repository (see Explicit
   unknowns).
 
@@ -260,10 +284,13 @@ Authorization concern; not a clean-reset blocker.
 
 `trip_reviews` has a `SELECT USING (true)` policy in **both** `001`
 ("Anyone can read trip reviews", lines 19–20) and `20240101`
-("Reviews are publicly readable", lines 145–147) — i.e. reviews are readable by any
-`authenticated` caller. This is at odds with the project's private-by-default
-requirement. It **may be intentional product behavior** (public reviews); it needs
-an explicit product/security decision rather than being assumed either way.
+("Reviews are publicly readable", lines 145–147). **Both policies omit a `TO`
+clause**, so they apply to the PostgreSQL policy role **`PUBLIC`**, not only
+`authenticated`. `USING (true)` permits rows through the policy for **every role to
+which the policy applies**; effective access still depends on the table's
+privileges/grants. Public reviews **may be intentional product behavior**, but this
+is at odds with TripFind's private-by-default requirement and needs an **explicit
+product/security decision** rather than being assumed either way.
 
 ## Current-main application expectations
 
@@ -307,11 +334,11 @@ per the accuracy requirements.
   (`.from('user_places')`). **No migration under `supabase/migrations/` creates
   `user_places`.** Its production existence, schema, and RLS are an **explicit
   unknown** requiring controlled verification (see Explicit unknowns).
-- **Storage buckets referenced by active app code:** only **`media`**
-  (`supabase.storage.from('media')`, 8 active calls). **No** active
-  `supabase.storage.from('avatars')` call was found — the `avatars` string in app
-  code refers to `avatar_url` fields / UI, which are **not** evidence of an
-  `avatars` storage bucket. *(The `my-bucket` string is only in
+- **Storage buckets referenced by active app code:** active app code contains
+  confirmed `supabase.storage.from('media')` calls, and **`media` is the only
+  actively referenced bucket found**. **No** active `supabase.storage.from('avatars')`
+  call was found; `avatar_url` fields / UI references are **not** proof of an
+  `avatars` bucket. *(The `my-bucket` string is only in
   `node_modules/@supabase/storage-js/README.md`, not app code.)*
 - **Database types:** `expo/types/supabase.ts` is **hand-written**, not
   Supabase-generated — so it is an app-authored expectation, not a schema dump.
@@ -410,3 +437,9 @@ Until the recovery work is explicitly approved and sequenced:
   migration history, reordering, or deleting migration files. The preview failure
   is a symptom of the documented ordering defect (blocker 1) and must be addressed
   only through the controlled baseline process above.
+- **Any future PR that archives or replaces the active migration chain must remain
+  unmerged from the production-connected `main`** until all of the following hold:
+  (a) the Supabase automation behavior on such a change is understood and approved;
+  (b) the canonical baseline has passed isolated **from-zero** validation; and
+  (c) the migration-history reconciliation sequencing is explicitly approved. That
+  work is **not** implemented in this PR.
