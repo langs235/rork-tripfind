@@ -45,8 +45,6 @@ export default function LoginScreen() {
   const backY     = useRef(new Animated.Value(-10)).current;
   const heroOp    = useRef(new Animated.Value(0)).current;
   const heroY     = useRef(new Animated.Value(20)).current;
-  const socialOp  = useRef(new Animated.Value(0)).current;
-  const socialY   = useRef(new Animated.Value(15)).current;
   const field1Op  = useRef(new Animated.Value(0)).current;
   const field1Y   = useRef(new Animated.Value(15)).current;
   const field2Op  = useRef(new Animated.Value(0)).current;
@@ -73,7 +71,6 @@ export default function LoginScreen() {
     Animated.parallel([
       t(backOp,   1, 250, 0),   sp(backY,   0, 0),
       t(heroOp,   1, 350, 50),  sp(heroY,   0, 50),
-      t(socialOp, 1, 300, 100), sp(socialY, 0, 100),
       t(field1Op, 1, 300, 150), sp(field1Y, 0, 150),
       t(field2Op, 1, 300, 200), sp(field2Y, 0, 200),
       t(submitOp, 1, 300, 300), sp(submitY, 0, 300),
@@ -156,19 +153,6 @@ export default function LoginScreen() {
     }
   };
 
-  const handleSocialLogin = async (provider: string) => {
-    setError('');
-    setIsLoading(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    const response = await loginWithCredentials(`${provider.toLowerCase()}@example.com`, 'socialauth123');
-    if (response.success) {
-      router.replace('/(tabs)/find');
-    } else {
-      setError('Social login failed. Please try again.');
-      setIsLoading(false);
-    }
-  };
-
   const inputStyle = (field: string) => [
     styles.inputWrap,
     focusedField === field && styles.inputWrapFocused,
@@ -233,37 +217,6 @@ export default function LoginScreen() {
                 <Text style={styles.errorText}>{error}</Text>
               </Animated.View>
             )}
-
-            {/* Social buttons */}
-            <Animated.View style={[styles.socialRow, { opacity: socialOp, transform: [{ translateY: socialY }] }]}>
-              <TouchableOpacity
-                style={styles.socialBtn}
-                onPress={() => handleSocialLogin('Google')}
-                activeOpacity={0.7}
-                disabled={isLoading}
-              >
-                <View style={styles.gBadge}>
-                  <Text style={styles.gBadgeText}>G</Text>
-                </View>
-                <Text style={styles.socialBtnText}>Google</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.socialBtn}
-                onPress={() => handleSocialLogin('Apple')}
-                activeOpacity={0.7}
-                disabled={isLoading}
-              >
-                <Ionicons name="logo-apple" size={18} color="rgba(255,255,255,0.7)" />
-                <Text style={styles.socialBtnText}>Apple</Text>
-              </TouchableOpacity>
-            </Animated.View>
-
-            {/* Divider */}
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or email</Text>
-              <View style={styles.dividerLine} />
-            </View>
 
             {/* Email field */}
             <Animated.View style={[styles.fieldGroup, { opacity: field1Op, transform: [{ translateY: field1Y }] }]}>
@@ -403,29 +356,6 @@ const styles = StyleSheet.create({
     padding: 14, marginHorizontal: 24, marginBottom: 16,
   },
   errorText: { flex: 1, fontSize: 14, fontWeight: '500', color: '#fff' },
-
-  // Social
-  socialRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 24, marginBottom: 20 },
-  socialBtn: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    paddingVertical: 13, borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)',
-  },
-  gBadge: {
-    width: 18, height: 18, borderRadius: 4,
-    backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center',
-  },
-  gBadgeText: { fontSize: 11, fontWeight: '800', color: '#4285F4' },
-  socialBtnText: { fontSize: 13, fontWeight: '600', color: 'rgba(255,255,255,0.7)' },
-
-  // Divider
-  dividerRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingHorizontal: 24, marginBottom: 20,
-  },
-  dividerLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.06)' },
-  dividerText: { fontSize: 12, color: 'rgba(255,255,255,0.25)' },
 
   // Fields
   fieldGroup: { paddingHorizontal: 24, marginBottom: 14 },

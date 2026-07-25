@@ -61,8 +61,6 @@ export default function RegisterScreen() {
   const backY     = useRef(new Animated.Value(-10)).current;
   const heroOp    = useRef(new Animated.Value(0)).current;
   const heroY     = useRef(new Animated.Value(20)).current;
-  const socialOp  = useRef(new Animated.Value(0)).current;
-  const socialY   = useRef(new Animated.Value(20)).current;
   const field1Op  = useRef(new Animated.Value(0)).current;
   const field1Y   = useRef(new Animated.Value(20)).current;
   const field2Op  = useRef(new Animated.Value(0)).current;
@@ -103,7 +101,6 @@ export default function RegisterScreen() {
     Animated.parallel([
       ease(backOp, 0),   slide(backY, 0),
       ease(heroOp, 80),  slide(heroY, 80),
-      ease(socialOp, 180), slide(socialY, 180),
       ease(field1Op, 280), slide(field1Y, 280),
       ease(field2Op, 360), slide(field2Y, 360),
       ease(submitOp, 440), slide(submitY, 440),
@@ -207,23 +204,6 @@ export default function RegisterScreen() {
     }
   };
 
-  const handleSocialRegister = async (provider: string) => {
-    setError('');
-    setIsLoading(true);
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    const response = await registerWithCredentials(
-      `${provider.toLowerCase()}_${Date.now()}@example.com`,
-      'socialauth123!',
-      `${provider} User`,
-    );
-    if (response.success) {
-      router.replace('/(onboarding)/travel-style');
-    } else {
-      setError('Social registration failed. Please try again.');
-      setIsLoading(false);
-    }
-  };
-
   // ─── Render ──────────────────────────────────────────────────────────────────
 
   return (
@@ -321,38 +301,6 @@ export default function RegisterScreen() {
                 <Text style={styles.errorBoxText}>{error}</Text>
               </Animated.View>
             ) : null}
-
-            {/* Social buttons */}
-            <Animated.View style={[styles.socialRow, { opacity: socialOp, transform: [{ translateY: socialY }] }]}>
-              <TouchableOpacity
-                style={styles.socialBtn}
-                onPress={() => handleSocialRegister('Google')}
-                activeOpacity={0.8}
-                disabled={isLoading}
-              >
-                <View style={styles.googleBadge}>
-                  <Text style={styles.googleBadgeText}>G</Text>
-                </View>
-                <Text style={styles.socialBtnText}>Google</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.socialBtn}
-                onPress={() => handleSocialRegister('Apple')}
-                activeOpacity={0.8}
-                disabled={isLoading}
-              >
-                <Ionicons name="logo-apple" size={17} color="#fff" />
-                <Text style={styles.socialBtnText}>Apple</Text>
-              </TouchableOpacity>
-            </Animated.View>
-
-            {/* Divider */}
-            <Animated.View style={[styles.dividerRow, { opacity: socialOp }]}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or email</Text>
-              <View style={styles.dividerLine} />
-            </Animated.View>
 
             {/* Email field */}
             <Animated.View style={{ opacity: field1Op, transform: [{ translateY: field1Y }] }}>
@@ -601,41 +549,6 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   errorBoxText: { flex: 1, fontSize: 13, color: '#F87171', fontWeight: '500' },
-
-  // Social
-  socialRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
-  socialBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  googleBadge: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  googleBadgeText: { fontSize: 11, fontWeight: '800', color: '#4285F4' },
-  socialBtnText: { fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.85)' },
-
-  // Divider
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 20,
-    gap: 12,
-  },
-  dividerLine: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.07)' },
-  dividerText: { fontSize: 12, color: 'rgba(255,255,255,0.25)', letterSpacing: 0.5 },
 
   // Fields
   fieldGroup: { marginBottom: 18 },
