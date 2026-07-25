@@ -144,18 +144,35 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     password: string,
     fullName?: string,
   ): Promise<AuthResponse> => {
+    const normalizedEmail = email.trim();
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: normalizedEmail,
       password,
       options: { data: { full_name: fullName ?? '' } },
     });
     if (error) return { success: false, error: error.message };
     if (!data.user) return { success: false, error: 'Registration failed. Please try again.' };
+
+    // A real new account: clear any stale onboarding flag.
     await AsyncStorage.removeItem(ONBOARDING_KEY);
     setHasCompletedOnboarding(false);
-    await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
-    setHasEverLoggedIn(true);
-    return { success: true, user: mapSupabaseUser(data.user), token: data.session?.access_token };
+
+    // With Supabase email confirmation enabled, signUp returns a user but NO
+    // session until the emailed link is confirmed. Only treat this as an active
+    // login when a session actually exists. Do not set logged-in state manually —
+    // onAuthStateChange remains the source of truth once a session appears.
+    const hasSession = !!data.session;
+    if (hasSession) {
+      await AsyncStorage.setItem(HAS_EVER_LOGGED_IN_KEY, 'true');
+      setHasEverLoggedIn(true);
+    }
+
+    return {
+      success: true,
+      user: mapSupabaseUser(data.user),
+      token: data.session?.access_token,
+      requiresEmailConfirmation: !hasSession,
+    };
   }, []);
 
   const logout = useCallback(async () => {
