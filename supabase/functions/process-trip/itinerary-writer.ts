@@ -1,5 +1,6 @@
 import { callClaude, parseJsonResponse } from '../_shared/claude.ts';
 import type { TripContext, ScoredBundle } from './types.ts';
+import type { RoutePlannerFacts } from './route-plan-safety.ts';
 
 interface ItineraryResult {
   trip_title: string;
@@ -62,18 +63,53 @@ export async function generateItinerary(
   return parseJsonResponse(res.content[0].text) as ItineraryResult;
 }
 
-// Build the door-to-door route prompt (reused from old index.ts logic)
+// Build the door-to-door route prompt from TRUSTED, provider-supplied transport
+// facts. The model fills in the local/door-to-door legs as ESTIMATES only — it may
+// never self-declare a segment confirmed, invent booking URLs, or alter supplied
+// facts. Application code additionally enforces this after parsing (see
+// route-plan-safety.ts), so the prompt wording is defence-in-depth, not the only guard.
 export function buildRoutePrompt(
-  bundle: ScoredBundle,
+  facts: RoutePlannerFacts,
   ctx: TripContext,
 ): string {
+  const suppliedFacts: string[] = [];
+  const add = (label: string, v: unknown) => {
+    if (v !== null && v !== undefined && v !== '') suppliedFacts.push(`  - ${label}: ${v}`);
+  };
+  add('transport title', facts.transportTitle);
+  add('transport mode', facts.mode);
+  add('provider', facts.provider);
+  add('operator', facts.operator);
+  add('flight number', facts.flightNumber);
+  add('from (IATA/origin)', facts.fromIata);
+  add('to (IATA/destination)', facts.toIata);
+  add('departure datetime', facts.departureDatetime);
+  add('arrival datetime', facts.arrivalDatetime);
+  add('stops', facts.stopsCount);
+  add('layovers', facts.layoverAirports?.join(', '));
+  add('price (EUR)', facts.priceEur);
+  add('transport is estimated', facts.transportIsEstimated);
+  add('booking/search URL (trusted)', facts.bookingUrl);
+  const factsBlock = suppliedFacts.length > 0 ? suppliedFacts.join('\n') : '  (none supplied)';
+
   return (
     'You are a door-to-door travel route planner.\n\n' +
     `User location: ${ctx.originName ?? 'Unknown'} (lat: ${ctx.originLat ?? 0}, lng: ${ctx.originLng ?? 0})\n` +
     `Departure airport: ${ctx.departureAirport ?? 'Unknown'}\n` +
-    `Transport: ${bundle.transport.title} (${bundle.transport.mode})\n` +
-    `Departs: ${ctx.startDate} at ${bundle.transport.departs_after ?? 'Unknown'}\n` +
-    `Hotel: ${bundle.stay.title}, ${ctx.destinationName}, ${ctx.destinationCountry}\n\n` +
+    `Destination: ${ctx.destinationName}, ${ctx.destinationCountry}\n` +
+    `Hotel: ${facts.stayTitle ?? 'the hotel'}\n` +
+    `Travel date: ${ctx.startDate ?? 'Unknown'}\n\n` +
+    'TRUSTED transport facts (use these EXACTLY — do not change or rename them):\n' +
+    factsBlock + '\n\n' +
+    'GROUNDING RULES (must follow):\n' +
+    '  - Use the trusted transport facts above exactly; do NOT rename operators or flight numbers.\n' +
+    '  - Do NOT change any supplied departure/arrival time.\n' +
+    '  - Do NOT invent a confirmed provider segment and do NOT claim live availability or live pricing.\n' +
+    '  - Do NOT invent booking URLs. Leave booking_url null (or reuse only the trusted URL above).\n' +
+    '  - Every door-to-door / local-transfer segment you create is an ESTIMATE.\n' +
+    '  - Any time not present in the supplied facts is estimated.\n' +
+    '  - ALL segments you return MUST use source: "estimated".\n' +
+    '  - When facts are insufficient, omit the detail or return a clearly estimated segment — never fabricate certainty.\n\n' +
     'Return ONLY a raw JSON object — no markdown, no code fences:\n' +
     '{\n' +
     '  "origin": { "name": "", "lat": 0, "lng": 0 },\n' +
@@ -85,6 +121,6 @@ export function buildRoutePrompt(
     '}\n\n' +
     'Each segment: segment_number, type (ground/flight/walking), mode, from, to, ' +
     'departure_time, arrival_time, duration_minutes, price_eur, operator, ' +
-    'booking_url (null if unavailable), notes, source ("estimated"/"confirmed").'
+    'booking_url (null unless it is the trusted URL above), notes, source ("estimated").'
   );
 }

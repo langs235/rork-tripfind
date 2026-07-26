@@ -13,6 +13,8 @@ import { writeUnavailableBundle } from './no-viable-bundle.ts';
 import { validateJourneyTiming } from './timing-validator.ts';
 import type { JourneyTimeline, TimingSegment } from './timing-validator.ts';
 import type { TripContext, BundleResult, ScoredBundle, UnavailableBundle } from './types.ts';
+import { sanitizeRoutePlan, timingReadySegments } from './route-plan-safety.ts';
+import type { RoutePlannerFacts } from './route-plan-safety.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -273,32 +275,66 @@ export async function runOrchestrator(
 
     for (const row of bundleRows ?? []) {
       try {
-        // Reconstruct a minimal ScoredBundle-like object for the route prompt
-        const pseudoBundle = {
-          transport: { title: row.transport_title, mode: 'flight', departs_after: null },
-          stay: { title: row.stay_title },
-          bundleType: row.bundle_type,
-        } as unknown as ScoredBundle;
+        // Pass the TRUSTED, provider-supplied transport facts from the persisted
+        // bundle row into the route prompt (real flight enrichment is no longer
+        // discarded). The model may only ESTIMATE the door-to-door legs.
+        const facts: RoutePlannerFacts = {
+          transportTitle: row.transport_title ?? null,
+          mode: row.transport_flight_number ? 'flight' : 'flight',
+          operator: row.transport_operator ?? null,
+          flightNumber: row.transport_flight_number ?? null,
+          fromIata: row.transport_from_iata ?? null,
+          toIata: row.transport_to_iata ?? null,
+          departureDatetime: row.transport_departure_datetime ?? null,
+          arrivalDatetime: row.transport_arrival_datetime ?? null,
+          stopsCount: row.transport_stops_count ?? null,
+          layoverAirports: (row.transport_layover_airports as string[] | null) ?? null,
+          transportIsEstimated: row.transport_is_estimated ?? null,
+          priceEur: row.transport_price_eur ?? null,
+          provider: row.transport_provider ?? null,
+          bookingUrl: row.transport_booking_url ?? null,
+          stayTitle: row.stay_title ?? null,
+        };
 
-        const routePrompt = buildRoutePrompt(pseudoBundle, ctx);
+        const routePrompt = buildRoutePrompt(facts, ctx);
         const routeRes = await callClaude({
           model: 'claude-sonnet-4-6',
           max_tokens: 2000,
           messages: [{ role: 'user', content: routePrompt }],
         });
-        const route = parseJsonResponse(routeRes.content[0].text);
 
-        // Timing validation — best-effort (non-blocking if route has no segments)
-        const rawSegments: TimingSegment[] = Array.isArray(route?.segments) ? route.segments : [];
+        // Parse then SANITIZE. Model output is never trusted as confirmed: every
+        // segment is forced to source 'estimated', invented booking URLs are dropped,
+        // malformed segments removed, numbers made finite.
+        const parsed = parseJsonResponse(routeRes.content[0].text);
+        const trustedUrls = [row.transport_booking_url, row.stay_booking_url]
+          .filter((u): u is string => typeof u === 'string' && u.length > 0);
+        const route = sanitizeRoutePlan(parsed, trustedUrls);
+
+        if (!route || route.segments.length === 0) {
+          // No usable route detail — preserve the bundle, fabricate nothing, and do
+          // NOT mark it unavailable.
+          await supabase
+            .from('trip_bundles')
+            .update({ route_plan: route ?? null, route_status: route ? 'calculated' : 'failed' })
+            .eq('id', row.id);
+          continue;
+        }
+
         const timingUpdate: Record<string, unknown> = { route_plan: route, route_status: 'calculated' };
 
-        if (rawSegments.length > 0) {
+        // Timing validation runs ONLY on segments carrying valid ISO datetimes (never
+        // NaN). Because every route segment here is model-estimated (route.all_estimated),
+        // its result is ADVISORY: it may add warnings but must never mark the bundle
+        // unavailable or override provider availability.
+        const timingSegs = timingReadySegments(route);
+        if (timingSegs.length > 0) {
           const journey: JourneyTimeline = {
             journey_date: ctx.startDate ?? new Date().toISOString().slice(0, 10),
             origin_name: ctx.originName ?? 'Origin',
             destination_name: ctx.destinationName,
             hotel_name: row.stay_title ?? 'Hotel',
-            segments: rawSegments,
+            segments: timingSegs as unknown as TimingSegment[],
           };
           const timingPrefs = {
             overnight_ok: ctx.overnightOk,
@@ -319,11 +355,10 @@ export async function runOrchestrator(
           if (arrivesHotel && arrivesHotel !== '??:??') timingUpdate.arrives_hotel_by = arrivesHotel;
 
           if (!timing.is_valid) {
-            const reason = timing.errors.map((e) => e.message).join(' | ');
-            console.warn('[orchestrator] timing invalid for bundle', row.id, reason);
-            timingUpdate.is_unavailable = true;
-            timingUpdate.unavailable_reason = `Journey timing issue: ${reason}`;
-            timingUpdate.route_status = 'timing_invalid';
+            // Advisory only — estimated timing never sets is_unavailable / route_status
+            // 'timing_invalid'. Surface the reason as a warning and keep the bundle.
+            const advisory = timing.errors.map((e) => e.message).join(' | ');
+            console.warn('[orchestrator] estimated route timing advisory for bundle', row.id, advisory);
           }
         }
 
@@ -332,7 +367,12 @@ export async function runOrchestrator(
           .update(timingUpdate)
           .eq('id', row.id);
       } catch (err) {
-        console.error('[orchestrator] route generation failed:', row.id, err);
+        console.error(
+          '[orchestrator] route generation failed:',
+          row.id,
+          err instanceof Error ? err.message : 'unknown error',
+        );
+        // Preserve the bundle; do not mark unavailable solely due to route failure.
         await supabase
           .from('trip_bundles')
           .update({ route_status: 'failed' })
