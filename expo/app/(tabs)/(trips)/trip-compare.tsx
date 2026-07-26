@@ -8,6 +8,7 @@ import { useAppSettings } from '@/contexts/AppSettingsContext';
 import { formatPrice } from '@/lib/currency';
 import { checkAndUnlock } from '@/lib/achievements';
 import type { TripBundle } from '@/types/supabase';
+import SandboxNotice from '@/components/SandboxNotice';
 
 const BUNDLE_META: Record<string, { emoji: string; color: string }> = {
   cheapest:    { emoji: '💸', color: '#10B981' },
@@ -119,6 +120,7 @@ export default function TripCompareScreen() {
     <View style={[styles.container, { backgroundColor: colors.backgroundColor }]}>
       <SafeAreaView style={{ flex: 1 }} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <SandboxNotice style={styles.sandboxNotice} />
           {/* Bundle headers */}
           <View style={styles.headerRow}>
             <View style={styles.labelCol} />
@@ -205,6 +207,7 @@ const COL_WIDTH = 110;
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { padding: 16, gap: 2, paddingBottom: 60 },
+  sandboxNotice: { marginBottom: 10 },
   headerRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
   labelCol: { width: 90, flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 4 },
   bundleCol: { width: COL_WIDTH, flex: 1 },

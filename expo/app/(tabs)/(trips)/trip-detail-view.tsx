@@ -49,6 +49,15 @@ import { useQuery } from '@tanstack/react-query';
 import { discoverApi } from '@/api/discover';
 import { useUsage } from '@/hooks/useUsage';
 import PaywallModal from '@/components/PaywallModal';
+import SandboxNotice from '@/components/SandboxNotice';
+import {
+  estimatedPriceLabel,
+  searchOnProviderLabel,
+  searchActionLabel,
+  SAMPLE_ACCOMMODATION,
+  EXAMPLE_ACTIVITY,
+  EXAMPLE_TRANSPORT,
+} from '@/lib/sandboxLabels';
 
 const PRICE_COOLDOWN_MS = 60 * 60 * 1000;   // 1 hour per-trip refresh cooldown
 const PRICE_STALE_MS = 48 * 60 * 60 * 1000; // show "last checked" label past 48h
@@ -447,7 +456,7 @@ async function openUrl(url: string | null | undefined) {
   if (supported) {
     await Linking.openURL(url);
   } else {
-    Alert.alert('Cannot open link', 'The booking link could not be opened.');
+    Alert.alert('Cannot open link', 'The search link could not be opened.');
   }
 }
 
@@ -668,7 +677,7 @@ export default function TripDetailViewScreen() {
       }
     } catch (err) {
       console.error('[TripDetail] refresh prices failed:', err);
-      Alert.alert('Refresh failed', 'Could not refresh prices. Please try again.');
+      Alert.alert('Estimation failed', 'Could not re-estimate prices. Please try again.');
     } finally {
       setRefreshing(false);
     }
@@ -816,7 +825,7 @@ export default function TripDetailViewScreen() {
             <View style={styles.refreshInfo}>
               {pricesStale && pricesCheckedAt ? (
                 <Text style={[styles.refreshStaleText, { color: sectionLabel }]} numberOfLines={1}>
-                  Prices last checked {relativeTimeAgo(pricesCheckedAt)}
+                  {estimatedPriceLabel(pricesCheckedAt, relativeTimeAgo)}
                 </Text>
               ) : refreshNote ? (
                 <Text style={[styles.refreshStaleText, { color: accent }]} numberOfLines={1}>
@@ -824,7 +833,7 @@ export default function TripDetailViewScreen() {
                 </Text>
               ) : (
                 <Text style={[styles.refreshStaleText, { color: sectionLabel }]} numberOfLines={1}>
-                  {pricesCheckedAt ? `Prices updated ${relativeTimeAgo(pricesCheckedAt)}` : 'Live prices'}
+                  {estimatedPriceLabel(pricesCheckedAt, relativeTimeAgo)}
                 </Text>
               )}
             </View>
@@ -850,13 +859,15 @@ export default function TripDetailViewScreen() {
                 ]}
               >
                 {refreshing
-                  ? 'Refreshing…'
+                  ? 'Estimating…'
                   : inCooldown
                     ? `Available in ${Math.ceil(cooldownRemainingMs / 60000)}m`
-                    : 'Refresh prices'}
+                    : 'Re-estimate'}
               </Text>
             </TouchableOpacity>
           </View>
+
+          <SandboxNotice style={styles.sandboxNotice} />
 
           {/* 2. Why this fits you (max 3 lines) */}
           {bundle.why_this_fits ? (
@@ -962,9 +973,14 @@ export default function TripDetailViewScreen() {
                     <Text style={[styles.accordionContentTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
                       {bundle.transport_title}
                     </Text>
+                    {/* Fail-closed: label as sample unless the persisted flag is
+                        explicitly false (future live transport results). */}
+                    {bundle.transport_is_estimated !== false ? (
+                      <Text style={[styles.sampleTag, { color: sectionLabel }]}>{EXAMPLE_TRANSPORT}</Text>
+                    ) : null}
                     {bundle.transport_provider ? (
                       <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
-                        via {bundle.transport_provider}
+                        {searchOnProviderLabel(bundle.transport_provider)}
                       </Text>
                     ) : null}
                   </View>
@@ -1001,19 +1017,16 @@ export default function TripDetailViewScreen() {
                     <Text style={[styles.accordionContentTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
                       {bundle.stay_title}
                     </Text>
+                    <Text style={[styles.sampleTag, { color: sectionLabel }]}>{SAMPLE_ACCOMMODATION}</Text>
                     {/* Stars row */}
                     {bundle.stay_stars ? (
                       <Text style={[styles.accordionContentSub, { color: '#F59E0B', letterSpacing: 1 }]}>
                         {'★'.repeat(bundle.stay_stars || 0)}{'☆'.repeat(Math.max(0, 5 - (bundle.stay_stars || 0)))}
                       </Text>
                     ) : null}
-                    {/* Rating + review count */}
-                    {bundle.stay_rating != null ? (
-                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
-                        {bundle.stay_rating.toFixed(1)} / 10
-                        {bundle.stay_rating_count ? ` · ${bundle.stay_rating_count.toLocaleString()} reviews` : ''}
-                      </Text>
-                    ) : null}
+                    {/* Exact rating value + review count are hidden in sandbox mode:
+                        they are fabricated sample data and must not be shown as
+                        verified provider reviews until a live stays provider exists. */}
                     {/* Room type */}
                     {bundle.stay_room_type ? (
                       <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
@@ -1029,24 +1042,12 @@ export default function TripDetailViewScreen() {
                           : ''}
                       </Text>
                     ) : null}
-                    {/* Badges row */}
-                    {(bundle.stay_is_free_cancellation || bundle.stay_breakfast_included) ? (
-                      <View style={styles.hotelBadgeRow}>
-                        {bundle.stay_is_free_cancellation ? (
-                          <View style={[styles.hotelBadge, { backgroundColor: isDarkMode ? 'rgba(16,185,129,0.15)' : '#ECFDF5' }]}>
-                            <Text style={[styles.hotelBadgeText, { color: '#10B981' }]}>✓ Free cancellation</Text>
-                          </View>
-                        ) : null}
-                        {bundle.stay_breakfast_included ? (
-                          <View style={[styles.hotelBadge, { backgroundColor: isDarkMode ? 'rgba(245,158,11,0.15)' : '#FFFBEB' }]}>
-                            <Text style={[styles.hotelBadgeText, { color: '#D97706' }]}>🍳 Breakfast included</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                    ) : null}
+                    {/* Amenity claims (free cancellation / breakfast) are hidden in
+                        sandbox mode — they come from sample data and are unverified
+                        until a live stays provider is connected. */}
                     {bundle.stay_provider ? (
                       <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
-                        via {bundle.stay_provider}
+                        {searchOnProviderLabel(bundle.stay_provider)}
                       </Text>
                     ) : null}
                   </View>
@@ -1080,6 +1081,7 @@ export default function TripDetailViewScreen() {
                 </TouchableOpacity>
                 {expandedSection === 'activities' ? (
                   <View style={styles.accordionContent}>
+                    <Text style={[styles.sampleTag, { color: sectionLabel }]}>{EXAMPLE_ACTIVITY} · sample data</Text>
                     {activities.map((act, i) => (
                       <View key={i} style={[styles.activityItem, { borderColor: isDarkMode ? 'rgba(255,255,255,0.06)' : '#F0EEFF' }]}>
                         <View style={styles.activityLeft}>
@@ -1106,7 +1108,7 @@ export default function TripDetailViewScreen() {
                               style={[styles.bookBtn, { borderColor: accent }]}
                               onPress={() => void handleBookActivity(act.name, act.booking_url)}
                             >
-                              <Text style={[styles.bookBtnText, { color: accent }]}>Book</Text>
+                              <Text style={[styles.bookBtnText, { color: accent }]}>{searchActionLabel('activities')}</Text>
                             </TouchableOpacity>
                           )}
                         </View>
@@ -1136,7 +1138,7 @@ export default function TripDetailViewScreen() {
               )}
               activeOpacity={0.85}
             >
-              <Text style={styles.bookFlightText}>✈️  Book Flight</Text>
+              <Text style={styles.bookFlightText}>✈️  {searchActionLabel('flights')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.bookHotelBtn}
@@ -1151,7 +1153,7 @@ export default function TripDetailViewScreen() {
               )}
               activeOpacity={0.85}
             >
-              <Text style={styles.bookHotelText}>🏨  Book Hotel</Text>
+              <Text style={styles.bookHotelText}>🏨  {searchActionLabel('hotels')}</Text>
             </TouchableOpacity>
           </View>
           <Animated.View style={{ transform: [{ scale: saveCardScale }, { translateY: saveCardTranslateY }], opacity: saveCardOpacity }}>
@@ -1275,6 +1277,7 @@ const styles = StyleSheet.create({
   },
   refreshInfo: { flex: 1 },
   refreshStaleText: { fontSize: 12 },
+  sandboxNotice: { marginTop: 10 },
   refreshBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1328,9 +1331,7 @@ const styles = StyleSheet.create({
   accordionContent: { paddingBottom: 16, paddingTop: 2, gap: 6 },
   accordionContentTitle: { fontSize: 15, fontWeight: '600' as const },
   accordionContentSub: { fontSize: 13 },
-  hotelBadgeRow: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 6, marginTop: 2 },
-  hotelBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  hotelBadgeText: { fontSize: 11, fontWeight: '600' as const },
+  sampleTag: { fontSize: 11, fontWeight: '600' as const, fontStyle: 'italic' as const, marginTop: 2, marginBottom: 2 },
   chevronRight: {},
   chevronDown: { transform: [{ rotate: '90deg' }] },
 
