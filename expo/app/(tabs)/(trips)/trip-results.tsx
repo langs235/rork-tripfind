@@ -379,7 +379,7 @@ export default function TripResultsScreen() {
         })}
       </View>
 
-      <SandboxNotice style={styles.sandboxNotice} />
+      <SandboxNotice tone="dark" style={styles.sandboxNotice} />
 
       {/* Adjust filters */}
       {tripRequest ? (

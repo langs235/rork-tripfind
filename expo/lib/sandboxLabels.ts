@@ -24,9 +24,10 @@ const PROVIDER_DISPLAY: Record<string, string> = {
 
 /** Human-readable provider name from a stored provider slug. */
 export function providerDisplayName(provider?: string | null): string {
-  if (!provider || !provider.trim()) return 'a provider';
-  const key = provider.trim().toLowerCase();
-  return PROVIDER_DISPLAY[key] ?? provider.charAt(0).toUpperCase() + provider.slice(1);
+  const trimmed = provider?.trim();
+  if (!trimmed) return 'a provider';
+  const key = trimmed.toLowerCase();
+  return PROVIDER_DISPLAY[key] ?? trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
 /**
@@ -50,18 +51,30 @@ export function searchActionLabel(kind: 'flights' | 'hotels' | 'activities' | 'p
   }
 }
 
+/** Parse an ISO timestamp to epoch ms, or null if missing/blank/invalid. */
+function parseTimestampMs(iso?: string | null): number | null {
+  if (!iso || !iso.trim()) return null;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
 /**
- * Price-freshness label that never implies a live provider was queried.
- * `relativeAgo` is the caller's existing relative-time formatter (e.g. "2h ago").
- * - no timestamp        -> "Estimated prices"
- * - checked "just now"  -> "Estimated just now"
- * - otherwise           -> "Estimate updated 2h ago"
+ * Price-freshness label that never implies a live provider was queried, and never
+ * emits NaN / negative / future-time wording. `relativeAgo` is the caller's existing
+ * relative-time formatter (e.g. "2h ago"), only invoked for a valid, >=1-minute-old
+ * timestamp so it can never receive an invalid or future value.
+ * - missing / empty / whitespace / invalid timestamp -> "Estimated prices"
+ * - future or < 1 minute old                          -> "Estimated just now"
+ * - valid recent / old                                -> "Estimate updated 2h ago"
  */
 export function estimatedPriceLabel(
-  checkedAtIso: string | null,
+  checkedAtIso: string | null | undefined,
   relativeAgo: (iso: string) => string,
 ): string {
-  if (!checkedAtIso) return 'Estimated prices';
-  const rel = relativeAgo(checkedAtIso);
-  return rel === 'just now' ? 'Estimated just now' : `Estimate updated ${rel}`;
+  const ms = parseTimestampMs(checkedAtIso);
+  if (ms === null) return 'Estimated prices';
+  const diffMs = Date.now() - ms;
+  // Clamp future timestamps and anything under a minute to "just now".
+  if (diffMs < 60_000) return 'Estimated just now';
+  return `Estimate updated ${relativeAgo(checkedAtIso as string)}`;
 }

@@ -456,7 +456,7 @@ async function openUrl(url: string | null | undefined) {
   if (supported) {
     await Linking.openURL(url);
   } else {
-    Alert.alert('Cannot open link', 'The booking link could not be opened.');
+    Alert.alert('Cannot open link', 'The search link could not be opened.');
   }
 }
 
@@ -677,7 +677,7 @@ export default function TripDetailViewScreen() {
       }
     } catch (err) {
       console.error('[TripDetail] refresh prices failed:', err);
-      Alert.alert('Refresh failed', 'Could not refresh prices. Please try again.');
+      Alert.alert('Estimation failed', 'Could not re-estimate prices. Please try again.');
     } finally {
       setRefreshing(false);
     }
@@ -973,7 +973,11 @@ export default function TripDetailViewScreen() {
                     <Text style={[styles.accordionContentTitle, { color: isDarkMode ? '#fff' : '#1A1A1A' }]}>
                       {bundle.transport_title}
                     </Text>
-                    <Text style={[styles.sampleTag, { color: sectionLabel }]}>{EXAMPLE_TRANSPORT}</Text>
+                    {/* Fail-closed: label as sample unless the persisted flag is
+                        explicitly false (future live transport results). */}
+                    {bundle.transport_is_estimated !== false ? (
+                      <Text style={[styles.sampleTag, { color: sectionLabel }]}>{EXAMPLE_TRANSPORT}</Text>
+                    ) : null}
                     {bundle.transport_provider ? (
                       <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
                         {searchOnProviderLabel(bundle.transport_provider)}
@@ -1020,13 +1024,9 @@ export default function TripDetailViewScreen() {
                         {'★'.repeat(bundle.stay_stars || 0)}{'☆'.repeat(Math.max(0, 5 - (bundle.stay_stars || 0)))}
                       </Text>
                     ) : null}
-                    {/* Rating + review count */}
-                    {bundle.stay_rating != null ? (
-                      <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
-                        {bundle.stay_rating.toFixed(1)} / 10
-                        {bundle.stay_rating_count ? ` · ${bundle.stay_rating_count.toLocaleString()} reviews` : ''}
-                      </Text>
-                    ) : null}
+                    {/* Exact rating value + review count are hidden in sandbox mode:
+                        they are fabricated sample data and must not be shown as
+                        verified provider reviews until a live stays provider exists. */}
                     {/* Room type */}
                     {bundle.stay_room_type ? (
                       <Text style={[styles.accordionContentSub, { color: sectionLabel }]}>
@@ -1108,7 +1108,7 @@ export default function TripDetailViewScreen() {
                               style={[styles.bookBtn, { borderColor: accent }]}
                               onPress={() => void handleBookActivity(act.name, act.booking_url)}
                             >
-                              <Text style={[styles.bookBtnText, { color: accent }]}>Search</Text>
+                              <Text style={[styles.bookBtnText, { color: accent }]}>{searchActionLabel('activities')}</Text>
                             </TouchableOpacity>
                           )}
                         </View>
@@ -1332,9 +1332,6 @@ const styles = StyleSheet.create({
   accordionContentTitle: { fontSize: 15, fontWeight: '600' as const },
   accordionContentSub: { fontSize: 13 },
   sampleTag: { fontSize: 11, fontWeight: '600' as const, fontStyle: 'italic' as const, marginTop: 2, marginBottom: 2 },
-  hotelBadgeRow: { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 6, marginTop: 2 },
-  hotelBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
-  hotelBadgeText: { fontSize: 11, fontWeight: '600' as const },
   chevronRight: {},
   chevronDown: { transform: [{ rotate: '90deg' }] },
 
