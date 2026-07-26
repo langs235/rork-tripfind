@@ -114,7 +114,7 @@ export async function runOrchestrator(
   const { data: profile } = await supabase
     .from('user_profiles')
     .select('mobility, overnight_ok, travel_bio')
-    .eq('user_id', trip.user_id)
+    .eq('id', trip.user_id)
     .single();
 
   // 5. Build context + sanitize all user-supplied free text
