@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '@/lib/supabase';
 import type { TripBundle } from '@/types/supabase';
 import { useTheme } from '@/contexts/ThemeContext';
+import SandboxNotice from '@/components/SandboxNotice';
 
 const BG = '#07070D';
 const ACCENT = '#6C63FF';
@@ -378,6 +379,8 @@ export default function TripResultsScreen() {
         })}
       </View>
 
+      <SandboxNotice style={styles.sandboxNotice} />
+
       {/* Adjust filters */}
       {tripRequest ? (
         <TouchableOpacity
@@ -568,4 +571,5 @@ const styles = StyleSheet.create({
     paddingBottom: 4,
   },
   adjustText: { fontSize: 13, color: 'rgba(255,255,255,0.35)' },
+  sandboxNotice: { marginHorizontal: 20, marginTop: 10 },
 });
