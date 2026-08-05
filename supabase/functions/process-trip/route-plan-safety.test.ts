@@ -12,31 +12,32 @@ import {
   buildMainTransportSegment,
   sanitizeLocalSegment,
   computeAnchors,
+  validateOriginCoords,
   isValidLocalTypeModePair,
+  isPlaceholderEndpoint,
+  sumGroundCostEur,
   strictIsoToMs,
   isValidHHMM,
   normalizeTrustedUrl,
   decideRouteStatus,
   buildFailureUpdate,
   buildSuccessUpdate,
+  persistRouteState,
+  persistRouteOutcome,
   STANDARD_ROUTE_WARNING,
   type RoutePlannerFacts,
   type RouteAssemblyContext,
   type SanitizedRoutePlan,
+  type PersistExecutor,
 } from './route-plan-safety.ts';
 
-// ── tiny harness ──────────────────────────────────────────────────────────────
+// ── tiny harness (collects blocks; runs sync + async blocks sequentially) ───────
 let passed = 0;
 let failed = 0;
 const failures: string[] = [];
-function test(name: string, fn: () => void): void {
-  try {
-    fn();
-    passed++;
-  } catch (e) {
-    failed++;
-    failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
-  }
+const blocks: Array<{ name: string; fn: () => void | Promise<void> }> = [];
+function test(name: string, fn: () => void | Promise<void>): void {
+  blocks.push({ name, fn });
 }
 function assert(cond: boolean, msg: string): void {
   if (!cond) throw new Error('Assertion failed: ' + msg);
@@ -259,9 +260,13 @@ test('27. missing from/to is rejected', () => {
   assertNull(sanitizeLocalSegment(beforeLeg({ from: '   ' })), 'blank from');
   assertNull(sanitizeLocalSegment(beforeLeg({ to: '' })), 'blank to');
 });
-test('28. invalid HH:MM is rejected', () => {
-  assertNull(sanitizeLocalSegment(beforeLeg({ departure_time: '25:00' })), 'bad hour');
-  assertNull(sanitizeLocalSegment(beforeLeg({ arrival_time: 'tomorrow' })), 'free text');
+test('28. model-provided display times are ignored; display derived from ISO', () => {
+  const seg = assertNotNull(
+    sanitizeLocalSegment(beforeLeg({ departure_time: '99:99', arrival_time: 'nonsense' })),
+    'leg still valid',
+  );
+  assertEquals(seg.departure_time, '07:00', 'departure display derived from ISO local component');
+  assertEquals(seg.arrival_time, '08:00', 'arrival display derived from ISO local component');
 });
 test('29. missing ISO datetime is rejected', () => {
   const leg = beforeLeg();
@@ -440,7 +445,217 @@ test('guard: normalizeTrustedUrl accepts http/https, rejects others', () => {
   assertNull(normalizeTrustedUrl('nota url'), 'garbage rejected');
 });
 
+// ══ SECOND-REVIEW FINDINGS ══════════════════════════════════════════════════════════
+
+// ── Finding 1: fail closed when ANY supplied local entry is invalid ─────────────────
+test('F1. valid chain + {} in before group fails', () => {
+  assertNull(assembleRoutePlan(rawPlan([beforeLeg(), {}], [afterLeg()]), facts(), CTX), 'extra {} before');
+});
+test('F1. valid chain + {} in after group fails', () => {
+  assertNull(assembleRoutePlan(rawPlan([beforeLeg()], [afterLeg(), {}]), facts(), CTX), 'extra {} after');
+});
+test('F1. valid chain + incompatible walking+flight entry fails', () => {
+  assertNull(assembleRoutePlan(rawPlan([beforeLeg(), beforeLeg({ type: 'walking', mode: 'flight' })], [afterLeg()]), facts(), CTX), 'bad pair');
+});
+test('F1. valid chain + extra model-created flight fails', () => {
+  assertNull(assembleRoutePlan(rawPlan([beforeLeg()], [afterLeg(), afterLeg({ type: 'flight', mode: 'flight' })]), facts(), CTX), 'extra flight');
+});
+test('F1. valid chain + extra model-created wait fails', () => {
+  assertNull(assembleRoutePlan(rawPlan([beforeLeg(), beforeLeg({ type: 'wait', mode: 'walk' })], [afterLeg()]), facts(), CTX), 'extra wait');
+});
+test('F1. valid chain with no extra entries succeeds', () => {
+  assertNotNull(assembleRoutePlan(rawPlan([beforeLeg()], [afterLeg()]), facts(), CTX), 'clean chain');
+});
+test('F1. non-array group fails', () => {
+  assertNull(assembleRoutePlan({ local_segments_before: 'x', local_segments_after: [afterLeg()] }, facts(), CTX), 'before not array');
+  assertNull(assembleRoutePlan({ local_segments_before: [beforeLeg()], local_segments_after: null }, facts(), CTX), 'after not array');
+});
+
+// ── Finding 2: display times consistent with ISO datetimes ──────────────────────────
+test('F2. mismatched departure display is corrected to the ISO local component', () => {
+  const seg = assertNotNull(sanitizeLocalSegment(beforeLeg({ departure_time: '06:00', departure_datetime: '2026-07-10T07:00:00+02:00' })), 'seg');
+  assertEquals(seg.departure_time, '07:00', 'derived, not 06:00');
+});
+test('F2. mismatched arrival display is corrected to the ISO local component', () => {
+  const seg = assertNotNull(sanitizeLocalSegment(beforeLeg({ arrival_time: '09:00', arrival_datetime: '2026-07-10T08:30:00+02:00' })), 'seg');
+  assertEquals(seg.arrival_time, '08:30', 'derived, not 09:00');
+});
+test('F2. positive-offset timestamp maps to its literal local time', () => {
+  const seg = assertNotNull(sanitizeLocalSegment(beforeLeg({ departure_datetime: '2026-07-10T07:15:00+02:00', arrival_datetime: '2026-07-10T07:45:00+02:00' })), 'seg');
+  assertEquals(seg.departure_time, '07:15', 'literal local');
+});
+test('F2. negative-offset timestamp maps to its literal local time', () => {
+  const seg = assertNotNull(sanitizeLocalSegment(beforeLeg({ departure_datetime: '2026-07-10T23:15:00-05:00', arrival_datetime: '2026-07-10T23:45:00-05:00' })), 'seg');
+  assertEquals(seg.departure_time, '23:15', 'literal local, not machine tz');
+});
+test('F2. Z timestamp maps to its literal UTC time', () => {
+  const seg = assertNotNull(sanitizeLocalSegment(beforeLeg({ departure_datetime: '2026-07-10T06:30:00Z', arrival_datetime: '2026-07-10T07:00:00Z' })), 'seg');
+  assertEquals(seg.departure_time, '06:30', 'literal Z time');
+});
+test('F2. persisted plan display times equal ISO local components (all segments)', () => {
+  const p = validPlan();
+  for (const s of p.segments) {
+    assertEquals(s.departure_time, s.departure_datetime.match(/T(\d{2}:\d{2})/)![1], 'dep matches ISO');
+    assertEquals(s.arrival_time, s.arrival_datetime.match(/T(\d{2}:\d{2})/)![1], 'arr matches ISO');
+  }
+});
+test('F2. summary leave/arrive use the consistent derived values', () => {
+  const p = validPlan();
+  assertEquals(p.summary.must_leave_home_by, p.segments[0].departure_time, 'leave = first dep');
+  assertEquals(p.summary.arrives_hotel_at, p.segments[p.segments.length - 1].arrival_time, 'arrive = last arr');
+});
+
+// ── Finding 3: contained persistence ────────────────────────────────────────────────
+function fakeExec(behaviors: Array<'ok' | 'error' | 'throw'>) {
+  const calls: Array<{ bundleId: string; update: Record<string, unknown> }> = [];
+  const exec: PersistExecutor = async (bundleId, update) => {
+    calls.push({ bundleId, update });
+    const b = behaviors[Math.min(calls.length - 1, behaviors.length - 1)];
+    if (b === 'throw') throw new Error('db exploded');
+    if (b === 'error') return { error: { message: 'db down' } };
+    return { error: null };
+  };
+  return { exec, calls };
+}
+test('F3. successful update returns true', async () => {
+  assertEquals(await persistRouteState(fakeExec(['ok']).exec, 'b1', { route_status: 'calculated' }), true, 'true');
+});
+test('F3. returned Supabase error returns false and does not throw', async () => {
+  assertEquals(await persistRouteState(fakeExec(['error']).exec, 'b1', {}), false, 'false on error');
+});
+test('F3. thrown update error returns false and does not throw', async () => {
+  assertEquals(await persistRouteState(fakeExec(['throw']).exec, 'b1', {}), false, 'false on throw');
+});
+test('F3. failed success write triggers one contained failure-clear attempt', async () => {
+  const f = fakeExec(['error', 'ok']); // success write errors, clear succeeds
+  const ok = await persistRouteOutcome(f.exec, 'b1', validPlan());
+  assertEquals(ok, false, 'outcome false');
+  assertEquals(f.calls.length, 2, 'exactly one clear attempt after failed success');
+  assertEquals(f.calls[1].update.route_status, 'failed', 'second write is the failure-clear');
+});
+test('F3. failure-clear also returning error is contained', async () => {
+  const f = fakeExec(['error', 'error']);
+  const ok = await persistRouteOutcome(f.exec, 'b1', validPlan());
+  assertEquals(ok, false, 'still false, no throw');
+  assertEquals(f.calls.length, 2, 'no infinite retry');
+});
+test('F3. failure-clear throwing is contained', async () => {
+  const f = fakeExec(['throw', 'throw']);
+  const ok = await persistRouteOutcome(f.exec, 'b1', validPlan());
+  assertEquals(ok, false, 'contained, false');
+  assertEquals(f.calls.length, 2, 'at most two writes');
+});
+test('F3. null plan writes the failure/clear state', async () => {
+  const f = fakeExec(['ok']);
+  assertEquals(await persistRouteOutcome(f.exec, 'b1', null), true, 'failure write ok');
+  assertEquals(f.calls[0].update.route_status, 'failed', 'wrote failed state');
+});
+test('F3. later bundles still process after repeated persistence failure', async () => {
+  await persistRouteOutcome(fakeExec(['throw', 'throw']).exec, 'b1', validPlan()); // fails, contained
+  const ok = await persistRouteOutcome(fakeExec(['ok']).exec, 'b2', null); // next bundle still runs
+  assertEquals(ok, true, 'subsequent bundle unaffected');
+});
+test('F3. safe logger receives no route payload or secret data', async () => {
+  const seen: string[] = [];
+  const logger = (m: string) => seen.push(m);
+  await persistRouteState(fakeExec(['error']).exec, 'b1', { route_plan: { secret: 'TOPSECRET-XYZ' } }, logger);
+  assert(seen.length >= 1, 'logged once');
+  assert(seen.every((m) => !m.includes('TOPSECRET-XYZ')), 'no payload/secret in logs');
+  assert(seen.every((m) => m.includes('b1')), 'includes bundle id');
+});
+
+// ── Finding 4: coordinate validation, never 0,0 fabrication ─────────────────────────
+for (const bad of [
+  { label: 'null latitude', lat: null, lng: 13.4 },
+  { label: 'null longitude', lat: 52.5, lng: null },
+  { label: 'undefined coordinate', lat: undefined, lng: 13.4 },
+  { label: 'NaN', lat: NaN, lng: 13.4 },
+  { label: 'positive Infinity', lat: Infinity, lng: 13.4 },
+  { label: 'negative Infinity', lat: -Infinity, lng: 13.4 },
+  { label: 'latitude above 90', lat: 90.1, lng: 13.4 },
+  { label: 'latitude below -90', lat: -90.1, lng: 13.4 },
+  { label: 'longitude above 180', lat: 52.5, lng: 180.1 },
+  { label: 'longitude below -180', lat: 52.5, lng: -180.1 },
+  { label: 'numeric string "0"', lat: '0', lng: '0' },
+]) {
+  test(`F4. invalid coordinates fail: ${bad.label}`, () => {
+    const ctx = { ...CTX, originLat: bad.lat as number | null, originLng: bad.lng as number | null };
+    assertNull(validateOriginCoords(ctx), 'coords invalid');
+    assertNull(assembleRoutePlan(rawPlan([beforeLeg()], [afterLeg()]), facts(), ctx), 'route fails');
+  });
+}
+test('F4. legitimate latitude 0 is valid', () => {
+  assert(validateOriginCoords({ ...CTX, originLat: 0 }) !== null, 'lat 0 ok');
+});
+test('F4. legitimate longitude 0 is valid', () => {
+  assert(validateOriginCoords({ ...CTX, originLng: 0 }) !== null, 'lng 0 ok');
+});
+test('F4. explicit 0,0 succeeds when the rest is valid and is not a fabricated fallback', () => {
+  const ctx = { ...CTX, originLat: 0, originLng: 0 };
+  const p = assertNotNull(assembleRoutePlan(rawPlan([beforeLeg()], [afterLeg()]), facts(), ctx), 'plan');
+  assertEquals(p.origin.lat, 0, 'lat 0 persisted');
+  assertEquals(p.origin.lng, 0, 'lng 0 persisted');
+});
+test('F4. missing coordinates never become persisted 0,0', () => {
+  assertNull(validateOriginCoords({ ...CTX, originLat: null, originLng: null }), 'null coords -> null (not {0,0})');
+  assertNull(assembleRoutePlan(rawPlan([beforeLeg()], [afterLeg()]), facts(), { ...CTX, originLat: null, originLng: null }), 'no fabricated plan');
+});
+
+// ── Finding 5: placeholder endpoints rejected everywhere ────────────────────────────
+for (const ph of ['Station', 'the station', 'STATION.', 'arrival airport', 'Arrival Airport:', 'your hotel', ' the hotel, ', 'city centre', 'TBD']) {
+  test(`F5. placeholder rejected: "${ph}"`, () => assert(isPlaceholderEndpoint(ph), 'rejected'));
+}
+for (const real of ['Berlin Hauptbahnhof', 'Vienna International Airport', 'Hotel Aurora', 'Sarajevo Bus Station']) {
+  test(`F5. meaningful name accepted: "${real}"`, () => assert(!isPlaceholderEndpoint(real), 'accepted'));
+}
+test('F5. placeholder as an intermediate before-endpoint fails the whole route', () => {
+  const b1 = beforeLeg({ segment_number: 1, to: 'Station' });
+  const b2 = beforeLeg({ segment_number: 2, from: 'Station', to: 'BER', departure_datetime: '2026-07-10T08:05:00+02:00', arrival_datetime: '2026-07-10T08:40:00+02:00' });
+  assertNull(assembleRoutePlan(rawPlan([b1, b2], [afterLeg()]), facts(), CTX), 'placeholder intermediate -> null');
+});
+test('F5. placeholder in after continuity fails the whole route', () => {
+  const a1 = afterLeg({ segment_number: 1, from: 'FCO', to: 'the terminal' });
+  const a2 = afterLeg({ segment_number: 2, from: 'the terminal', to: 'Hotel Roma', departure_datetime: '2026-07-10T12:30:00+02:00', arrival_datetime: '2026-07-10T13:00:00+02:00' });
+  assertNull(assembleRoutePlan(rawPlan([beforeLeg()], [a1, a2]), facts(), CTX), 'placeholder continuity -> null');
+});
+
+// ── Finding 6: currency-safe ground-cost totals ─────────────────────────────────────
+test('F6. 0.1 + 0.2 sums to exactly 0.3', () => assertEquals(sumGroundCostEur([0.1, 0.2]), 0.3, 'no float artifact'));
+test('F6. 10.005 follows the documented Math.round(cents) policy', () => {
+  assertEquals(sumGroundCostEur([10.005]), Math.round(10.005 * 100) / 100, 'documented rounding');
+});
+test('F6. two large finite prices causing unsafe accumulation reject', () => {
+  assertNull(sumGroundCostEur([1e15, 1e15]), 'overflow -> null');
+});
+test('F6. unsafe-cent conversion of a single huge price rejects', () => {
+  assertNull(sumGroundCostEur([Number.MAX_SAFE_INTEGER]), 'unsafe cents -> null');
+});
+test('F6. NaN / Infinity / negative prices reject', () => {
+  assertNull(sumGroundCostEur([NaN]), 'NaN');
+  assertNull(sumGroundCostEur([Infinity]), 'Infinity');
+  assertNull(sumGroundCostEur([-1]), 'negative');
+});
+test('F6. walking price 0 stays valid in the sum', () => assertEquals(sumGroundCostEur([0, 5]), 5, 'zero ok'));
+test('F6. main transport price is excluded from ground cost', () => {
+  // main is 120; locals 12 + 20 = 32
+  assertEquals(validPlan().summary.total_ground_cost_eur, 32, 'main excluded');
+});
+test('F6. final total is finite and at most two decimals', () => {
+  const t = assertNotNull(sumGroundCostEur([1.1, 2.2]), 'sum');
+  assert(Number.isFinite(t), 'finite');
+  assert(Math.round(t * 100) === t * 100, 'at most 2 decimals');
+});
+
 // ── run + report ────────────────────────────────────────────────────────────────────
+for (const { name, fn } of blocks) {
+  try {
+    await fn();
+    passed++;
+  } catch (e) {
+    failed++;
+    failures.push(`${name}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
 const total = passed + failed;
 console.log(`\nroute-plan-safety: ${passed} passed, ${failed} failed, ${total} test blocks`);
 if (failures.length > 0) {

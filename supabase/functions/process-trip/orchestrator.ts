@@ -14,11 +14,11 @@ import type { TripContext, BundleResult, ScoredBundle, UnavailableBundle } from 
 import {
   computeAnchors,
   buildMainTransportSegment,
+  validateOriginCoords,
   assembleRoutePlan,
-  buildFailureUpdate,
-  buildSuccessUpdate,
+  persistRouteOutcome,
 } from './route-plan-safety.ts';
-import type { RoutePlannerFacts, RouteAssemblyContext } from './route-plan-safety.ts';
+import type { RoutePlannerFacts, RouteAssemblyContext, SanitizedRoutePlan } from './route-plan-safety.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -279,11 +279,12 @@ export async function runOrchestrator(
   //     estimate and must be a complete, validated door-to-door chain; anything short of
   //     that fails closed (route_plan:null, route_status:'failed') while the bundle is
   //     preserved. This path never touches is_unavailable / unavailable_reason.
+  //
+  //  Route COMPUTATION and route PERSISTENCE are separated: computation may throw (Claude
+  //  call, parsing) and is caught here into `route = null`; persistence is fully contained
+  //  inside persistRouteOutcome and never throws, so one bundle can't abort the rest.
   for (const [bundleId, bundle] of bundleById) {
-    // Any failure clears ALL route-derived state and marks the route failed.
-    const markFailed = async () => {
-      await persistRouteUpdate(bundleId, buildFailureUpdate());
-    };
+    let route: SanitizedRoutePlan | null = null;
     try {
       const t = bundle.transport;
       // TRUSTED facts, straight from the selected bundle. `mode` is the real normalized
@@ -308,71 +309,51 @@ export async function runOrchestrator(
       };
 
       // Fail closed BEFORE spending a Claude call when the route can't possibly be
-      // assembled: no meaningful anchors, or an unusable main transport leg (e.g. ground
-      // transport without a strict scheduled datetime pair).
+      // assembled: invalid origin coordinates, no meaningful anchors, or an unusable main
+      // transport leg (e.g. ground transport without a strict scheduled datetime pair).
       const anchors = computeAnchors(facts, assemblyCtx);
+      const coords = validateOriginCoords(assemblyCtx);
       const main = anchors ? buildMainTransportSegment(facts, anchors) : null;
-      if (!anchors || !main) {
-        await markFailed();
-        continue;
+      if (anchors && coords && main) {
+        const routePrompt = buildRoutePrompt(facts, ctx, anchors);
+        const routeRes = await callClaude({
+          model: 'claude-sonnet-4-6',
+          max_tokens: 2000,
+          messages: [{ role: 'user', content: routePrompt }],
+        });
+        const text = routeRes.content?.[0]?.text;
+        if (typeof text === 'string' && text.trim() !== '') {
+          let parsed: unknown = null;
+          try {
+            parsed = parseJsonResponse(text);
+          } catch {
+            parsed = null; // invalid JSON -> failure path
+          }
+          // Complete door-to-door chain (local legs + deterministic main), or null.
+          route = assembleRoutePlan(parsed, facts, assemblyCtx);
+        }
       }
-
-      const routePrompt = buildRoutePrompt(facts, ctx, anchors);
-      const routeRes = await callClaude({
-        model: 'claude-sonnet-4-6',
-        max_tokens: 2000,
-        messages: [{ role: 'user', content: routePrompt }],
-      });
-
-      // Missing Claude content -> failure path.
-      const text = routeRes.content?.[0]?.text;
-      if (typeof text !== 'string' || text.trim() === '') {
-        await markFailed();
-        continue;
-      }
-
-      // Invalid JSON -> failure path (parse errors are contained here).
-      let parsed: unknown = null;
-      try {
-        parsed = parseJsonResponse(text);
-      } catch {
-        parsed = null;
-      }
-
-      // Assemble the complete door-to-door chain (local legs + deterministic main).
-      // null = incomplete/discontinuous/non-chronological/invalid -> failure path.
-      const route = assembleRoutePlan(parsed, facts, assemblyCtx);
-      if (!route) {
-        await markFailed();
-        continue;
-      }
-
-      await persistRouteUpdate(bundleId, buildSuccessUpdate(route));
     } catch (err) {
       console.error(
         '[orchestrator] route generation failed:',
         bundleId,
         err instanceof Error ? err.message : 'unknown error',
       );
-      // Preserve the bundle; clear any stale plan; never mark unavailable.
-      await markFailed();
+      route = null; // preserve the bundle; never mark unavailable
     }
+
+    // Contained persistence: on success persist the plan; on any success-write failure a
+    // single failure-clear is attempted; route === null persists the failure/clear state.
+    // Never throws, so later bundles always run.
+    await persistRouteOutcome(persistExec, bundleId, route, safeRouteLog);
   }
 
   return { bundleCount };
 }
 
-// Persist a route-plan update. Returns true on success; on failure logs a concise
-// bundle-id + safe error message and returns false (never throws, never logs prompts,
-// payloads, or secrets) so one bundle's persistence failure can't crash the pipeline.
-async function persistRouteUpdate(
-  bundleId: string,
-  update: Record<string, unknown>,
-): Promise<boolean> {
-  const { error } = await supabase.from('trip_bundles').update(update).eq('id', bundleId);
-  if (error) {
-    console.error('[orchestrator] route_plan persist failed for bundle', bundleId, '-', error.message);
-    return false;
-  }
-  return true;
-}
+// DB executor for route-plan persistence. `.update().eq()` resolves to `{ error }`; any
+// thrown error is contained by persistRouteState. Never logs payloads/secrets.
+const persistExec = (bundleId: string, update: Record<string, unknown>) =>
+  supabase.from('trip_bundles').update(update).eq('id', bundleId);
+// Safe logger: receives only a short bundle-id + normalized message string.
+const safeRouteLog = (message: string) => console.error('[orchestrator]', message);

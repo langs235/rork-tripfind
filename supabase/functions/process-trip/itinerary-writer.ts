@@ -115,9 +115,11 @@ export function buildRoutePrompt(
     '  - Keep strict chronological progression across every leg (before < main < after).\n' +
     '  - Only local legs: type "walking" with mode "walk", or type "ground" with mode one\n' +
     '    of bus, train, shuttle, ferry, taxi, metro, subway. No flights, no waits.\n' +
-    '  - departure_time and arrival_time: strict 24h "HH:MM" (e.g. "07:45").\n' +
+    '  - from and to must be REAL named places (station/airport/hotel names), not generic\n' +
+    '    placeholders like "station", "the hotel", "airport", "city centre", "TBD".\n' +
     '  - departure_datetime and arrival_datetime: full ISO-8601 with a trailing Z or an\n' +
     '    explicit ±HH:MM offset (e.g. "2026-07-10T07:45:00+02:00"); arrival after departure.\n' +
+    '    (Display times are derived by the app from these datetimes.)\n' +
     '  - duration_minutes: positive number. segment_number: positive integer.\n' +
     '  - price_eur: a finite number ≥ 0 (walking may be 0; other transport a positive estimate).\n' +
     '  - No booking_url, no notes, no warnings.\n' +
@@ -130,8 +132,7 @@ export function buildRoutePrompt(
     '  "local_segments_after": []\n' +
     '}\n\n' +
     'Each local segment: { "segment_number": 1, "type": "ground", "mode": "bus", ' +
-    '"from": "", "to": "", "departure_time": "HH:MM", "arrival_time": "HH:MM", ' +
-    '"departure_datetime": "ISO8601", "arrival_datetime": "ISO8601", ' +
+    '"from": "", "to": "", "departure_datetime": "ISO8601", "arrival_datetime": "ISO8601", ' +
     '"duration_minutes": 30, "price_eur": 0 }'
   );
 }
