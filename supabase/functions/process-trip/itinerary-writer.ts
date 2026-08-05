@@ -108,7 +108,8 @@ export function buildRoutePrompt(
     'Return TWO groups of local legs:\n' +
     '  - local_segments_before: must start at anchors.origin and end at anchors.main_departure.\n' +
     '  - local_segments_after: must start at anchors.main_arrival and end at anchors.hotel.\n\n' +
-    'RULES (all required — legs breaking any rule are discarded):\n' +
+    'RULES — every supplied leg MUST satisfy EVERY rule. If any supplied leg is invalid,\n' +
+    'the ENTIRE route is rejected. Invalid legs are NOT filtered out or silently recovered:\n' +
     '  - Use the EXACT anchor strings for the connecting endpoints.\n' +
     '  - Within each group, segments must be continuous: each segment.from equals the\n' +
     '    previous segment.to.\n' +

@@ -29,6 +29,7 @@ import {
   type RouteAssemblyContext,
   type SanitizedRoutePlan,
   type PersistExecutor,
+  type PersistResult,
 } from './route-plan-safety.ts';
 
 // ── tiny harness (collects blocks; runs sync + async blocks sequentially) ───────
@@ -517,6 +518,54 @@ function fakeExec(behaviors: Array<'ok' | 'error' | 'throw'>) {
   };
   return { exec, calls };
 }
+// A PLAIN thenable executor — the object returned is NOT a real Promise (no catch/finally,
+// `instanceof Promise` is false), mirroring the Supabase PostgREST builder. Async fake
+// executors return real Promises and previously hid the production PromiseLike type mismatch.
+function thenableExec(behaviors: Array<'ok' | 'error' | 'reject'>) {
+  const calls: Array<{ bundleId: string; update: Record<string, unknown> }> = [];
+  const exec: PersistExecutor = (bundleId, update) => {
+    calls.push({ bundleId, update });
+    const b = behaviors[Math.min(calls.length - 1, behaviors.length - 1)];
+    return {
+      then<R1, R2>(
+        onF?: ((v: PersistResult) => R1 | PromiseLike<R1>) | null,
+        onR?: ((e: unknown) => R2 | PromiseLike<R2>) | null,
+      ): PromiseLike<R1 | R2> {
+        const settled: Promise<PersistResult> =
+          b === 'reject'
+            ? Promise.reject(new Error('rejected thenable'))
+            : Promise.resolve(b === 'error' ? { error: { message: 'db down' } } : { error: null });
+        return settled.then(onF ?? undefined, onR ?? undefined);
+      },
+    };
+  };
+  return { exec, calls };
+}
+test('F3. production shape: executor returns a plain thenable, not a real Promise', () => {
+  const r = thenableExec(['ok']).exec('b1', {});
+  assert(!(r instanceof Promise), 'not a Promise instance');
+  assert(typeof (r as { then?: unknown }).then === 'function', 'is a thenable');
+});
+test('F3. plain thenable resolving to success returns true', async () => {
+  assertEquals(await persistRouteState(thenableExec(['ok']).exec, 'b1', {}), true, 'true on thenable success');
+});
+test('F3. plain thenable resolving to { error } returns false', async () => {
+  assertEquals(await persistRouteState(thenableExec(['error']).exec, 'b1', {}), false, 'false on thenable error');
+});
+test('F3. rejecting plain thenable is caught and returns false (no escape)', async () => {
+  assertEquals(await persistRouteState(thenableExec(['reject']).exec, 'b1', {}), false, 'false on rejected thenable');
+});
+test('F3. persistRouteOutcome works with a plain thenable executor', async () => {
+  const t = thenableExec(['ok']);
+  assertEquals(await persistRouteOutcome(t.exec, 'b1', validPlan()), true, 'success via thenable');
+  assertEquals(t.calls.length, 1, 'single success write');
+});
+test('F3. failed success then contained clear both via plain thenables', async () => {
+  const t = thenableExec(['error', 'ok']);
+  assertEquals(await persistRouteOutcome(t.exec, 'b1', validPlan()), false, 'false, contained');
+  assertEquals(t.calls.length, 2, 'exactly one clear attempt');
+});
+
 test('F3. successful update returns true', async () => {
   assertEquals(await persistRouteState(fakeExec(['ok']).exec, 'b1', { route_status: 'calculated' }), true, 'true');
 });

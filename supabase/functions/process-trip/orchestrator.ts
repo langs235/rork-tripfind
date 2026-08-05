@@ -18,7 +18,12 @@ import {
   assembleRoutePlan,
   persistRouteOutcome,
 } from './route-plan-safety.ts';
-import type { RoutePlannerFacts, RouteAssemblyContext, SanitizedRoutePlan } from './route-plan-safety.ts';
+import type {
+  RoutePlannerFacts,
+  RouteAssemblyContext,
+  SanitizedRoutePlan,
+  PersistExecutor,
+} from './route-plan-safety.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -351,9 +356,11 @@ export async function runOrchestrator(
   return { bundleCount };
 }
 
-// DB executor for route-plan persistence. `.update().eq()` resolves to `{ error }`; any
-// thrown error is contained by persistRouteState. Never logs payloads/secrets.
-const persistExec = (bundleId: string, update: Record<string, unknown>) =>
+// DB executor for route-plan persistence. `.update().eq()` returns a PostgREST builder that
+// is a PromiseLike (thenable) resolving to `{ error }`; any thrown/rejected error is
+// contained by persistRouteState. The `PersistExecutor` annotation is what makes this
+// assignment type-check — the builder is PromiseLike, not Promise. Never logs payloads/secrets.
+const persistExec: PersistExecutor = (bundleId, update) =>
   supabase.from('trip_bundles').update(update).eq('id', bundleId);
 // Safe logger: receives only a short bundle-id + normalized message string.
 const safeRouteLog = (message: string) => console.error('[orchestrator]', message);

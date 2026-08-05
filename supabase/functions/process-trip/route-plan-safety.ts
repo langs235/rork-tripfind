@@ -542,13 +542,20 @@ export function buildSuccessUpdate(plan: SanitizedRoutePlan): Record<string, unk
 
 // ── persistence control (dependency-injected, unit-testable) ─────────────────
 // The executor performs the actual DB update. It is injected so the control logic can be
-// tested without Supabase. It may either resolve to `{ error }` OR throw — both are
+// tested without Supabase. It may either resolve to `{ error }` OR throw/reject — both are
 // contained. The logger only ever receives a short, safe string (bundle id + normalized
 // message); it never receives the update payload, prompts, tokens, or personal data.
+//
+// The return type is `PromiseLike`, NOT `Promise`: the production Supabase PostgREST
+// builder (`supabase.from(...).update(...).eq(...)`) implements only `PromiseLike` (a
+// `then` method) — it lacks `catch`/`finally`/`Symbol.toStringTag`, so it is not assignable
+// to `Promise`. `persistRouteState` uses `await exec(...)`, which fully supports PromiseLike
+// (including rejection), so the builder can be passed directly with no wrapper.
+export type PersistResult = { error: { message?: string | null } | null } | null | void;
 export type PersistExecutor = (
   bundleId: string,
   update: Record<string, unknown>,
-) => Promise<{ error: { message?: string | null } | null } | null | void>;
+) => PromiseLike<PersistResult>;
 
 export type SafeLogger = (message: string) => void;
 
