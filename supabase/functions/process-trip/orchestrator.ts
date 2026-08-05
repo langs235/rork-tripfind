@@ -10,9 +10,20 @@ import { fetchActivities } from './pipeline/activities.ts';
 import { selectBundles } from './scoring-engine.ts';
 import { generateItinerary, buildRoutePrompt } from './itinerary-writer.ts';
 import { writeUnavailableBundle } from './no-viable-bundle.ts';
-import { validateJourneyTiming } from './timing-validator.ts';
-import type { JourneyTimeline, TimingSegment } from './timing-validator.ts';
 import type { TripContext, BundleResult, ScoredBundle, UnavailableBundle } from './types.ts';
+import {
+  computeAnchors,
+  buildMainTransportSegment,
+  validateOriginCoords,
+  assembleRoutePlan,
+  persistRouteOutcome,
+} from './route-plan-safety.ts';
+import type {
+  RoutePlannerFacts,
+  RouteAssemblyContext,
+  SanitizedRoutePlan,
+  PersistExecutor,
+} from './route-plan-safety.ts';
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -142,7 +153,11 @@ export async function runOrchestrator(
   const results: BundleResult[] = selectBundles(transports, stays, activities, ctx);
 
   let bundleCount = 0;
-  const insertedBundleIds: string[] = [];
+  // Keep the full selected bundle (incl. the real, in-memory transport facts — most
+  // importantly its normalized `mode`, which is NOT persisted on trip_bundles) keyed
+  // by the inserted row id, so route generation grounds on trusted facts, not the
+  // lossy DB row. Any row id without an entry here fails closed (no route emitted).
+  const bundleById = new Map<string, ScoredBundle>();
 
   for (const result of results) {
     if (result.isUnavailable) {
@@ -214,7 +229,7 @@ export async function runOrchestrator(
     }
 
     const bundleId = bundleRow.id as string;
-    insertedBundleIds.push(bundleId);
+    bundleById.set(bundleId, bundle);
     bundleCount++;
 
     // 9b. Write internal scoring data
@@ -264,82 +279,88 @@ export async function runOrchestrator(
     await recordGeneration(ctx.userId);
   }
 
-  // 11. Generate route plans (best-effort, parallel)
-  if (insertedBundleIds.length > 0) {
-    const { data: bundleRows } = await supabase
-      .from('trip_bundles')
-      .select('*')
-      .in('id', insertedBundleIds);
+  // 11. Generate route plans (best-effort). Grounds on the in-memory selected bundle
+  //     (real transport facts), NOT the lossy persisted row. A route plan is ALWAYS an
+  //     estimate and must be a complete, validated door-to-door chain; anything short of
+  //     that fails closed (route_plan:null, route_status:'failed') while the bundle is
+  //     preserved. This path never touches is_unavailable / unavailable_reason.
+  //
+  //  Route COMPUTATION and route PERSISTENCE are separated: computation may throw (Claude
+  //  call, parsing) and is caught here into `route = null`; persistence is fully contained
+  //  inside persistRouteOutcome and never throws, so one bundle can't abort the rest.
+  for (const [bundleId, bundle] of bundleById) {
+    let route: SanitizedRoutePlan | null = null;
+    try {
+      const t = bundle.transport;
+      // TRUSTED facts, straight from the selected bundle. `mode` is the real normalized
+      // mode (flight/train/bus/ferry), preserved from memory.
+      const facts: RoutePlannerFacts = {
+        mode: t.mode ?? null,
+        operator: t.operator ?? null,
+        flightNumber: t.flight_number ?? null,
+        fromIata: t.from_iata ?? null,
+        toIata: t.to_iata ?? null,
+        departureDatetime: t.departure_datetime ?? null,
+        arrivalDatetime: t.arrival_datetime ?? null,
+        priceEur: t.price_eur ?? null,
+        bookingUrl: t.booking_url ?? null,
+        stayTitle: bundle.stay.title ?? null,
+      };
+      const assemblyCtx: RouteAssemblyContext = {
+        originName: ctx.originName,
+        originLat: ctx.originLat,
+        originLng: ctx.originLng,
+        departureAirport: ctx.departureAirport,
+      };
 
-    for (const row of bundleRows ?? []) {
-      try {
-        // Reconstruct a minimal ScoredBundle-like object for the route prompt
-        const pseudoBundle = {
-          transport: { title: row.transport_title, mode: 'flight', departs_after: null },
-          stay: { title: row.stay_title },
-          bundleType: row.bundle_type,
-        } as unknown as ScoredBundle;
-
-        const routePrompt = buildRoutePrompt(pseudoBundle, ctx);
+      // Fail closed BEFORE spending a Claude call when the route can't possibly be
+      // assembled: invalid origin coordinates, no meaningful anchors, or an unusable main
+      // transport leg (e.g. ground transport without a strict scheduled datetime pair).
+      const anchors = computeAnchors(facts, assemblyCtx);
+      const coords = validateOriginCoords(assemblyCtx);
+      const main = anchors ? buildMainTransportSegment(facts, anchors) : null;
+      if (anchors && coords && main) {
+        const routePrompt = buildRoutePrompt(facts, ctx, anchors);
         const routeRes = await callClaude({
           model: 'claude-sonnet-4-6',
           max_tokens: 2000,
           messages: [{ role: 'user', content: routePrompt }],
         });
-        const route = parseJsonResponse(routeRes.content[0].text);
-
-        // Timing validation — best-effort (non-blocking if route has no segments)
-        const rawSegments: TimingSegment[] = Array.isArray(route?.segments) ? route.segments : [];
-        const timingUpdate: Record<string, unknown> = { route_plan: route, route_status: 'calculated' };
-
-        if (rawSegments.length > 0) {
-          const journey: JourneyTimeline = {
-            journey_date: ctx.startDate ?? new Date().toISOString().slice(0, 10),
-            origin_name: ctx.originName ?? 'Origin',
-            destination_name: ctx.destinationName,
-            hotel_name: row.stay_title ?? 'Hotel',
-            segments: rawSegments,
-          };
-          const timingPrefs = {
-            overnight_ok: ctx.overnightOk,
-            avoid_early_flights: ctx.avoidEarlyFlights,
-            max_travel_hours: ctx.maxTravelHours,
-            mobility: ctx.mobility,
-          };
-          const timing = validateJourneyTiming(journey, timingPrefs);
-          timingUpdate.timing_validation = timing;
-          timingUpdate.timing_warnings = timing.warnings;
-          timingUpdate.total_journey_duration_minutes = timing.total_journey_duration_minutes;
-          timingUpdate.requires_overnight_before_flight = timing.requires_overnight_before_flight;
-
-          const mustLeave = timing.must_leave_origin_by;
-          if (mustLeave && mustLeave !== '??:??') timingUpdate.must_leave_origin_by = mustLeave;
-
-          const arrivesHotel = timing.arrives_hotel_by;
-          if (arrivesHotel && arrivesHotel !== '??:??') timingUpdate.arrives_hotel_by = arrivesHotel;
-
-          if (!timing.is_valid) {
-            const reason = timing.errors.map((e) => e.message).join(' | ');
-            console.warn('[orchestrator] timing invalid for bundle', row.id, reason);
-            timingUpdate.is_unavailable = true;
-            timingUpdate.unavailable_reason = `Journey timing issue: ${reason}`;
-            timingUpdate.route_status = 'timing_invalid';
+        const text = routeRes.content?.[0]?.text;
+        if (typeof text === 'string' && text.trim() !== '') {
+          let parsed: unknown = null;
+          try {
+            parsed = parseJsonResponse(text);
+          } catch {
+            parsed = null; // invalid JSON -> failure path
           }
+          // Complete door-to-door chain (local legs + deterministic main), or null.
+          route = assembleRoutePlan(parsed, facts, assemblyCtx);
         }
-
-        await supabase
-          .from('trip_bundles')
-          .update(timingUpdate)
-          .eq('id', row.id);
-      } catch (err) {
-        console.error('[orchestrator] route generation failed:', row.id, err);
-        await supabase
-          .from('trip_bundles')
-          .update({ route_status: 'failed' })
-          .eq('id', row.id);
       }
+    } catch (err) {
+      console.error(
+        '[orchestrator] route generation failed:',
+        bundleId,
+        err instanceof Error ? err.message : 'unknown error',
+      );
+      route = null; // preserve the bundle; never mark unavailable
     }
+
+    // Contained persistence: on success persist the plan; on any success-write failure a
+    // single failure-clear is attempted; route === null persists the failure/clear state.
+    // Never throws, so later bundles always run.
+    await persistRouteOutcome(persistExec, bundleId, route, safeRouteLog);
   }
 
   return { bundleCount };
 }
+
+// DB executor for route-plan persistence. `.update().eq()` returns a PostgREST builder that
+// is a PromiseLike (thenable) resolving to `{ error }`; any thrown/rejected error is
+// contained by persistRouteState. The `PersistExecutor` annotation is what makes this
+// assignment type-check — the builder is PromiseLike, not Promise. Never logs payloads/secrets.
+const persistExec: PersistExecutor = (bundleId, update) =>
+  supabase.from('trip_bundles').update(update).eq('id', bundleId);
+// Safe logger: receives only a short bundle-id + normalized message string.
+const safeRouteLog = (message: string) => console.error('[orchestrator]', message);
