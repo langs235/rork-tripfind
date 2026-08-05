@@ -10,10 +10,14 @@ import { fetchActivities } from './pipeline/activities.ts';
 import { selectBundles } from './scoring-engine.ts';
 import { generateItinerary, buildRoutePrompt } from './itinerary-writer.ts';
 import { writeUnavailableBundle } from './no-viable-bundle.ts';
-import { validateJourneyTiming } from './timing-validator.ts';
-import type { JourneyTimeline } from './timing-validator.ts';
 import type { TripContext, BundleResult, ScoredBundle, UnavailableBundle } from './types.ts';
-import { assembleRoutePlan, toTimingSegments } from './route-plan-safety.ts';
+import {
+  computeAnchors,
+  buildMainTransportSegment,
+  assembleRoutePlan,
+  buildFailureUpdate,
+  buildSuccessUpdate,
+} from './route-plan-safety.ts';
 import type { RoutePlannerFacts, RouteAssemblyContext } from './route-plan-safety.ts';
 
 const supabase = createClient(
@@ -271,17 +275,20 @@ export async function runOrchestrator(
   }
 
   // 11. Generate route plans (best-effort). Grounds on the in-memory selected bundle
-  //     (real transport facts), NOT the lossy persisted row.
+  //     (real transport facts), NOT the lossy persisted row. A route plan is ALWAYS an
+  //     estimate and must be a complete, validated door-to-door chain; anything short of
+  //     that fails closed (route_plan:null, route_status:'failed') while the bundle is
+  //     preserved. This path never touches is_unavailable / unavailable_reason.
   for (const [bundleId, bundle] of bundleById) {
-    // Every failure path below clears any stale plan: route_plan -> null,
-    // route_status -> 'failed'. A route failure never marks the bundle unavailable.
-    const markFailed = () => persistRouteUpdate(bundleId, { route_plan: null, route_status: 'failed' });
+    // Any failure clears ALL route-derived state and marks the route failed.
+    const markFailed = async () => {
+      await persistRouteUpdate(bundleId, buildFailureUpdate());
+    };
     try {
       const t = bundle.transport;
-      // TRUSTED facts, straight from the selected bundle. `mode` is the real
-      // normalized mode (flight/train/bus/ferry), preserved from memory.
+      // TRUSTED facts, straight from the selected bundle. `mode` is the real normalized
+      // mode (flight/train/bus/ferry), preserved from memory.
       const facts: RoutePlannerFacts = {
-        transportTitle: t.title ?? null,
         mode: t.mode ?? null,
         operator: t.operator ?? null,
         flightNumber: t.flight_number ?? null,
@@ -289,23 +296,28 @@ export async function runOrchestrator(
         toIata: t.to_iata ?? null,
         departureDatetime: t.departure_datetime ?? null,
         arrivalDatetime: t.arrival_datetime ?? null,
-        stopsCount: t.stops_count ?? null,
-        layoverAirports: t.layover_airports ?? null,
-        transportIsEstimated: t.is_estimated ?? null,
         priceEur: t.price_eur ?? null,
-        durationMinutes: t.duration_minutes ?? null,
-        provider: t.provider ?? null,
         bookingUrl: t.booking_url ?? null,
         stayTitle: bundle.stay.title ?? null,
       };
       const assemblyCtx: RouteAssemblyContext = {
         originName: ctx.originName,
+        originLat: ctx.originLat,
+        originLng: ctx.originLng,
         departureAirport: ctx.departureAirport,
-        destinationName: ctx.destinationName,
-        destinationCountry: ctx.destinationCountry,
       };
 
-      const routePrompt = buildRoutePrompt(facts, ctx);
+      // Fail closed BEFORE spending a Claude call when the route can't possibly be
+      // assembled: no meaningful anchors, or an unusable main transport leg (e.g. ground
+      // transport without a strict scheduled datetime pair).
+      const anchors = computeAnchors(facts, assemblyCtx);
+      const main = anchors ? buildMainTransportSegment(facts, anchors) : null;
+      if (!anchors || !main) {
+        await markFailed();
+        continue;
+      }
+
+      const routePrompt = buildRoutePrompt(facts, ctx, anchors);
       const routeRes = await callClaude({
         model: 'claude-sonnet-4-6',
         max_tokens: 2000,
@@ -327,57 +339,15 @@ export async function runOrchestrator(
         parsed = null;
       }
 
-      // Assemble: model supplies ONLY the estimated local legs; the trusted MAIN
-      // transport segment is constructed deterministically app-side and merged in.
-      // null means non-object output or zero usable segments -> failure path.
+      // Assemble the complete door-to-door chain (local legs + deterministic main).
+      // null = incomplete/discontinuous/non-chronological/invalid -> failure path.
       const route = assembleRoutePlan(parsed, facts, assemblyCtx);
-      if (!route || route.segments.length === 0) {
+      if (!route) {
         await markFailed();
         continue;
       }
 
-      const timingUpdate: Record<string, unknown> = { route_plan: route, route_status: 'calculated' };
-
-      // Timing validation runs on the strictly-typed adapter output (only segments
-      // with valid, chronological ISO datetimes; flights excluded). It is ADVISORY:
-      // it may add warnings but must never mark the bundle unavailable or override
-      // provider availability.
-      const timingSegs = toTimingSegments(route);
-      if (timingSegs.length > 0) {
-        const journey: JourneyTimeline = {
-          journey_date: ctx.startDate ?? new Date().toISOString().slice(0, 10),
-          origin_name: ctx.originName ?? 'Origin',
-          destination_name: ctx.destinationName,
-          hotel_name: bundle.stay.title ?? 'Hotel',
-          segments: timingSegs,
-        };
-        const timingPrefs = {
-          overnight_ok: ctx.overnightOk,
-          avoid_early_flights: ctx.avoidEarlyFlights,
-          max_travel_hours: ctx.maxTravelHours,
-          mobility: ctx.mobility,
-        };
-        const timing = validateJourneyTiming(journey, timingPrefs);
-        timingUpdate.timing_validation = timing;
-        timingUpdate.timing_warnings = timing.warnings;
-        timingUpdate.total_journey_duration_minutes = timing.total_journey_duration_minutes;
-        timingUpdate.requires_overnight_before_flight = timing.requires_overnight_before_flight;
-
-        const mustLeave = timing.must_leave_origin_by;
-        if (mustLeave && mustLeave !== '??:??') timingUpdate.must_leave_origin_by = mustLeave;
-
-        const arrivesHotel = timing.arrives_hotel_by;
-        if (arrivesHotel && arrivesHotel !== '??:??') timingUpdate.arrives_hotel_by = arrivesHotel;
-
-        if (!timing.is_valid) {
-          // Advisory only — estimated timing never sets is_unavailable / route_status
-          // 'timing_invalid'. Surface the reason as a warning and keep the bundle.
-          const advisory = timing.errors.map((e) => e.message).join(' | ');
-          console.warn('[orchestrator] estimated route timing advisory for bundle', bundleId, advisory);
-        }
-      }
-
-      await persistRouteUpdate(bundleId, timingUpdate);
+      await persistRouteUpdate(bundleId, buildSuccessUpdate(route));
     } catch (err) {
       console.error(
         '[orchestrator] route generation failed:',
@@ -392,14 +362,17 @@ export async function runOrchestrator(
   return { bundleCount };
 }
 
-// Persist a route-plan update and surface (log) any Supabase error. Keeps the log
-// concise — bundle id + message only, never prompts or secrets.
+// Persist a route-plan update. Returns true on success; on failure logs a concise
+// bundle-id + safe error message and returns false (never throws, never logs prompts,
+// payloads, or secrets) so one bundle's persistence failure can't crash the pipeline.
 async function persistRouteUpdate(
   bundleId: string,
   update: Record<string, unknown>,
-): Promise<void> {
+): Promise<boolean> {
   const { error } = await supabase.from('trip_bundles').update(update).eq('id', bundleId);
   if (error) {
     console.error('[orchestrator] route_plan persist failed for bundle', bundleId, '-', error.message);
+    return false;
   }
+  return true;
 }
